@@ -1,11 +1,50 @@
 // The preview dock: first in main, so the open Email or Terminal preview reads right after the header and its switch,
 // before the canvas; the wide Email layout's container; and a preview height that leaves the canvas half the window.
-import { equal } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { fitPreviews, mountPreviewDock } from './preview-dock.js';
+import { cap, fitPreviews, mountPreviewDock, room } from './preview-dock.js';
+import { mountSurfaceSwitch } from './surface-switch.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
+
+test('the previews join a dock first in main, before the canvas and the details', () => {
+  const { window } = new JSDOM('<!doctype html><header><nav></nav></header><main><p id="draft-error"></p>'
+    + '<div id="agility-canvas"><div data-slot="agility-block" tabindex="0"></div></div>'
+    + '<aside class="inspector"></aside><div class="details"></div></main>', { pretendToBeVisual: true });
+  const doc = window.document;
+  const $ = (/** @type {string} */ selector) => /** @type {HTMLElement} */ (doc.querySelector(selector));
+  const dock = mountPreviewDock($('#agility-canvas'), $('.inspector'));
+  mountSurfaceSwitch($('nav'), dock, $('#agility-canvas'));
+  fitPreviews(dock, $('#agility-canvas'));
+  deepEqual([...$('main').children].map((node) => node.id || node.className || node.getAttribute('data-slot')),
+    ['agility-preview-dock', 'draft-error', 'agility-canvas', 'inspector', 'details']);
+  // Each preview has its "More below" line right under it.
+  deepEqual([...dock.children].map((node) => node.id || node.getAttribute('data-slot')),
+    ['mail-preview', 'agility-preview-more', 'tui-preview', 'agility-preview-more']);
+  equal($('.details').children.length, 0, 'nothing joins the details');
+  // The inspector column spans the dock's row too, from 1660 px.
+  equal($('.inspector').style.gridRow, '1 / span 7');
+  for (const region of /** @type {HTMLElement[]} */ ([...dock.querySelectorAll(':scope > section')])) {
+    equal(region.hidden, true, 'Web shows no preview there');
+    deepEqual([region.style.marginBlock, region.style.overflowY], ['1rem', 'auto']);
+    equal(region.style.scrollPaddingBlock, '8px', 'Tab brings a control in with its focus ring');
+    ok(parseFloat(region.style.maxHeight) > 0, 'a preview has a height to scroll in');
+  }
+});
+
+test('a header that ends below the sheet still leaves the preview a cap: 8rem, never none', () => {
+  // 1280 × 720 at 200 % text: 205 px above the sheet is under 8rem.
+  equal(cap(292, 205, 32), 256);
+  equal(cap(292, 95, 32), 256);
+  // 390 × 844 at 200 % text: the header ends below 62 % of the window, so the room above the sheet is negative.
+  equal(cap(room(844, 300, 32), Math.floor(844 * 0.62 - 700 - 32), 32), 256);
+  // 320 × 568 at 200 % text, the same.
+  equal(cap(room(568, 300, 32), Math.floor(568 * 0.62 - 650 - 32), 32), 256);
+  // With room above the sheet, the lower of the two, as before.
+  equal(cap(336, 280, 16), 280);
+  equal(cap(336, Infinity, 16), 336);
+});
 
 test('content that arrives above a focused control in a preview scrolls its box by as much as the control moved',
   async () => {

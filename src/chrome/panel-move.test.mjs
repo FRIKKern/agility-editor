@@ -7,6 +7,7 @@ import { panelPage } from '../../test-support/panel-page.mjs';
 import { wholePage } from '../../test-support/whole-page.mjs';
 
 const order = (/** @type {any} */ i) => i.editor.section.blocks.map((/** @type {any} */ { id }) => id);
+const parent = (/** @type {any} */ i) => i.doc.querySelector('[data-slot=agility-moves]').parentElement.dataset.slot;
 
 test('a press moves the block one step, as Alt and the arrow do, and each is one Undo', async (t) => {
   for (const [label, key] of [['Move down', 'ArrowDown'], ['Move up', 'ArrowUp']]) {
@@ -112,4 +113,17 @@ test('a locked page takes no press', async (t) => {
   i.editor.toggleAttribute('readonly', true);
   await sleep(5);
   equal(dimmed(i, 'Move down'), true);
+});
+
+test('with less room they are arrows in the same place, whatever is chosen, and beside the name on a phone', (t) => {
+  const i = panelPage(t, {}, false);
+  for (const id of ['p1', 'img']) {
+    i.select(id);
+    equal(parent(i), 'agility-line-actions', id);
+    equal(i.button('Move up').textContent, '↑');
+  }
+  i.narrower();
+  equal(parent(i), 'agility-panel-add');
+  equal(i.button('Move up').textContent, '↑');
+  equal(i.button('Move up').getAttribute('aria-label'), 'Move up', 'and it is called the same');
 });

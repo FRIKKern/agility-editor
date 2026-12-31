@@ -20,6 +20,23 @@ function guide() {
   });
 }
 
+const INVALID = 'invalid-binding';
+const F2 = { chord: 'F2', command: 'undo' };
+const codes = (router) => router.findings.map((f) => [f.code, f.path]);
+
+/** Defines `descriptor` at `key` on `target` for the length of `run`, then puts back what was there. */
+function planted(target, key, descriptor, run) {
+  const before = Object.getOwnPropertyDescriptor(target, key), length = target === Array.prototype ? 0 : -1;
+  Object.defineProperty(target, key, { configurable: true, ...descriptor });
+  try {
+    return run();
+  } finally {
+    if (before) Object.defineProperty(target, key, before);
+    else delete target[key];
+    if (length === 0) Array.prototype.length = 0;
+  }
+}
+
 /** The value, untyped: fixtures here are deliberately not the shapes the types promise. */
 function loose(value) {
   return value;
@@ -27,6 +44,63 @@ function loose(value) {
 
 // Called untyped, so a fixture may break the shapes the router's types promise.
 const routerFor = loose(createTuiKeyRouter);
+
+const revoked = () => {
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  return proxy;
+};
+const throwing = () => new Proxy([], { ownKeys() { throw new Error('trap ran'); },
+  getOwnPropertyDescriptor() { throw new Error('trap ran'); }, get() { throw new Error('trap ran'); } });
+
+test('a getter in a binding, input or state never runs and supplies nothing', () => {
+  let runs = 0;
+  const alias = { get chord() { runs++; return 'F2'; }, command: 'undo' };
+  const router = routerFor(guide(), { bindings: [alias] });
+  assert.deepEqual(codes(router), [[INVALID, 'bindings[0]']]);
+  const input = { chord: 'Ctrl+G', get targetId() { runs++; return 'intro'; } };
+  assert.equal(router.dispatch(input).effect?.type, 'choose-block');
+  const state = { blockId: null, scrollTop: 0, get stage() { runs++; return 1; } };
+  assert.equal(router.dispatch('Ctrl+P', loose(state)).effect?.stage, 1);
+  assert.equal(runs, 0);
+});
+
+test('revoked and throwing proxies read as no value instead of a raw TypeError', () => {
+  const router = routerFor(guide(), revoked());
+  assert.deepEqual(router.findings, []);
+  const unreadable = routerFor(guide(), { bindings: throwing() });
+  assert.deepEqual(unreadable.findings, []);
+  assert.equal(unreadable.dispatch('Tab').effect?.type, 'focus');
+  assert.deepEqual(codes(routerFor(guide(), { bindings: [revoked(), F2] })), [[INVALID, 'bindings[0]']]);
+  assert.equal(router.dispatch(revoked()).effect, null);
+  assert.equal(router.dispatch('Tab', revoked()).effect?.type, 'focus');
+  assert.deepEqual(router.simulate(throwing()).steps, []);
+  assert.deepEqual(router.simulate([revoked(), 'Tab']).steps.map((s) => s.effect?.type ?? null),
+    [null, 'focus']);
+});
+
+test('a binding list that is not exact (symbol key, hole, accessor, lying length) adds no alias', () => {
+  const symbol = Object.assign([F2], { [Symbol('extra')]: 1 });
+  const named = Object.assign([F2], { extra: 1 });
+  const accessor = Object.defineProperty([], '0', { get: () => F2, enumerable: true, configurable: true });
+  const own = Reflect.getOwnPropertyDescriptor;
+  const lying = new Proxy([F2], { ownKeys: () => ['0', '1', 'length'],
+    getOwnPropertyDescriptor: (target, key) => key === '1' ? undefined : own(target, key) });
+  const long = new Proxy([F2], { getOwnPropertyDescriptor: (target, key) => key === 'length'
+    ? { value: 2, writable: true, enumerable: false, configurable: false } : own(target, key) });
+  for (const bindings of [symbol, named, accessor, lying, long]) {
+    const router = routerFor(guide(), { bindings });
+    assert.deepEqual(router.findings, []);
+    assert.equal(router.dispatch('F2').effect, null);
+  }
+  const holey = planted(Array.prototype, '0', { value: F2, writable: true }, () =>
+    routerFor(guide(), { bindings: new Array(1) }));
+  assert.deepEqual(holey.findings, []);
+  assert.equal(holey.dispatch('F2').effect, null);
+  const exact = routerFor(guide(), { bindings: Object.assign([F2], { length: 1 }) });
+  assert.equal(exact.dispatch('F2').effect?.type, 'undo');
+  assert.deepEqual(codes(routerFor(guide(), { bindings: 'F2' })), [[INVALID, 'bindings']]);
+});
 
 test('a cycle is cut, and a copy cut short on one path is never reused on another', () => {
   const x = loose({}), s = loose({ x });

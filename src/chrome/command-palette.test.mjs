@@ -66,6 +66,18 @@ const editorContext = () => ({
 	doc: { _rev: 'r7', title: 'Welcome' },
 })
 
+test('BarkUI controls and disabled reasons', () => {
+	const p = mount()
+	equal(p.panel.querySelector('ui-field-label').textContent, 'Filter commands')
+	equal(p.box.attr('aria-controls'), p.list.id)
+	deepEqual(p.labels(), [NEW, BIND, 'Unbind document field', TURN, COMPARE, 'Switch to Web', EMAIL,
+		TUI])
+	const { ariaDisabled, title, ariaDescription } = p.item(NEW)
+	deepEqual([ariaDisabled, title, ariaDescription], ['true', 'Select a block first.', title])
+	p.sync({ profile: 'word-doc', surface: 'web' }); p.open(); p.active()
+	equal(p.status.textContent, 'No commands available.')
+})
+
 test('filters and announces empty results', () => {
 	const p = mount('MacIntel')
 	const shortcuts = { 'inspect-taste': 'Mod+Shift+ArrowUp', 'turn-into': null }

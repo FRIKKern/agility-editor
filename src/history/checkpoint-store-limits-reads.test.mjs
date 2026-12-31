@@ -33,6 +33,18 @@ function nest(n) {
   return value;
 }
 
+test('a list whose keys disagree with its length is refused before a slot is described', () => {
+  /** @type {Record<string, number>} */ const calls = {};
+  const lying = new Proxy([], {
+    ownKeys() { calls.ownKeys = (calls.ownKeys ?? 0) + 1; return ['length', '0']; },
+    getOwnPropertyDescriptor(t, key) { calls[String(key)] = (calls[String(key)] ?? 0) + 1;
+      return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
+  assert.throws(() => save(stageOne(lying)), /^TypeError: snapshot\.doc\.meta: expected a dense list$/);
+  assert.deepEqual(calls, { ownKeys: 1, length: 1 });
+  assert.throws(() => save(stageOne([1, , 2])), /expected a dense list/);
+});
+
 test('keys are charged before a descriptor is read, and depth is bounded', () => {
   let described = 0;
   const wide = new Proxy({}, {
@@ -62,6 +74,17 @@ test('every snapshot a save admits reads back from its store\'s JSON, at each de
     assert.deepEqual(loadCheckpoint(back, got.id), loadCheckpoint(got.store, got.id));
   }
   assert.equal(saved, 4);
+});
+
+test('a shared value is charged its whole size each time it is met', () => {
+  const shared = Array(100000).fill(1);
+  assert.equal(save(stageOne([shared])).id, expectedId(stageOne([shared])));
+  assert.throws(() => save(stageOne([shared, shared, shared, shared, shared, shared])), SPENT);
+  /** @type {unknown} */ let dag = 1;
+  for (let i = 0; i < 40; i++) dag = [dag, dag];
+  const start = Date.now();
+  assert.throws(() => save(stageOne(dag)), SPENT);
+  assert.ok(Date.now() - start < 5000);
 });
 
 test('only undefined takes a default, and a refused call leaves caller data unfrozen', () => {

@@ -117,6 +117,11 @@ test('a draft runs the nearest tests first, a changed test always, and counts wh
   assert.deepEqual(near(['README.md'], tree), { chosen: [], out: 0, own: [] });
 });
 
+test('a removed file still finds the tests that name it', () => {
+  const all = tree.all.filter((file) => file !== 'src/a.js'), found = near(['src/a.js'], { ...tree, all });
+  assert.equal(found.chosen?.[0], 'src/a.test.mjs');
+});
+
 test('a draft that changes the file of a job of its own runs that job', () => {
   assert.deepEqual(near(['scripts/own.mjs'], tree), { chosen: [], out: 0, own: ['own job'] });
   assert.deepEqual(near(['scripts/part.mjs'], tree).own, ['own job'], 'also through a file that only the job reaches');
@@ -144,4 +149,10 @@ test('where the tests near a change can not be told, a draft runs everything, an
   const long = near(['scripts/dev.test.mjs'], { ...tree, budget: 49 });
   assert.match(String(long.everything), /longer than a draft may/);
   assert.equal(nearParts(['package-lock.json'], JOBS), null);
+});
+
+test('in this repository a change finds its own test, in at most two jobs', () => {
+  assert.ok(nearParts(['test/ci-tests.test.mjs'], JOBS)?.parts.flat().includes('test/ci-tests.test.mjs'));
+  const { parts } = nearParts(['src/canvas/row-flow.js'], JOBS) ?? { parts: [] };
+  assert.ok(parts.flat().includes('src/canvas/row-flow.test.mjs') && parts.length <= 2);
 });

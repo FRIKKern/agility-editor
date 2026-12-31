@@ -8,6 +8,7 @@ import { quiet, view } from '../test-support/held-saves.mjs';
 
 const ROW = 'Enter a whole row number from 1 to 10000.';
 const SPAN = 'Enter a whole row span from 1 to 10000.';
+const BOTH = 'Row and span must fit within 10000 rows.';
 
 async function layout(t, start = 1, span = 1) {
   const original = [start, 1, start + span, 13];
@@ -118,6 +119,12 @@ test('Row span names its limit before a long walk or an invalid array length', a
   const page = await layout(t);
   for (const n of [10001, 1_000_000, 100_000_000, 4294967296]) await page.refuse(1, n, '', SPAN);
   await page.accept(1, 10000);
+});
+
+test('Row and span share the last row, whose exclusive end is line 10001', async t => {
+  const page = await layout(t);
+  await page.refuse(9999, 3, BOTH, BOTH);
+  await page.accept(9999, 2);
 });
 
 test('a saved oversize span opens as written, refuses another oversize edit and can shrink', async t => {

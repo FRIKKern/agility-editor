@@ -94,6 +94,30 @@ test('targets nested blocks in a PortableDoc and permits framing a block with a 
   assert.deepEqual(patch.inverse(patch.apply()), checkpoint);
 });
 
+test('caller edits to candidates, diff values, previews and rollbacks cannot change a planned snapshot', () => {
+  const checkpoint = draft();
+  const before = structuredClone(checkpoint);
+  const focal = /** @type {[number, number]} */ ([0.25, 0.75]);
+  const candidate = [{ blockId: 'img', mediaFraming: { focal } }];
+  const patch = planTastePatch(checkpoint, 'web', candidate);
+  const expected = patch.apply();
+  assert.notEqual(expected.checkpoint, checkpoint);
+  assert.notEqual(expected.refinements[0].mediaFraming.focal, focal);
+  const after = /** @type {typeof candidate[0]['mediaFraming']} */ (patch.diffSummary.changes[0].after);
+  after.focal[0] = 1;
+  focal[0] = 0;
+  candidate.push({ blockId: 'h1', mediaFraming: { focal } });
+  checkpoint.metadata.title = 'An intervening edit';
+  const current = patch.apply();
+  current.checkpoint.sections[0].blocks.reverse();
+  current.refinements.pop();
+  const restored = patch.inverse(expected);
+  restored.metadata.title = 'A later edit';
+  assert.deepEqual(patch.apply(), expected);
+  assert.deepEqual(patch.inverse(expected), before);
+  refuses(() => patch.apply(checkpoint), 'stale', 'checkpoint');
+});
+
 test('a later invalid hint refuses a whole batch without touching the checkpoint or candidate', () => {
   const checkpoint = draft();
   const candidate = [rhythm, { blockId: 'img', mediaFraming: { alt: 'Replacement' } }];
@@ -125,7 +149,9 @@ test('rejects half-block hints on Web and Email and media hints on prose', () =>
 });
 
 for (const [key, values] of Object.entries({
+  spacingRhythm: ['-8px', 0, null],
   focalEmphasis: [-0.1, 1.1, Infinity, NaN, '1'],
+  columnBalance: [-0.1, 0, 1.01, '0.5', null],
   mediaFraming: [{}, { fit: 'stretch' }, { focal: [0] }, { focal: [0, 1, 1] }, { focal: [0, -0.1] },
     { focal: [0, 1.1] }, { focal: [0, '0.5'] }, { fit: 'cover', binding: {} }, { src: '/other.png' }],
 })) {
@@ -141,6 +167,18 @@ test('rejects missing, mismatched and repeated targets', () => {
     refuses(() => plan([{ ...rhythm, ...target }]), 'target', 'refinements.0');
   }
   refuses(() => plan([rhythm, { ...rhythm, sectionId: 's1' }]), 'target', 'refinements.1');
+});
+
+test('rejects empty or malformed checkpoints and refinement lists', () => {
+  for (const input of [null, {}, []]) refuses(() => plan(input), 'refinement', 'refinements');
+  refuses(() => plan([{ blockId: 'p1' }]), 'refinement', 'refinements.0');
+  refuses(() => plan([null]), 'refinement', 'refinements.0');
+  refuses(() => plan(new Array(1)), 'refinement', 'refinements');
+  refuses(() => plan([rhythm], 'web', { sections: [] }), 'checkpoint', 'checkpoint');
+  refuses(() => plan([rhythm], 'web', { sections: [{ blocks: [] }] }), 'checkpoint', 'checkpoint.sections.0');
+  refuses(() => plan([rhythm], 'web', { blocks: [{ id: 'p1' }] }), 'checkpoint', 'checkpoint.blocks.0');
+  refuses(() => plan([rhythm], 'web', { blocks: [{ id: 'p1', type: 'group', blocks: {} }] }),
+    'checkpoint', 'checkpoint.blocks.0.blocks');
 });
 
 test('rollback refuses a preview with drift in prose, reading order, bindings, surface, or refinements', () => {

@@ -22,6 +22,17 @@ function finding(run) {
   return assert.fail('expected a refusal');
 }
 
+test('a list whose length counts its keys is described index by index: a hole is hidden', () => {
+  const holed = [body('Hi.')];
+  holed.length = 2;
+  Object.assign(holed, { stray: 1 });
+  const seen = finding(() => planMailPreview(section(holed)));
+  assert.deepEqual([seen.path, seen.message], ['section.blocks', 'expected enumerable data properties']);
+  // An index key at or past `length` counts like every other key; the indexes below `length` are what is described.
+  const shifted = new Proxy([body('Hi.')], { ownKeys: () => ['5', 'length'] });
+  assert.deepEqual(planMailPreview(section(shifted)), planMailPreview(section([body('Hi.')])));
+});
+
 test('a value that is not JSON is refused at its own key, before a later key is described', () => {
   for (const value of [undefined, NaN, Infinity, () => 1, Symbol('s'), 1n]) {
     const block = Object.defineProperty({}, 'z', { value: 1, enumerable: false });

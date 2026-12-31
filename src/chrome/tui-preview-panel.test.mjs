@@ -1,4 +1,4 @@
-import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
+import { deepEqual, doesNotMatch, equal, match, notEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createTuiPreviewPanel } from './tui-preview-panel.js';
 
@@ -115,6 +115,30 @@ const figure = Object.freeze({ type: 'figure', id: 'map', content: Object.freeze
 const section = Object.freeze({ id: 'guide', blocks: Object.freeze([heading, paragraph, figure]) });
 const prev = 'Previous block';
 const next = 'Next block';
+
+test('labels the preview', () => {
+  const p = mount();
+  equal(p.element.getAttribute('aria-label'), 'Terminal preview');
+  const field = p.element.querySelector('ui-field[data-slot="field"]');
+  equal(p.width.parentNode, field);
+  equal(p.width.getAttribute('aria-label'), 'Terminal width');
+  equal(field.querySelector('ui-field-label[data-slot="field-label"]').textContent, 'Terminal width');
+  equal(field.querySelector('ui-field-description[data-slot="field-description"]').textContent,
+    'Characters per line. 48 is compact.');
+  equal(p.pre.getAttribute('role'), 'region');
+  equal(p.pre.getAttribute('aria-label'), 'Rendered terminal preview');
+  const other = mount(undefined, p.doc);
+  const [id, otherId] = [p, other].map(({ pre }) => pre.getAttribute('aria-describedby'));
+  ok(id && otherId);
+  notEqual(id, otherId);
+  equal(p.root.querySelector(`[id="${id}"]`), p.hint);
+  equal(p.root.querySelector(`[id="${otherId}"]`), other.hint);
+  equal(p.hint.textContent, 'Up and Down move between blocks. Tab leaves the frame.');
+  equal(p.actions.getAttribute('role'), 'group');
+  equal(p.actions.getAttribute('aria-label'), 'Preview block navigation');
+  equal(p.button(prev).title, 'Previous block (Up arrow)');
+  equal(p.button(next).title, 'Next block (Down arrow)');
+});
 
 test('renders text at the selected width and navigates in read-only mode', () => {
   const p = mount();

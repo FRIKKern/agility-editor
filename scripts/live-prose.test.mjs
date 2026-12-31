@@ -36,6 +36,13 @@ test('a callout draws its title above its body on a card, a quote its text above
     + `<footer dir="auto"${QUIET}><small>— A designer</small></footer></blockquote>`);
 });
 
+test('a quote with empty text draws only its attribution on the canvas and live page', () => {
+  const block = { id: 'q-7f3', type: 'quote', text: '', attribution: 'Me' };
+  const { live, canvas } = both(block);
+  equal(live, `<blockquote ${QUOTED}><footer dir="auto"${QUIET}><small>— Me</small></footer></blockquote>`);
+  equal(canvas, live.replace(` ${MARK}`, ''));
+});
+
 test('rich prose uses the displayed words and explicit empty content stays empty', () => {
   equal(both({ id: 'b', type: 'paragraph', content: [] }).live, `<p ${MARK} dir="auto"></p>`);
   equal(both({ id: 'b', type: 'quote', content: RICH }).live,

@@ -41,6 +41,11 @@ test("the corpus holds all 13 laws and check.mjs exits 0", () => {
   assert.equal(r.code, 0, r.out);
 });
 
+test("A11Y-1 is registered once and unsigned", () => {
+  assert.equal(registered.length - laws.length, 1);
+  assert.equal(registered.find((l) => l.id === "A11Y-1").signer, "unsigned");
+});
+
 for (const { id } of registered) {
   test(`${id}: its plant copied into the corpus fails that law, by id`, () =>
     inCopy((root) => {
@@ -76,6 +81,11 @@ test("a gesture missing its undo or redo state is a defect, not a pass", () => {
   assert.match(d.join(), /no undo, redo recorded/);
 });
 
+test("gestures without states cannot satisfy KEY-1", () => {
+  const gestures = [{ name: "p", input: "pointer" }, { name: "k", input: "keyboard" }];
+  assert.throws(() => CHECKS["keyboard-twin"]({ gestures }), /no before or after/);
+});
+
 test("a frame presented before its input is an error, and LAT needs its CPU throttle", () => {
   const ev = (input_frame, present_frame) => ({ input_frame, present_frame });
   const lat = law("LAT-1");
@@ -83,6 +93,11 @@ test("a frame presented before its input is an error, and LAT needs its CPU thro
   assert.throws(() => CHECKS["frames-missed"](early, lat), /before its input/);
   const slow = { cpu_throttle: 1, gestures: [{ events: [ev(0, 1)] }] };
   assert.match(CHECKS["frames-missed"](slow, lat).join(), /cpu_throttle 1/);
+});
+
+test("SEAM-1 refuses boxes without coordinates", () => {
+  const t = { name: "t", before: [{ id: "a" }], editing: [{ id: "a" }], after: [{ id: "a" }] };
+  assert.throws(() => CHECKS["seam-still"]({ transitions: [t] }), /without id, x, y, w and h/);
 });
 
 test("a plant that fails for another reason than its expect does not count", () => inCopy((root) => {

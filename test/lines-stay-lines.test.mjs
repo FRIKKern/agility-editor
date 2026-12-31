@@ -1,7 +1,8 @@
 // An app says no late to a title, a heading or a caption with lines written below it. As they are sent again, what the
 // author wrote on lines of its own stays on lines of its own (row 47 in docs/FAULTS.md).
-import { deepEqual, equal } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { own } from '../test-support/held-saves.mjs';
 import { later, slow } from '../test-support/slow-app.mjs';
 
 const FIRST = 'The first boats go out.';
@@ -140,6 +141,24 @@ test('a letter is composed on the empty last line as the yes comes', async (t) =
   deepEqual([await me.sent(), me.boxes()], [['Nets!', 'new', 'ét', FIRST], []]);
 });
 
+test('Enter with the first line emptied: writing goes on below the last', async (t) => {
+  const me = await refused(t, [TITLE, BODY], ['new', 'two']);
+  me.put('\nnew\ntwo', 0);
+  await me.key('Enter');
+  await me.type('We row');
+  await me.all();
+  deepEqual([me.texts(), me.boxes()], [['new', 'two', FIRST], ['We row']]);
+  deepEqual(await me.sent(), ['new', 'two', 'We row', FIRST]);
+});
+
+test('a line break from Shift+Enter never comes to stand in the title', async (t) => {
+  for (const value of ['\nnew\nsoft\ntwo', 'new\nsoft\ntwo']) {
+    const me = await refused(t, [TITLE, BODY], ['new\nsoft', 'two']);
+    me.put(value, value.startsWith('\n') ? 0 : value.length - 12);
+    deepEqual([await me.sent(), me.boxes()], [['new', 'soft', 'two', FIRST], []]);
+  }
+});
+
 test('of two line breaks side by side the caret tells which one went', async () => {
   const { linesNow, linesOf, paragraphsIn } = await import('../src/canvas/clean-text.js');
   const after = (/** @type {number} */ selectionEnd) =>
@@ -162,4 +181,21 @@ test('nobody says no: line breaks pasted in the title are spaces, and Shift+Ente
   await me.key('Escape');
   await me.all();
   deepEqual([me.texts(), me.boxes()], [['Ne ts !', 'new\nsoft', FIRST], []]);
+});
+
+test('a page without `accept`: the lines of a pasted title are one', async (t) => {
+  const me = await own(t);
+  me.editor.section = { ...me.editor.section, blocks: [TITLE, BODY] };
+  await later();
+  await me.open('h1');
+  equal(me.box().localName, 'textarea');
+  for (const value of ['\nnew\ntwo', '', '\nnew\ntwo']) {
+    me.box().value = value;
+    me.box().dispatchEvent(new (me.box().ownerDocument.defaultView.Event)('input', { bubbles: true }));
+  }
+  await me.key('Escape');
+  await me.settle();
+  const { heading } = me.editor.section.blocks.find((/** @type {any} */ { id }) => id === 'h1');
+  equal(heading, 'new two');
+  ok(!me.unsaved());
 });

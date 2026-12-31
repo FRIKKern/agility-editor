@@ -86,17 +86,21 @@ function waits(t) {
       await sleep(20);
     } };
 }
-test('an Undo that waits is cancelled, and that doesn’t cover why', async (t) => {
-  const me = waits(t), { editor, order, places, answers } = me;
-  me.key('ArrowLeft', { shiftKey: true });
-  await me.answer(true);
-  const was = [order(), places()];
-  me.key('ArrowLeft', { shiftKey: true });
-  editor.undo();
-  await me.answer(false);
-  deepEqual([[order(), places()], bar(editor), answers.length], [was,
-    [`Could not resize Paragraph “Words of 1”. Cancelled 1 queued Undo request. No room`], 0]);
-});
+for (const [what, cancelled, then] of /** @type {[string, string, (me: any) => unknown][]} */ ([
+  ['a move', 'waiting moves', (me) => me.key('ArrowDown', { altKey: true })],
+  ['an Undo', '1 queued Undo request', ({ editor }) => editor.undo()]])) {
+  test(`${what} that waits is cancelled, and that doesn’t cover why`, async (t) => {
+    const me = waits(t), { editor, order, places, answers } = me;
+    me.key('ArrowLeft', { shiftKey: true });
+    await me.answer(true);
+    const was = [order(), places()];
+    me.key('ArrowLeft', { shiftKey: true });
+    then(me);
+    await me.answer(false);
+    deepEqual([[order(), places()], bar(editor), answers.length], [was,
+      [`Could not resize Paragraph “Words of 1”. Cancelled ${cancelled}. No room`], 0]);
+  });
+}
 
 /** @typedef {ReturnType<typeof waits>} Waits */
 const RESIZED = 'Could not resize Paragraph “Words of 1”. No room';

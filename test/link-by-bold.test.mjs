@@ -92,6 +92,19 @@ test('plain words and whole-paragraph fallbacks keep their words without links',
   }
 });
 
+for (const [name, one, two, words] of [['an emoji', 'Hi \uD83D', '\uDE00!', 'Hi \u{1F600}!'],
+  ['a Windows line end', 'First\r', '\nSecond', 'First\nSecond']]) {
+  test(`${name} split between two runs stays whole on the page and in mail`, () => {
+    for (const between of [[], [run('', italic)]]) {
+      const stored = pageOf(doc(run(one, bold), ...between, run(two, italic)));
+      for (const html of [renderPageShape(stored).html, mail(stored.sections[0].blocks[1])]) {
+        const page = parse(html), p = page.querySelector('[data-block=p1]') ?? page.querySelector('p');
+        equal(p.innerHTML.replaceAll('<br>', '\n').replace('\r\n', '\n').trim(), words);
+      }
+    }
+  });
+}
+
 async function readers(t, content) {
   const page = pageOf(content), section = page.sections[0], block = section.blocks[1];
   const before = JSON.stringify(block), web = renderPageShape(page);
@@ -121,6 +134,38 @@ for (const [name, left, right] of [
     equal(paragraphRuns(content), undefined);
   });
 }
+
+for (const [name, first, second] of [['whole emoji beside a link', run('👍🏽', bold), book],
+  ['a paragraph with only supported marks', run('👍'), run('🏽', link, italic)]]) {
+  test(`${name} keeps the link and italics`, async t => {
+    const { nodes, frame, detail } = await readers(t, doc(first, second));
+    for (const p of nodes) {
+      equal(p.textContent.trim(), first.text + second.text);
+      equal(p.querySelector('a').getAttribute('href'), href);
+      equal(p.querySelector('a em').textContent, second.text);
+    }
+    equal(frame.includes(first.text + second.text), true);
+    deepEqual(frame.match(/https?:\S+/g), [href]);
+    deepEqual(detail, [href]);
+  });
+}
+
+test('an emoji and a line end inside one run keep the link beside them', () => {
+  const page = pageOf(doc(run('\u{1F600}\r\n', bold), book));
+  equal(parse(renderPageShape(page).html).querySelector('[data-block=p1] a').textContent, 'Book');
+});
+
+test('mail still refuses oversized plain text beside a link', () => {
+  const page = pageOf(doc(book, run('"'.repeat(166667), bold)));
+  throws(() => mail(page.sections[0].blocks[1]), /longer than 1000000/);
+});
+
+test('mail refuses a field with more text than a string can hold', () => {
+  const value = doc(...Array(600).fill(run('x'.repeat(1_000_000), bold, italic)));
+  const content = { type: 'paragraph', binding: { field: 'story' } };
+  const boundFields = [{ field: { name: 'story' }, placeholder: false, value }];
+  throws(() => renderMailHtml([{ id: 'p1', type: 'paragraph', content, boundFields }]), /longer than 1000000/);
+});
 
 test('a field hides the stored paragraph', async t => {
   const page = pageOf(mixed()), section = page.sections[0];

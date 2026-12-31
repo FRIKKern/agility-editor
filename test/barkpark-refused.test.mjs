@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { barkparkDraft } from '@agility/editor/barkpark';
+import { toFix as fixes } from '../src/core/save-findings.js';
 import { answering, ANSWERS, long, NAME, RAW, storyPage } from '../test-support/save-answers.mjs';
 
 const ELSEWHERE = 'where the page’s other fields are edited.';
@@ -157,6 +158,12 @@ test('a field with a dot in its name is found by its longest name', async () => 
     ['The field “Author’s name” can be at most 3 characters, now 4. Shorten it.',
       `The field “Author” is missing. Fill it in ${ELSEWHERE}`]);
   assert.deepEqual(toFix.blocks.map(({ id }) => id), ['p1']);
+});
+
+test('a page without sections still says what is wrong', () => {
+  const page = { sections: [], fields: [], values: {} };
+  const found = ['/values/ingress', '/sections/0/blocks/1/text'].map((path) => ({ code: 'required', path }));
+  assert.match(fixes(found, page).text, /^A field on this page is missing/);
 });
 
 const WRONG = { message: 'This page has a form Barkpark can’t use, so it wasn’t sent. '

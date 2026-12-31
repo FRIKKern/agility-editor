@@ -1,11 +1,11 @@
-// Five widths with the actual token substitutions and the 36px plant, then every eighth pixel in between.
+// Five widths with the actual token substitutions and the 36px plant, then every integer in between.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { fluidType, LEVELS, PROBES, WIDTHS } from '../feel/checks/type.mjs';
 import laws from '../feel/laws.json' with { type: 'json' };
 import plant from '../feel/plants/TYPE-1.json' with { type: 'json' };
 import { journeyTab, saveEvidence } from '../test-support/journey-tab.mjs';
-import { previewWidth, resize, show } from '../test-support/published-reader.mjs';
+import { previewWidth, renderers, resize, show } from '../test-support/published-reader.mjs';
 import { readerDocuments } from '../test-support/reader-documents.mjs';
 import { stressReadings } from '../test-support/reader-stress.mjs';
 import { measureType } from '../test-support/type-scale.mjs';
@@ -17,7 +17,7 @@ async function sweep(tab) {
   const read = `[innerWidth, ...Array.from(document.querySelectorAll('main [data-section] :is(p,h1,h2,h3,h4)'),
     el => parseFloat(getComputedStyle(el).fontSize))]`;
   let previous;
-  for (let width = 320; width <= 1440; width += 8) {
+  for (let width = 320; width <= 1440; width++) {
     await resize(tab, width);
     const [seen, ...sizes] = await tab.evaluate(read);
     equal(seen, width);
@@ -30,7 +30,7 @@ async function sweep(tab) {
   }
 }
 
-for (const name of ['canvas', '/live']) {
+for (const name of renderers) {
   test('TYPE-1 on ' + name, { timeout: 240000 }, async (t) => {
     ok(findChrome(), 'TYPE-1 requires Chrome');
     const law = laws.find(({ id }) => id === 'TYPE-1');

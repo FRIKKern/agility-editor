@@ -25,6 +25,21 @@ test('a fair capture keeps its verdict', () => {
   for (const pair of WANT.comparisons) assert.deepEqual(pair.issues, []);
 });
 
+test('getters on captures, blocks and bindings never run', () => {
+  let ran = 0;
+  const web = all(), target = all();
+  const getter = (/** @type {unknown} */ value) => ({ enumerable: true, configurable: true,
+    get() { ran += 1; return value; } });
+  Object.defineProperty(target, 'wide', getter(capture()));
+  Object.defineProperty(web.sheet.blocks[0], 'box', getter(box(10)));
+  Object.defineProperty(target.compact.bindings[0], 'value', getter({ text: 'Hi', tags: ['a', 'b'] }));
+  const result = compare(web, target);
+  assert.equal(ran, 0);
+  assert.equal(result.decision, 'rollback-to-stage-1');
+  assert.deepEqual(result.comparisons[0].issues.map(({ code }) => code), ['invalid-content-box']);
+  assert.deepEqual(result.comparisons[2].issues.map(({ code }) => code), ['changed-binding']);
+});
+
 test('a cycle in a bound value is cut, never followed', () => {
   const web = all(), target = all();
   /** @type {Record<string, unknown>} */ const a = { text: 'Hi' }, b = { text: 'Hi' };

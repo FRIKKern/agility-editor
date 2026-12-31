@@ -38,6 +38,17 @@ test('a getter, a setter, a symbol key or a hidden key in the section or options
   assert.equal(ran, 0);
 });
 
+test('a callable is refused before any of its keys or traps is read', () => {
+  let traps = 0;
+  const spy = new Proxy(() => 'x', new Proxy({}, { get: () => () => { traps++; throw new Error('trap'); } }));
+  const data = plain();
+  data.blocks[0].text = spy;
+  refused(() => evaluateCopyStress(data));
+  refused(() => synthesizeCopyStressVariants(plain(), { doc: { a: spy } }));
+  refused(() => synthesizeCopyStressVariants(plain(), spy));
+  assert.equal(traps, 0);
+});
+
 test('a trap that throws is refused as data: its error is not passed on and no trap runs after it', () => {
   const calls = [];
   const block = new Proxy({ id: 'h', type: 'heading' }, {
@@ -81,6 +92,18 @@ test('planted prototype members and replaced built-ins change no variant and no 
   assert.deepEqual(result, expected);
 });
 
+test('a list keeps its holes, trailing ones too, and a list key that is no index is refused', () => {
+  // eslint-disable-next-line no-sparse-arrays
+  const items = [{ id: 'a', slots: { title: 'A' } }, , { id: 'b', slots: { title: 'B' } }, , ];
+  const [variant] = synthesizeCopyStressVariants(section([{ id: 'c', type: 'cards', items }]));
+  const copy = variant.section.blocks[0].items;
+  assert.equal(copy.length, 4);
+  assert.deepEqual(Object.keys(copy), ['0', '2']);
+  const named = /** @type {unknown[] & Data} */ ([{ id: 'h', type: 'heading' }]);
+  named.extra = 1;
+  refused(() => evaluateCopyStress(section(named)));
+});
+
 test('a cycle, data nested past DEPTH and shared data past STEPS are refused, lengths counted on every walk', () => {
   const cycle = plain();
   cycle.blocks[0].self = cycle.blocks[0];
@@ -95,6 +118,13 @@ test('a cycle, data nested past DEPTH and shared data past STEPS are refused, le
   for (let i = 0; i < 24; i++) shared = [shared, shared];
   assert.ok(2 ** 24 > STEPS);
   refused(() => evaluateCopyStress(section([{ id: 'h', type: 'heading', text: 'x', extra: shared }])));
+});
+
+test('a prototype other than Object\'s or Array\'s is refused; a record with none reads as a plain one', () => {
+  refused(() => evaluateCopyStress(section([{ id: 'h', type: 'heading', text: new Date(0) }])));
+  refused(() => synthesizeCopyStressVariants(section([Object.assign(Object.create({ text: 'x' }), { id: 'h' })])));
+  const bare = Object.assign(Object.create(null), { id: 'h', type: 'heading', text: 'One' });
+  assert.deepEqual(evaluateCopyStress(section([bare])), evaluateCopyStress(section([{ ...bare }])));
 });
 const doc = () => ({ a: { title: 'Live title', body: 'Live body', href: '/live', image: { src: '/i', alt: 'Alt' } } });
 

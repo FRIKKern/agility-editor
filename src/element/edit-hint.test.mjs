@@ -7,6 +7,18 @@ import { sayKey } from './key-note.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
+test('a heading ends on Enter; a paragraph on Cmd+Enter on a Mac and Ctrl+Enter elsewhere', () => {
+  equal(editHintText(false, 'MacIntel'), 'Enter or Esc saves your words.');
+  equal(editHintText(false, 'MacIntel', false, true),
+    'Enter saves and goes on below. Esc saves.');
+  equal(editHintText(true, 'MacIntel'), '⌘Enter saves your words. Esc saves too. Enter adds a line.');
+  for (const [platform, key] of [['MacIntel', '⌘'], ['Win32', 'Ctrl+']]) {
+    equal(editHintText(true, platform, true), `Esc or ${key}Enter saves. Enter splits or adds a paragraph. `
+      + 'Shift+Enter adds a line.');
+  }
+  equal(editHintText(true, 'Win32'), 'Ctrl+Enter saves your words. Esc saves too. Enter adds a line.');
+});
+
 test('the key note says how the open box ends, and empties once focus leaves the box', () => {
   // The box stands in for the text box: anything focusable inside a block.
   const { document: doc } = new JSDOM('<main><div id="canvas"><div id="a" tabindex="0"><p id="box" tabindex="0"></p>'

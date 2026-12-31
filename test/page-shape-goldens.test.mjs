@@ -148,3 +148,14 @@ test('a section newer than v1, or a relation list that is there but no list, is 
     ['rel sections.0.layout.relations.0.rel']);
   await refused((s) => { s.layout.relations = null; }, ['relations sections.0.layout.relations']);
 });
+
+test('a value that is no JSON data is one finding, and nothing throws at the caller', async () => {
+  const page = await queried('odd', PAGES[0].sections);
+  Object.defineProperty(page.sections[0].layout.grid, 'row', { enumerable: true, get() { throw new Error('ran'); } });
+  assert.deepEqual(codes(pageShapeFindings(page)), ['data sections.0.layout.grid']);
+  assert.equal(renderPageShape(page).status, 422);
+  const trap = new Proxy({}, { ownKeys() { throw new Error('trap'); } });
+  assert.deepEqual(codes(pageShapeFindings(trap)), ['data ']);
+  assert.equal(renderPageShape(trap).status, 422);
+  assert.equal(renderPageShape(null).status, 404);
+});

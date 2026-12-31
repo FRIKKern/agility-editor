@@ -1,7 +1,7 @@
 // "A scene behind the page" in docs/SDK.md, run as it is written: the markup, the rules and the sample, round an editor
 // that is mounted in it. What a browser paints isn't seen here. jsdom can't read the nested rules in layout.css, so its
 // rule for the element's own ground and ink is taken from it.
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { document, guide, run, window } from '../test-support/guide-samples.mjs';
@@ -112,4 +112,22 @@ test('the sample gives the editor its scheme, and the scene hears no key from th
   press(container, 'b');
   press(document.body, 'c');
   deepEqual(heard, ['c']);
+});
+
+test('the numbers for the veil hold over any scene in every skin', () => {
+  const words = part.replace(/\s+/g, ' ');
+  match(words, /7:1 with an opacity of 0\.69 in light and 0\.8 in dark, and 4\.5:1 with 0\.55 and 0\.67\./);
+  match(words, /they keep 5\.5:1 in light and 6:1 in dark at 0\.8\./);
+  match(CSS, /opacity: 0\.8;/);
+  const pale = /--ink: var\((--[\w-]+)/.exec(read('src/canvas/prose.js'))?.[1] ?? '';
+  /** @type {[string, 'light' | 'dark', number, number][]} */ const said = [
+    ['--ui-foreground', 'light', 0.69, 7], ['--ui-foreground', 'dark', 0.8, 7], ['--ui-foreground', 'light', 0.55, 4.5],
+    ['--ui-foreground', 'dark', 0.67, 4.5], [pale, 'light', 0.8, 5.5], [pale, 'dark', 0.8, 6]];
+  // Each channel of the ink is on one side of what is under it, so the worst scene has every channel full or empty.
+  for (const [name, scheme, veil, least] of said) for (const skin of SKINS) for (let scene = 0; scene < 8; scene++) {
+    const under = colour('--ui-background', skin, scheme)
+      .map((/** @type {number} */ part, /** @type {number} */ i) => part * veil + (scene >> i & 1) * (1 - veil));
+    const seen = ratio(colour(name, skin, scheme), under);
+    ok(seen >= least, `${name} ${skin} ${scheme} ${veil}: ${seen}`);
+  }
 });

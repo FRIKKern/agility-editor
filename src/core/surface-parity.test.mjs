@@ -50,6 +50,7 @@ test('Mail and TUI preserve fields, headings and block order', () => {
 for (const [fault, plant, code] of /** @type {[string, (block: BindingBlock) => void, string][]} */ ([
   ['dropped binding', (block) => { delete block.binding; }, 'binding-missing'],
   ['renamed field', (block) => { block.binding.field = 'hero.Title'; }, 'binding-field'],
+  ['changed mode', (block) => { block.binding.mode = 'rich'; }, 'binding-mode'],
 ])) {
   test(fault, () => {
     const { web, target } = fixture();
@@ -62,6 +63,51 @@ for (const [fault, plant, code] of /** @type {[string, (block: BindingBlock) => 
     assert.deepEqual(auditSurfaceParity(web, 'mail', target), result);
   });
 }
+
+test('an exact field name still needs every original attachment', () => {
+  const { web, target } = fixture();
+  web.blocks[1].blocks[0].binding = { field: 'hero.title' };
+  const result = auditSurfaceParity(web, 'tui', target);
+  assert.deepEqual(result.issues.map(({ code }) => code), ['binding-missing']);
+  assert.equal(result.metrics.boundFields, 2);
+  assert.equal(result.metrics.preservedFields, 1);
+});
+
+test('the schema resolves an omitted mode on a block that accepts text and rich content', () => {
+  const { web, target } = fixture();
+  web.blocks[0].blocks[1].binding = { field: 'guide' };
+  target.blocks[1].binding = { field: 'guide', mode: 'text' };
+  assert.deepEqual(auditSurfaceParity(web, 'mail', target).issues.map(({ code }) => code), ['binding-mode']);
+
+  /** @type {DocSchema} */
+  const schema = { type: 'page', fields: [
+    { name: 'hero.title', type: 'string', title: 'Title' },
+    { name: 'hero.map', type: 'image', title: 'Map' },
+    { name: 'guide', type: 'text', title: 'Guide' },
+  ] };
+  assert.equal(auditSurfaceParity(web, 'mail', target, { schema }).ok, true);
+  schema.fields[2].type = 'portableDoc';
+  assert.deepEqual(auditSurfaceParity(web, 'mail', target, { schema }).issues.map(({ code }) => code),
+    ['binding-mode']);
+});
+
+test('blank projected heading fails even when unused text is present', () => {
+  const { web, target } = fixture();
+  Object.assign(target.blocks[3], { heading: ' \t', text: 'Unused copy' });
+  const result = auditSurfaceParity(web, 'mail', target);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.issues.map(({ code }) => code), ['heading-empty', 'text-erased']);
+});
+
+test('a heading jump across sections fails', () => {
+  const { web, target } = fixture();
+  target.blocks[3].level = 3;
+  const result = auditSurfaceParity(web, 'tui', target);
+  assert.equal(result.ok, false);
+  assert.deepEqual(result.issues.map(({ code, path }) => ({ code, path })), [
+    { code: 'heading-skip', path: 'target.blocks[3].level' },
+  ]);
+});
 
 test('plain text cannot replace heading semantics', () => {
   const { web, target } = fixture();
@@ -90,6 +136,14 @@ test('missing, orphaned and duplicate block IDs fail', () => {
   assert.equal(result.metrics.matchedBlocks, 4);
 });
 
+test('a missing bound block loses its field', () => {
+  const { web, target } = fixture();
+  target.blocks.splice(2, 1);
+  const result = auditSurfaceParity(web, 'mail', target);
+  assert.deepEqual(result.issues.map(({ code }) => code), ['missing-block', 'binding-missing']);
+  assert.equal(result.metrics.preservedFields, 1);
+});
+
 test('an editor label and empty rich content cannot conceal erased Web text', () => {
   const { web, target } = fixture();
   delete target.blocks[1].text;
@@ -109,4 +163,19 @@ test('a media source and caption cannot conceal a missing alt or fallback', () =
   const result = auditSurfaceParity(web, 'mail', target);
   assert.equal(result.ok, false);
   assert.deepEqual(result.issues.map(({ code }) => code), ['media-fallback']);
+});
+
+test('a media conversion must emit an explicit descriptor', () => {
+  const { web, target } = fixture();
+  target.blocks[2] = {
+    id: 'map', type: 'media-fallback', text: 'Ridge map', binding: { field: 'hero.map', mode: 'media' },
+  };
+  assert.deepEqual(auditSurfaceParity(web, 'tui', target).issues.map(({ code }) => code), ['media-fallback']);
+});
+
+test('empty or malformed evidence and unsupported surfaces fail closed', () => {
+  const { web, target } = fixture();
+  assert.equal(auditSurfaceParity({ blocks: [] }, 'mail', { blocks: [] }).ok, false);
+  assert.equal(auditSurfaceParity(web, 'mail', {}).ok, false);
+  assert.equal(auditSurfaceParity(web, 'paper', target).ok, false);
 });

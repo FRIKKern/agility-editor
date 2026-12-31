@@ -60,7 +60,7 @@ test('the first alt text goes in after the picture, and Undo and Redo take the t
   await me.settle();
 });
 
-for (const [what, leave] of /** @type {[string, (me: any) => Promise<void>][]} */ ([
+for (const [what, leave] of /** @type {[string, (me: any) => Promise<void>][]} */ ([['Escape', (me) => me.press('Escape')],
   ['Undo', (me) => me.undid()],
 ])) {
   test(`it goes in with ${what} too`, async (t) => {
@@ -229,6 +229,16 @@ for (const [what, drop] of DROPS) {
     }
   });
 }
+
+test('a dropped step’s late yes changes nothing after a newer alt text has gone in', async (t) => {
+  const me = await two(t);
+  me.editor.rev = '7';
+  await me.press('Enter');
+  await me.answer(false, 250, 1);
+  await me.answer();
+  await newest(me);
+  await me.settle();
+});
 
 for (const [other, no] of [[false, true], [true, false]]) {
   const name = `${no ? 'no' : 'yes'} to the older alt text${other ? ', another block chosen' : ''}`;

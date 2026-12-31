@@ -109,6 +109,14 @@ test('inserting a newline splits typing on both sides and an existing newline st
   roundTrip(stack, start, first, newline, last);
 });
 
+test('newline splitting can be disabled', () => {
+  const { stack, typing, write } = setup({ splitOnNewline: false }), start = fresh();
+  const first = write(start, 'Draft\r\n', 0);
+  const last = write(first, 'Draft\r\na', 1);
+  typing.flush();
+  roundTrip(stack, start, last);
+});
+
 test('the character limit splits a net replacement even when its length stays the same', () => {
   const { stack, typing, write } = setup({ maxChars: 2 }), start = fresh();
   const first = write(start, 'Xraft', 0);

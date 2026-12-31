@@ -129,6 +129,26 @@ test('busy is true while a save is pending and false once it succeeds or fails',
   assert.deepEqual(changes.slice(2), [[true, true, true], [false, false, false]]);
 });
 
+test('a throwing onBusy is logged under its panel id; others and unsubscribe still work', async (t) => {
+  const { editor, elements, log } = fixture(t);
+  const error = new Error('Broken busy');
+  const quiet = [];
+  let stop = () => {};
+  const { changes } = await bootWatchingBusy(editor, [
+    { id: 'broken', mount(ctx) { ctx.onBusy(() => { throw error; }); } },
+    { id: 'quiet', mount(ctx) { stop = ctx.onBusy((busy) => { quiet.push(busy); }); } },
+  ]);
+  stop();
+  stop();
+  pressReset(elements);
+  await setImmediate();
+
+  assert.deepEqual(quiet, [false], 'the unsubscribed panel heard only the initial load');
+  assert.deepEqual(changes.map(([busy]) => busy), ['mount', false, true, false]);
+  assert.deepEqual(log.mock.calls.map(({ arguments: args }) => args),
+    Array(3).fill(['Panel "broken" failed to follow busy.', error]));
+});
+
 test('the draft\'s document fields go with each save, and setFields replaces them for the next one', async (t) => {
   const { editor, initial, fetch } = fixture(t);
   /** @type {import('./standalone-shell.js').DocField[]} */

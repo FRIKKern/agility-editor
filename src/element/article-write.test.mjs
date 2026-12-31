@@ -11,24 +11,27 @@ const undo = keys => assert.ok(keys.key('z', { metaKey: true }));
 const held = (host, t, write = 1) => host === 'Core' ? core(startPage(), write) : saving(t, 0, write);
 
 for (const host of ['Core', 'standalone']) {
-  test(host + ' keeps an Undo pressed during a save after ArrowDown changes the selection', async t => {
-    const keys = await held(host, t);
-    move(keys, 'Down');
-    undo(keys);
-    // Agility's own page takes it at once, and the next save stores it. Core waits for the host's answer.
-    if (host === 'Core') assert.match(keys.message(), /Undo after saving/);
-    else {
-      assert.match(keys.message(), /^Undid: moved/);
+  for (const focus of ['ArrowDown', 'click']) {
+    test(host + ' keeps an Undo pressed during a save after ' + focus + ' changes the selection', async t => {
+      const keys = await held(host, t);
+      move(keys, 'Down');
+      undo(keys);
+      // Agility's own page takes it at once, and the next save stores it. Core waits for the host's answer.
+      if (host === 'Core') assert.match(keys.message(), /Undo after saving/);
+      else {
+        assert.match(keys.message(), /^Undid: moved/);
+        assert.deepEqual(keys.el.section, keys.page);
+      }
+      if (focus === 'click') keys.el.focusBlock('img');
+      else keys.key('ArrowDown');
+      assert.notDeepEqual(keys.el.selected, ['h1']);
+      keys.finish();
+      await setImmediate();
       assert.deepEqual(keys.el.section, keys.page);
-    }
-    keys.key('ArrowDown');
-    assert.notDeepEqual(keys.el.selected, ['h1']);
-    keys.finish();
-    await setImmediate();
-    assert.deepEqual(keys.el.section, keys.page);
-    assert.equal(keys.details('ops').at(-1).history, 'undo');
-    if ('puts' in keys) assert.deepEqual(keys.puts.at(-1).section, keys.page);
-  });
+      assert.equal(keys.details('ops').at(-1).history, 'undo');
+      if ('puts' in keys) assert.deepEqual(keys.puts.at(-1).section, keys.page);
+    });
+  }
 
   test(host + ' counts both Undo requests and sends them on the accepted revision', async t => {
     const keys = await held(host, t, 2);
@@ -132,19 +135,21 @@ test('a move during the delete PUT applies to the remaining selection', async t 
   assert.deepEqual(keys.puts.at(-1).section, keys.el.section);
 });
 
-test('a fresh editor and a previous gesture agree after undo and redo', () => {
-  const { el } = mount({ frame: 'wide' }, startPage());
-  const keys = keyboard(el);
-  move(keys, 'Right');
-  move(keys, 'Down');
-  assert.ok(el.undo());
-  assert.ok(el.redo());
-  const twin = mount({ frame: 'wide' }, el.section).el;
-  move(keys, 'Down');
-  move(keyboard(twin), 'Down');
-  assert.deepEqual(el.section, twin.section);
-  assert.equal(order(el), 'p1,img,h1,a1');
-});
+for (const reset of ['reverse', 'undo and redo']) {
+  test('a fresh editor and a previous gesture agree after ' + reset, () => {
+    const { el } = mount({ frame: 'wide' }, startPage());
+    const keys = keyboard(el);
+    move(keys, 'Right');
+    move(keys, 'Down');
+    if (reset === 'reverse') move(keys, 'Up');
+    else { assert.ok(el.undo()); assert.ok(el.redo()); }
+    const twin = mount({ frame: 'wide' }, el.section).el;
+    move(keys, 'Down');
+    move(keyboard(twin), 'Down');
+    assert.deepEqual(el.section, twin.section);
+    assert.equal(order(el), reset === 'reverse' ? 'p1,h1,img,a1' : 'p1,img,h1,a1');
+  });
+}
 
 test('an extra Undo beyond the first move gets an explicit refusal after the write', async () => {
   const keys = core();

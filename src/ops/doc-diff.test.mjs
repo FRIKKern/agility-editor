@@ -64,6 +64,22 @@ test('sorts semantic changes by kind and target', () => {
     ['reading-order', 'relations']);
 });
 
+test('tracks nested frame settings, pin reasons and intent', () => {
+  const base = { blocks: [draft().section], authorIntent: { pacing: 'steady' } };
+  const section = structuredClone(base.blocks[0]);
+  section.layout.frames.compact = {
+    ...section.layout.frames.compact, cols: 10, pin: { by: 'owner', reason: 'Keep the heading in view' },
+  };
+  const next = { blocks: [section], authorIntent: { pacing: 'quick' } };
+
+  assert.deepEqual(diffDocs(base, next).map(({ kind, sectionId, frame, property }) =>
+    [kind, sectionId, frame, property]), [
+    ['author-intent', undefined, undefined, 'authorIntent'],
+    ['author-intent', 'hero', 'compact', 'pin'],
+    ['frame-settings', 'hero', 'compact', undefined],
+  ]);
+});
+
 test('disjoint content, binding and placement edits can merge', () => {
   const [base, left, right] = branches();
   left.section.blocks[0].text = 'Chosen title';
@@ -147,6 +163,16 @@ test('field schemas and bound values compare by exact field path', () => {
     ['same-field-binding-divergence', 'field-schema', 'primary'],
     ['same-field-binding-divergence', 'field-value', 'copy.title'],
   ]);
+});
+
+test('envelope keys supply field values only from explicit document data', () => {
+  const { section, schema } = draft();
+  schema.fields = ['type', 'blocks', 'layout.mode', 'section.id', 'schema.type', 'copy.title'].map(field);
+  const values = (snapshot) => diffDocs({}, snapshot).filter(({ kind }) => kind === 'field-value');
+  assert.deepEqual(values({ ...section, schema }), []);
+  assert.deepEqual(values({ section, schema }), []);
+  assert.equal(values({ section, schema, copy: { title: 'Inline' } })[0]?.field, 'copy.title');
+  assert.deepEqual(values({ ...section, schema, doc: { type: 'Stored' } }).map(({ after }) => after), ['Stored']);
 });
 
 test('insertions conflict with parent deletion or divergence', () => {

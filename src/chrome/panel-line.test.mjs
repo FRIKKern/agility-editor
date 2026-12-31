@@ -107,6 +107,14 @@ test('a press by key goes on to the first field that came; by mouse or touch the
   equal(at(), 'row');
 });
 
+test('a window that takes the field away from the caret opens the form', (t) => {
+  const { one, inspector, narrower, at } = page(t);
+  one('[name=level]').focus();
+  narrower();
+  equal(inspector.hasAttribute('data-open'), true);
+  equal(at(), 'level');
+});
+
 test('Alt text with the caret in it is never hidden: the form opens instead', (t) => {
   const { one, inspector, editor, doc } = page(t, { fields: picture });
   const alt = /** @type {Element} */ (one('[name=alt]').closest('ui-field'));
@@ -162,6 +170,18 @@ test('a new picture with no description is said before an answer; one that never
   answer.textContent = 'Moved up.';
   await heardOf();
   equal(said(), 'Moved up.');
+});
+
+test('a photo on its way is said where the form is closed, and only there', async (t) => {
+  const { one, press, said, heardOf } = page(t, { fields: picture });
+  one('[data-slot=agility-picture-note]').hidden = true;
+  const news = one('ui-field-description[role=status]');
+  news.textContent = 'Getting “a.jpg” ready for the page…';
+  news.hidden = false;
+  await heardOf();
+  equal(said(), news.textContent);
+  press('Details');
+  equal(said(), '');
 });
 
 test('why the only block is not deleted is said where the form is closed', (t) => {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../../src/model/m1-page.js';
+import { FIT_WORDS } from '../../src/canvas/prose.js';
 import { escapeHtml, renderLiveCss, renderLiveHtml, sanitizeHref, sanitizeSrc } from './live-page.mjs';
 
 test('M1 renders a script-free document with one semantic measurement marker per block', () => {
@@ -65,6 +66,32 @@ test('URL policies allow relative links and raster sources without active scheme
   const src = createM1Page().blocks[2].src;
   assert.equal(sanitizeSrc(src), src);
   assert.equal(sanitizeHref(src), '');
+});
+
+test('only the frame with a focal point styles a crop', () => {
+  const section = createM1Page();
+  delete section.layout.frames.wide.places.img.focal;
+  const [queries] = renderLiveCss(section).split('@supports not');
+  const [compact, wide] = queries.split('@container page (width >= 48em) {');
+  assert.match(compact, /aspect-ratio: 2 \/ 1; object-fit: cover; object-position: 50% 50%;/);
+  assert.doesNotMatch(wide, /aspect-ratio|object-fit|object-position/);
+});
+
+test('fixed frames emit only the chosen placements, focal points and stacking', () => {
+  const section = createM1Page();
+  section.layout.frames.wide.places.h1.z = 2;
+  const wide = renderLiveCss(section, { frame: 'wide' });
+  const compact = renderLiveCss(section, { frame: 'compact' });
+  // No frame query; the word fit's container (large text only, for heading sizes) picks no frame.
+  assert.doesNotMatch((wide + compact).replaceAll(FIT_WORDS, ''), /@media|@container|container-type/);
+  assert.match(wide, /--agility-cols: 24;/);
+  assert.doesNotMatch(wide, /--agility-cols: 8;/);
+  assert.match(wide, /:nth-child\(1\) \{ grid-area: 1 \/ 2 \/ 4 \/ 12; z-index: 2/);
+  assert.match(wide, /object-position: 50% 40%/);
+  assert.match(compact, /--agility-cols: 8;/);
+  assert.doesNotMatch(compact, /--agility-cols: 24;/);
+  assert.match(compact, /:nth-child\(1\) \{ grid-area: 1 \/ 1 \/ 3 \/ 9; z-index: auto/);
+  assert.match(compact, /object-position: 50% 50%/);
 });
 
 test('an unpinned compact frame derives from wide, crops at its focal point, and unplaced blocks stack after', () => {

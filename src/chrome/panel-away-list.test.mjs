@@ -6,7 +6,36 @@ import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { wholePage } from '../../test-support/whole-page.mjs';
 import { mountPanelAway } from './panel-away.js';
-const ROW = 'until Apply';
+
+const ACTS = 'never: it acts as it is pressed', GOES = 'it leads elsewhere, and holds nothing';
+const FIELD = 'while its words are wrong, or not on the page yet', LAYOUT = 'until Apply layout', ROW = 'until Apply';
+/** Each control by its name. @type {Record<string, Record<string, string>>} */
+const CONTROLS = {
+  panel: {
+    'Go to Check page': GOES, 'Show document field': GOES, Details: GOES, Layout: GOES,
+    'Delete block': ACTS, 'Move up': ACTS, 'Move down': ACTS,
+    'Choose image…': 'while the photo is being read', 'Image file': 'as Choose image…',
+    'Use a web address': GOES, Cancel: ACTS, 'Use # as the link target': ACTS, 'Use #welcome as the link target': ACTS,
+    Heading: FIELD, Level: FIELD, 'Link target': FIELD, Text: FIELD, 'Image URL': FIELD, 'Alt text': FIELD,
+    Caption: FIELD, 'Link text': FIELD, 'Link URL': FIELD, 'Link to a heading': ACTS, Title: FIELD, Body: FIELD,
+    Figure: FIELD, Label: FIELD, Attribution: FIELD,
+    'Use the old description': 'while it asks', 'Keep description': 'while it asks', 'Keep caption': 'while it asks',
+    'Remove caption': 'while it asks', Apply: 'while it can be pressed',
+    Row: LAYOUT, Column: LAYOUT, 'Row span': LAYOUT, 'Column span': LAYOUT, Layer: LAYOUT, 'Focal X (%)': LAYOUT,
+    'Focal Y (%)': LAYOUT, 'Apply layout': 'while it can be pressed', 'Pin frame': ACTS,
+    'Reset to derived layout': ACTS,
+  },
+  proof: {},
+  fill: {
+    'Document field': 'while a field is chosen and the block is not filled from it',
+    'Fill this block': 'while it can be pressed', 'Add field back': 'while the field is gone', Pick: ACTS,
+    'Stop filling this block': ACTS, 'Field name': 'while it has words', 'Field title': 'while it has words',
+    'Field type': 'while another type than the given one is picked', 'Use suggested field': ACTS,
+    'Add field and fill this block': 'as the name, the title and the type', 'Edit paragraph': ACTS,
+    'Lead paragraph': ACTS,
+  },
+  history: { 'Restore revision': 'never: the standalone page has it hidden' },
+};
 const TOLD = 'while it has words', STANDS = 'never: it says how things are, before and after the text too';
 /** Each line that is read out, by its slot, its id or its place. @type {Record<string, Record<string, string>>} */
 const LINES = {
@@ -24,13 +53,21 @@ const LINES = {
 };
 
 const LINE = '[role=status], [role=alert], [aria-live]';
+const CONTROL = '[data-slot$=button], [data-slot=select-trigger], [data-slot=checkbox], [data-slot=switch], '
+  + 'input, textarea';
 /** @param {Element} node */
 const lineName = (node) => /** @type {HTMLElement} */ (node).dataset.slot
   || (node.id.startsWith('agility-') ? '' : node.id)
   || `${node.parentElement?.localName} > ${node.localName}[${node.getAttribute('role')}]`;
+/** @param {Element} node */
+const controlName = (node) => node.closest('[aria-label]:not(section, [role=group])')?.getAttribute('aria-label')
+  || node.closest('ui-field')?.querySelector('ui-field-label')?.textContent?.trim() || node.textContent?.trim() || '';
 
 const LIST = { type: 'list', items: ['One', 'Two'] };
 const FORM = { type: 'form', title: 'Sign up', questions: [{ kind: 'short', prompt: 'Name' }] };
+/** What List and Form have for each of their rows, beside the panel's own. */
+const ROWS = new RegExp('^(Item|Question|Option|Choice|Add|Move|Remove|Start|Numbered|Ordered|Required|Kind|Type'
+  + '|Prompt|Submit|Button|Intro|Description|Help|Form|Order|Placeholder)');
 
 /** @param {import('node:test').TestContext} t @param {Record<string, object>} [set] */
 function open(t, set) {
@@ -48,6 +85,28 @@ function open(t, set) {
     seen: () => Object.entries(parts).filter(([, part]) => part.style.visibility !== 'hidden')
       .map(([which]) => which).join() };
 }
+
+test('every control and line is in the list', async (t) => {
+  /** @type {string[]} */ const missing = [];
+  for (const set of [{}, { h1: LIST }, { h1: FORM }]) {
+    const i = open(t, set);
+    for (const { id } of i.editor.section.blocks) {
+      i.select(id);
+      await sleep(1);
+      for (const [which, part] of Object.entries(i.parts)) {
+        for (const node of part.querySelectorAll(CONTROL)) {
+          const name = controlName(node), row = node.closest('[data-block-type=list], [data-block-type=form]');
+          if (row ? !ROWS.test(name) && !(name in CONTROLS[which]) : !(name in CONTROLS[which])
+            && !/^(Use “|Use #|Add field “)/.test(name)) missing.push(`${which}: ${name}`);
+        }
+        for (const node of part.querySelectorAll(LINE)) {
+          if (!(lineName(node) in LINES[which])) missing.push(`${which}: line ${lineName(node)}`);
+        }
+      }
+    }
+  }
+  deepEqual([...new Set(missing)], []);
+});
 
 test('every line that tells something keeps its part, as soon as it has words', async (t) => {
   const told = new Set();

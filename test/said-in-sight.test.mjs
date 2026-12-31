@@ -97,6 +97,36 @@ test('a keyboard that moves what is seen has the line at the top of what is left
   stopSaid(editor);
 });
 
+test('it stands under a bar of the app’s, and at the bottom where the top has the caret', async () => {
+  const { say, up, top, it, header, doc, editor, scroll } = page(-300);
+  header.style.position = 'sticky';
+  header.style.top = '0';
+  it.header = 64;
+  await say('Moved to row 3.');
+  assert.equal(top(), 72);
+  it.caret = 90;
+  doc.querySelector('textarea').focus();
+  await scroll(-310);
+  assert.equal(top(), 844 - 40 - 8);
+  it.caret = 400;
+  await scroll(-320);
+  assert.equal(top(), 844 - 40 - 8, 'it stays there for as long as it can');
+  // The bar of an app also hides a place that is inside the window.
+  await scroll(10);
+  assert.ok(up());
+  await scroll(64);
+  assert.equal(up(), false);
+  // Padding in px is an extra, and in percent it says nothing.
+  it.header = 0;
+  doc.documentElement.style.scrollPaddingTop = '100px';
+  await scroll(-300);
+  assert.equal(top(), 108);
+  doc.documentElement.style.scrollPaddingTop = '10%';
+  await scroll(-310);
+  assert.equal(top(), 8);
+  stopSaid(editor);
+});
+
 test('beside the text with the caret it stays at the top, and at the bottom where it would reach over it', async () => {
   const { say, up, top, line, doc, editor } = page(-300), text = doc.querySelector('textarea');
   let wide = 160;

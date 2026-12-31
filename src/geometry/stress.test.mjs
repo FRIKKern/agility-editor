@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mirrorArea, runStressSuite } from './stress.js';
+import { checkStressFrame, mirrorArea, runStressSuite } from './stress.js';
 
 /** @returns {import('../model/types.js').Section} */
 function section() {
@@ -56,6 +56,19 @@ test('all five 320 px cases hold in pinned and derived frames', () => {
   assert.deepEqual(runStressSuite(input), result);
 });
 
+test('extra text grows the body and a 3x heading grows its row and pushes the next box down', () => {
+  const result = runStressSuite(section());
+  const normal = frame(result, 'rtl');
+  const extra = frame(result, 'text+40%');
+  const triple = frame(result, 'heading-3x');
+  assert.ok(box(extra, 'body').content_h > box(normal, 'body').content_h);
+  assert.ok(box(triple, 'heading').h > box(normal, 'heading').h);
+  assert.ok(box(triple, 'heading').h >= box(triple, 'heading').content_h);
+  assert.ok(box(triple, 'image').y > box(normal, 'image').y);
+  assert.equal(box(triple, 'image').y, box(triple, 'heading').h + 16);
+  assert.equal(box(triple, 'tail').h, 48);
+});
+
 test('RTL mirrors asymmetric column lines in each frame and preserves block order', () => {
   const input = section();
   input.layout.frames.compact.places = { heading: { area: [1, 2, 3, 6] } };
@@ -66,6 +79,27 @@ test('RTL mirrors asymmetric column lines in each frame and preserves block orde
   assert.deepEqual(compact.area, [1, 4, 3, 8]);
   assert.deepEqual(mirrorArea(compact.area, 8), [1, 2, 3, 6]);
   assert.deepEqual(frame(result, 'rtl').boxes.map((b) => b.id), input.blocks.map((b) => b.id));
+});
+
+test('at 200% zoom text rewraps, and a missing image keeps its caption and grid area', () => {
+  const result = runStressSuite(section());
+  const normal = frame(result, 'rtl');
+  const zoom = frame(result, 'zoom-200');
+  const missing = frame(result, 'missing-image');
+  assert.equal(box(zoom, 'body').w, box(normal, 'body').w);
+  assert.ok(box(zoom, 'body').content_h > 2 * box(normal, 'body').content_h);
+  const image = box(missing, 'image');
+  assert.deepEqual(image.area, box(normal, 'image').area);
+  assert.equal(image.content_h, 20);
+  assert.ok(image.h < box(normal, 'image').h);
+  assert.ok(box(missing, 'body').y < box(normal, 'body').y);
+});
+
+test('plant: a 3x heading clipped by 12 px fails the frame check', () => {
+  const triple = frame(runStressSuite(section()), 'heading-3x');
+  assert.deepEqual(checkStressFrame(triple), []);
+  box(triple, 'heading').h = box(triple, 'heading').content_h - 12;
+  assert.deepEqual(checkStressFrame(triple), [{ code: 'clipped-box', blocks: ['heading'] }]);
 });
 
 test('one out-of-grid place causes sideways scroll in every case, on either edge', () => {
@@ -81,4 +115,27 @@ test('one out-of-grid place causes sideways scroll in every case, on either edge
     ]);
   }
   assert.equal(box(frame(result, 'rtl'), 'heading').x, -40);
+});
+
+test('a word too wide at 200% zoom fails clipping and scroll inside valid columns', () => {
+  const input = section();
+  input.blocks.find((b) => b.id === 'body').text = 'a'.repeat(21);
+  const result = runStressSuite(input);
+  assert.equal(result.status, 'fail');
+  const zoom = frame(result, 'zoom-200');
+  assert.equal(zoom.scroll_w, 336);
+  assert.deepEqual(zoom.findings, [{ code: 'horizontal-scroll' }, { code: 'clipped-box', blocks: ['body'] }]);
+  assert.equal(frame(result, 'text+40%').findings.length, 0);
+});
+
+test('empty sections, frames and box measurements fail closed', () => {
+  const input = section();
+  input.blocks.length = 0;
+  assert.equal(runStressSuite(input).status, 'fail');
+  input.blocks.push({ type: 'text', id: 'body' });
+  input.layout.frames = {};
+  assert.equal(runStressSuite(input).status, 'fail');
+  assert.deepEqual(checkStressFrame({ cols: 8, viewport_w: 320, scroll_w: 320, boxes: [] }), [
+    { code: 'incomplete-frame' },
+  ]);
 });

@@ -54,6 +54,36 @@ for (const cols of [80, 97]) {
   });
 }
 
+test('narrow panes stack at full width and expand for an intact wide-glyph title', () => {
+  const web = section();
+  const title = '界'.repeat(45) + ' e\u0301'.repeat(21) + ' ⛴️';
+  web.blocks[0].heading = title;
+  const surface = transformWebToTui(web, { cols: 40 });
+  const [heading, figure, paragraph] = surface.nodes;
+  assert.equal(heading.title, title);
+  assert.equal(heading.titleLines.join(''), title);
+  assert.equal(heading.titleLines[0], '界'.repeat(20));
+  assert.equal(heading.titleLines[1], '界'.repeat(20));
+  for (const { area } of surface.nodes) assert.deepEqual([area[1], area[3]], [1, 41]);
+  assert.equal(heading.area[2] - heading.area[0], heading.titleLines.length);
+  assert.equal(figure.area[0], heading.area[2]);
+  assert.equal(paragraph.area[0], figure.area[2]);
+  assert.deepEqual(verifyTuiSurfaceIntegrity(surface), []);
+});
+
+test('title growth gives a lower pane room without moving a side-by-side pane', () => {
+  const web = section();
+  const fullTitle = 'A'.repeat(130) + '\nFinish here';
+  web.blocks[0].heading = fullTitle;
+  const surface = transformWebToTui(web, { cols: 80 });
+  const [heading, figure, paragraph] = surface.nodes;
+  assert.deepEqual(heading.titleLines, ['A'.repeat(40), 'A'.repeat(40), 'A'.repeat(40), 'A'.repeat(10), 'Finish here']);
+  assert.equal(heading.area[2], 6);
+  assert.equal(figure.area[0], 1);
+  assert.equal(paragraph.area[0], 6);
+  assert.deepEqual(verifyTuiSurfaceIntegrity(surface), []);
+});
+
 test('reflows overlapping, inverted and missing placements in block order', () => {
   const web = section();
   const { places } = web.layout.frames.wide;
@@ -127,6 +157,19 @@ test('retains figure content and summarizes crop, aspect and selected-frame foca
   assert.equal(heading.fieldToken, null);
   assert.deepEqual(verifyTuiSurfaceIntegrity(surface), []);
   assert.deepEqual(verifyTuiSurfaceIntegrity(JSON.parse(JSON.stringify(surface))), []);
+});
+
+test('keeps intentionally empty alt text and uses null for unavailable media metadata', () => {
+  const web = section();
+  web.blocks = [{ id: 'clip', type: 'video', alt: '', content: { src: '/clip.mp4', alt: 'Child alt' } }];
+  delete web.layout;
+  const surface = transformWebToTui(web);
+  assert.equal(surface.frame, null);
+  assert.deepEqual(surface.nodes[0].fallback, {
+    kind: 'media', mediaType: 'video', src: '/clip.mp4', alt: '', caption: null,
+    aspect: null, crop: { fit: null, value: null }, focal: null,
+  });
+  assert.deepEqual(verifyTuiSurfaceIntegrity(surface), []);
 });
 
 test('integrity detects lost content and metadata, collisions, width overflow and changed traversal', () => {

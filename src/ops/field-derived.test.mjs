@@ -25,6 +25,33 @@ test('interpolates nested fields and evaluates dependencies in a stable topologi
   assert.equal(doc.loud, 'STALE');
 });
 
+test('coalesces empty values while preserving zero and false', () => {
+  const result = evaluateDerivedFields({
+    empty: { op: 'coalesce', args: ['', null] },
+    zero: { op: 'coalesce', args: [ref('empty'), '', 0, 42] },
+    flag: { op: 'coalesce', args: ['', false, true] },
+    fallback: { op: 'coalesce', args: [ref('optional'), ref('zero')] },
+    joined: '|{{empty}}|{{zero}}|{{flag}}|',
+  }, { optional: null });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.values, { empty: null, zero: 0, fallback: 0, flag: false, joined: '||0|false|' });
+});
+
+test('counts list entries and Unicode code points, lowercases text and rounds finite numbers', () => {
+  const result = evaluateDerivedFields({
+    entries: { op: 'count', args: [ref('items')] },
+    glyphs: { op: 'count', args: ['A😀🇳🇴'] },
+    small: { op: 'round', args: [-0.1] },
+    rounded: { op: 'round', args: [-2.5] },
+    largest: { op: 'round', args: [Number.MAX_VALUE] },
+    lower: { op: 'lower', args: ['ÉDITOR'] },
+  }, { items: [{ name: 'a' }, { name: 'b' }] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.values, {
+    entries: 2, glyphs: 4, largest: Number.MAX_VALUE, lower: 'éditor', rounded: -2, small: 0,
+  });
+});
+
 test('finds overlapping cycles and self loops without including readers of a cycle', () => {
   const formulas = {
     consumer: '{{c}}', c: '{{a}}', b: '{{a}}', a: '{{b}}{{c}}', self: '{{self}}', valid: '{{source}}',
@@ -38,6 +65,19 @@ test('finds overlapping cycles and self loops without including readers of a cyc
   assert.deepEqual(result.plan, []);
   assert.deepEqual(result.findings.map(({ code }) => code), ['derived-cycle', 'derived-cycle']);
   assert.equal(Object.hasOwn(explainDerivedValue(result, 'consumer'), 'value'), false);
+});
+
+test('walks a dependency chain longer than the JavaScript call stack', () => {
+  const total = 15_000;
+  const field = (index) => `f${String(index).padStart(5, '0')}`;
+  const formulas = Object.fromEntries(Array.from({ length: total }, (_, i) => [
+    field(i), i + 1 === total ? 'end' : `{{${field(i + 1)}}}`,
+  ]));
+  const result = evaluateDerivedFields(formulas);
+  assert.equal(result.ok, true);
+  assert.equal(result.order.length, total);
+  assert.equal(result.order[0], field(total - 1));
+  assert.equal(result.values[field(0)], 'end');
 });
 
 test('reports missing inputs and withholds updates for every surface', () => {
@@ -67,4 +107,61 @@ test('rejects malformed references and treats interpolated values as literal tex
   assert.equal(invalid.findings[0].code, 'derived-field');
   const text = '{{absent}} ${process.exit()}';
   assert.deepEqual(evaluateDerivedFields({ label: '{{raw}}' }, { raw: text }).values, { label: text });
+});
+
+test('reads data slots without invoking getters, inherited fields or object coercion', () => {
+  const unexpected = () => { throw new Error('User code ran'); };
+  const doc = {
+    profile: Object.create({ name: 'inherited' }),
+    get hidden() { return unexpected(); },
+    object: { toString: unexpected },
+  };
+  assert.equal(evaluateDerivedFields({ label: '{{profile.name}}' }, doc).findings[0].code, 'derived-missing');
+  assert.equal(evaluateDerivedFields({ label: '{{hidden}}' }, doc).findings[0].code, 'derived-missing');
+  assert.equal(evaluateDerivedFields({ label: '{{object}}' }, doc).findings[0].code, 'derived-value');
+  const args = [null];
+  Object.defineProperty(args, 0, { get: unexpected });
+  assert.equal(evaluateDerivedFields({ label: { op: 'upper', args } }).findings[0].code, 'derived-operand');
+  const sparse = Array(2 ** 32 - 1);
+  assert.equal(evaluateDerivedFields({ label: { op: 'concat', args: sparse } }).findings[0].code, 'derived-operand');
+  const material = { get label() { return unexpected(); } };
+  assert.equal(evaluateDerivedFields(material).findings[0].code, 'derived-formula');
+});
+
+test('rejects invalid operations, arities, bindings and non-finite numbers atomically', () => {
+  const row = binding('tui', 't', 'good');
+  for (const [formula, doc, code] of [
+    [{ op: 'constructor', args: ['x'] }, {}, 'derived-formula'],
+    [{ op: 'round', args: [] }, {}, 'derived-formula'],
+    [{ op: 'round', args: ['3'] }, {}, 'derived-value'],
+    [{ op: 'concat', args: [Infinity] }, {}, 'derived-operand'],
+    [{ op: 'round', args: [ref('source')] }, { source: NaN }, 'derived-value'],
+    ['{{source}}', { source: -Infinity }, 'derived-value'],
+  ]) {
+    // @ts-expect-error Invalid formulas are also accepted as untyped runtime inputs.
+    const result = evaluateDerivedFields({ good: 'ready', z: formula }, doc, [row]);
+    assert.equal(result.ok, false);
+    assert.equal(result.findings[0].code, code);
+    assert.deepEqual(result.values, {});
+    assert.deepEqual(result.plan, []);
+  }
+  const result = evaluateDerivedFields({ good: 'ready' }, {}, [row, binding('print', 'p', 'good')]);
+  assert.equal(result.ok, false);
+  assert.equal(result.findings[0].code, 'derived-binding');
+  assert.deepEqual(result.plan, []);
+});
+
+test('bounds derived text before joining expansions and after case conversion', () => {
+  const text = 'ß'.repeat(500_001);
+  /** @type {Definitions} */
+  const formulas = {
+    joined: { op: 'concat', args: [ref('source'), ref('source')] },
+    upper: { op: 'upper', args: [ref('source')] },
+  };
+  for (const [field, formula] of Object.entries(formulas)) {
+    const result = evaluateDerivedFields({ [field]: formula }, { source: text });
+    assert.equal(result.ok, false);
+    assert.equal(result.findings[0].code, 'derived-length');
+    assert.deepEqual(result.values, {});
+  }
 });

@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { PAGE_KEYS, PAGE_QUERY, pageSection, pageShapeFindings } from '../src/core/page-shape.js';
 import { createM1Page } from '../src/model/m1-page.js';
-import { runQuery } from '../scripts/lib/dev-query.mjs';
+import { QueryError, runQuery } from '../scripts/lib/dev-query.mjs';
 
 const STAMP = '2026-12-01T10:00:00.000Z';
 const FIELD = { name: 'heroTitle', title: 'Hero title', type: 'string' };
@@ -156,6 +156,17 @@ test('pageShapeFindings names each way a value breaks the shape', async () => {
   assert.deepEqual(codes({ ...good, sections: [null], readingOrder: [] }), ['section@sections.0']);
   assert.throws(() => pageSection(broken), /breaks its shape at sections\.0\.layout\.frames/);
   assert.deepEqual(pageSection(good), { section: good.sections[0], fields: [FIELD], rev: 'rev-home' });
+});
+
+test('a query that does not parse is a 400, one that fails as it runs a 422', async () => {
+  await assert.rejects(runQuery([], '*['), (e) => e instanceof QueryError && e.type === 'queryParseError');
+  await assert.rejects(runQuery([], ' '), (e) => e instanceof QueryError && e.status === 400);
+  // A document that cannot be read stands in for any failure inside the evaluator.
+  const unreadable = Object.defineProperty({ _id: 'home' }, '_type', { enumerable: true, get() {
+    throw new Error('unreadable');
+  } });
+  await assert.rejects(page([unreadable], 'home', 'raw'),
+    (e) => e instanceof QueryError && e.status === 422 && e.type === 'queryEvaluationError');
 });
 
 test('a malformed block list or section is a finding, never a throw', async () => {

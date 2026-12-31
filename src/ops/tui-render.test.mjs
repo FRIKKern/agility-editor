@@ -23,6 +23,8 @@ const expected = {
 /** A pane row: every row starts at the pane's one indent, two cells in from the border's gutter. */
 const asciiRow = (content, cols = 80, side = '│') => `${side} ${(content && '  ' + content).padEnd(cols - 4)} ${side}`;
 const focusRow = (content, cols = 80) => asciiRow(content, cols, '┃');
+const top = `┌${'─'.repeat(78)}┐`;
+const bottom = `└${'─'.repeat(78)}┘`;
 
 for (const cols of [80, 120]) {
   test(`renders stable ${cols}-column frames with a moved focus and both bindings`, () => {
@@ -74,6 +76,18 @@ test('media cards use a caption or a visible fallback for missing or blank alt t
   }), []);
 });
 
+test('figure validation rejects whitespace even without an expected description', () => {
+  const frame = renderTuiFrame([{ id: 'map', type: 'figure', alt: ' park ' }]);
+  const spec = { blocks: [{ id: 'map', type: 'figure', figure: true }] };
+  assert.deepEqual(validateTuiFrame(frame, 80, spec), []);
+  const stale = frame.replace(focusRow('[image: park]'), focusRow('[figure: park]'));
+  assert.notEqual(stale, frame);
+  assert.ok(validateTuiFrame(stale, 80, spec).length);
+  const blank = frame.replace(focusRow('[image: park]'), focusRow('[image:     ]'));
+  assert.notEqual(blank, frame);
+  assert.ok(validateTuiFrame(blank, 80, spec).length);
+});
+
 test('counts wide glyphs in cells and wraps whole graphemes', () => {
   const glyphs = '旅🏕️e\u0301';
   const label = glyphs.repeat(47);
@@ -98,6 +112,15 @@ test('terminal controls and marker-like labels cannot change the pane structure'
   assert.deepEqual(validateTuiFrame(frame, 80, { blocks: [{ id, label }] }), []);
   assert.ok(validateTuiFrame(frame, 80, { blocks: [{ id, fieldKey: 'wrong' }] }).length);
   assert.ok(validateTuiFrame(frame, 80, { blocks: [{ id, figure: true }] }).length);
+});
+
+test('an empty frame has borders and no focus', () => {
+  const text = renderTuiFrame([]);
+  assert.equal(text, [top, bottom].join('\n'));
+  assert.deepEqual(validateTuiFrame(text, 80, { blocks: [] }), []);
+  assert.ok(validateTuiFrame('', 80, { blocks: [] }).length);
+  assert.ok(validateTuiFrame(text, 80, expected).length);
+  assert.ok(validateTuiFrame(text, 80, { blocks: [], focusId: 'missing' }).length);
 });
 
 /** @type {[string, (text: string) => string][]} */

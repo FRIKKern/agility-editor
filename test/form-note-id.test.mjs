@@ -60,6 +60,10 @@ test('a space cannot make the heading describe the button', () => {
   check([section('s', heading('contact'), form('contact form'))], 1, 'contact');
 });
 
+test('tabs and line breaks cannot split a description', () => {
+  check([section('s', form('a\tb'), form('a\nb'), form('a\rb'))], 3);
+});
+
 test('the same form id in two sections gives each button its own note', () => {
   check([section('s', form('signup')), section('t', form('signup'))], 2);
 });

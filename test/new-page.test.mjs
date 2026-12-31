@@ -272,6 +272,26 @@ test('a composed letter, a dead key, a letter with Alt, and words that are paste
   deepEqual(stored(p), ['From elsewhere!', '']);
 });
 
+test('a click beside a text that was just emptied, in the same block: the cursor is there', async (t) => {
+  const p = await open(t), { MouseEvent, Event } = p.document.defaultView;
+  await p.type('Mine');
+  await p.key('Escape');
+  await p.key('Enter');
+  p.at().value = '';
+  p.at().dispatchEvent(new Event('input', { bubbles: true }));
+  node(p, 'h1').dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+  node(p, 'h1').focus();
+  await settled();
+  node(p, 'h1').dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+  await click(p, node(p, 'h1'));
+  await new Promise((done) => { setTimeout(done, 5); });
+  equal(at(p), 'h1');
+  await p.type('Yours');
+  await p.key('Escape');
+  await p.s.settle();
+  deepEqual(stored(p), ['Yours', '']);
+});
+
 /** A page that an agent writes on too. @param {any} t @param {any} section */
 async function withAgent(t, section) {
   /** @type {any} */ let live;

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createM1Page } from '../model/m1-page.js';
 import { createController } from './controller.js';
-import { STALE } from './host-local.js';
+import { drawFailed, STALE } from './host-local.js';
 
 const STEP = /** @type {any} */ ({ op: 'patch-block', id: 'h1', set: { heading: 'Mine' } });
 const NEXT = /** @type {any} */ ({ op: 'patch-block', id: 'h1', set: { heading: 'Mine too' } });
@@ -68,6 +68,14 @@ test('the step is sent and the author told also when it is the bar that fails', 
   state.draws = state.bar = false;
   assert.equal(ctrl.apply(STEP, 'Edited'), true);
   assert.deepEqual([sent.length, said], [1, [STALE]]);
+});
+
+test('the error goes to the console where nothing else takes it', (t) => {
+  broken(t);
+  Reflect.deleteProperty(globalThis, 'reportError');
+  const { mock } = t.mock.method(console, 'error', () => {});
+  drawFailed(new Error('not drawn'));
+  assert.deepEqual(mock.calls.map(({ arguments: [error] }) => error.message), ['not drawn']);
 });
 
 test('a page that can’t be drawn as it is opened is still refused', (t) => {

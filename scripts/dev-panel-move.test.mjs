@@ -58,6 +58,18 @@ test(`at ${width} px the arrows are in the line, and move the chosen block`, OPT
   await until(async () => (await evaluate(ORDER)).join() === before.join(), 'the step up');
 });
 
+test('at 1700 px, beside the page, they are in sight with Layout closed', OPTIONS, async (t) => {
+  const { evaluate, shot } = await open(t, 1700);
+  await evaluate(`${EDITOR}.select(['p1'])`);
+  equal(await evaluate("document.querySelector('.inspector').hasAttribute('data-line')"), false);
+  const [up, layout] = await evaluate(`[${slot('Move up')}, ${slot('Layout')}].map((at) =>
+    [at.checkVisibility({ visibilityProperty: true }), Math.round(at.getBoundingClientRect().top)])`);
+  deepEqual([up[0], layout[0]], [true, true]);
+  ok(up[1] < layout[1], 'above Layout');
+  equal(await evaluate(`${slot('Layout')}.getAttribute('aria-expanded')`), 'false');
+  await shot('moves');
+});
+
 test('on a phone with 200 % text nothing in the panel is wider than it is', OPTIONS, async (t) => {
   const tab = await open(t, 390), { evaluate, shot } = tab;
   // Under 384 px they are words in the form, one under the other if need be. From there they are arrows in the line.

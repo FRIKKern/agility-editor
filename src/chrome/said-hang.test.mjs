@@ -9,6 +9,7 @@ import { setImmediate as soon } from 'node:timers/promises';
 import { hangWhatIsLong } from './said-hang.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
+const LONG = 'Moved Heading “Before you go” to block 3 of 9.';
 
 function place() {
   const { window: win } = new JSDOM('<div id=said><div id=line><div data-fits><p></p>'
@@ -40,8 +41,36 @@ function place() {
   return { said, offer, line: find('#line'), box: find('[data-fits]'), p, say };
 }
 
+test('what has no room in the row hangs under it, and the next one that has goes back', async () => {
+  const { say } = place(), long = LONG;
+  assert.deepEqual([await say('Saved.'), await say(long), await say(long, 'Moved to block 3.'), await say('')],
+    [undefined, '', undefined, undefined]);
+});
+
 test('words with a button hang when both have no room in one row', async () => {
   const { offer, say } = place();
   offer.hidden = false;
   assert.deepEqual([await say('The page is blank again.'), await say('Blank.')], ['offers', undefined]);
+});
+
+test('a panel that writes what already stands there, as in every frame of a scroll, moves nothing', async () => {
+  for (const own of [true, false]) {
+    const { said, offer, box, say } = place();
+    said.toggleAttribute('data-own', own);
+    box.dataset.kind = 'answer';
+    assert.equal(await say(LONG), '');
+    let records = 0;
+    const { MutationObserver } = /** @type {any} */ (said.ownerDocument.defaultView);
+    new MutationObserver((/** @type {unknown[]} */ all) => { records += all.length; })
+      .observe(said, { attributeFilter: ['data-hang'] });
+    for (let i = 0; i < 12; i++) {
+      offer.hidden = true;
+      box.dataset.kind = 'answer';
+      await soon();
+    }
+    assert.deepEqual([records, said.dataset.hang], [0, ''], own ? 'on a phone' : 'in a wide window');
+    offer.hidden = false;
+    await soon();
+    assert.equal(said.dataset.hang, 'offers', 'a button that comes is seen');
+  }
 });

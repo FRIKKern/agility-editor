@@ -58,6 +58,16 @@ function swapped(owner, key, value, run) {
   }
 }
 
+test('each object of the composition and its options is read once, and no get or has trap runs', () => {
+  /** @type {string[]} */ const log = [];
+  const result = admitComposition(counted(pair(), log), counted({ taken: ['hero'], note: 'x' }, log));
+  assert.equal(codes(result), 'ok');
+  const traps = log.filter((line) => !line.startsWith('object'));
+  assert.deepEqual(traps.filter((line) => / (get|has) /.test(line)), []);
+  assert.deepEqual(traps.filter((line, i) => traps.indexOf(line) !== i), []);
+  assert.ok(traps.includes('0 ownKeys '), 'the root was read');
+});
+
 test('a shared object is read once yet copied apart, and a cycle is still refused', () => {
   /** @type {string[]} */ const log = [];
   const block = { type: 'paragraph', text: 'Words.' }, input = pair();

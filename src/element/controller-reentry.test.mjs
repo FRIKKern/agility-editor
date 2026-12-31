@@ -93,6 +93,17 @@ test('outer sync settlement cannot clear a nested deferred request\'s pending to
   }
 });
 
+test('a request settling synchronously inside an outer settlement emits its ops after the outer batch', () => {
+  const { ctrl, events, state } = makeReentrant();
+  /** @type {boolean | null} */ let nested = null;
+  state.onRender = () => { nested = ctrl.apply(IMG_OP); };
+  assert.equal(ctrl.apply(H1_OP), true);
+  assert.equal(nested, true);
+  const ops = events.filter((e) => e.name === 'ops').map((e) => e.detail);
+  assert.deepEqual(ops.map((o) => [o.ops[0].id, o.ops[0].ifRev, o.rev]), [['h1', '0', '1'], ['img', '1', '2']]);
+  assert.equal(ctrl.rev, '2');
+});
+
 test('readonly set by a bp-agility:ops listener during dropLift stops the outer apply/undo/redo', () => {
   for (const mode of ['apply', 'undo', 'redo']) {
     const { ctrl, events, state } = makeReentrant();

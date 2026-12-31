@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { createM1Page } from '../model/m1-page.js';
-import { mount } from './embed-harness.mjs';
+import { BpAgility, elements, mount } from './embed-harness.mjs';
 
 /** @returns {import('../ops/place.js').PlaceOp} */
 function move(id = 'h1', area = [1, 3, 4, 13]) { return { op: 'place', frame: 'wide', id, area }; }
@@ -19,6 +19,42 @@ function assertError(errors, code) {
   assert.deepEqual(errors, [{ code, message: errors[0]?.message }]);
   assert.match(errors[0].message, /\S/);
 }
+
+test('registers bp-agility and reflects the 0.1 host attributes and defaults', () => {
+  assert.equal(elements.get('bp-agility'), BpAgility);
+  const { el, details } = mount();
+  assert.equal(el.docId, '');
+  assert.equal(el.getAttribute('dataset'), null);
+  assert.equal(el.frame, 'wide');
+  assert.equal(el.skin, 'neutral');
+  assert.equal(el.scheme, 'system');
+  assert.equal(el.contract, '0.1');
+  assert.equal(el.readOnly, false);
+  assert.equal(el.getAttribute('data-skin'), 'neutral');
+  assert.equal(el.getAttribute('data-color-scheme'), 'system');
+  assert.equal(el.hasAttribute('data-readonly'), false);
+  assert.deepEqual(details('ready'), [{ contract: '0.1' }]);
+
+  el.docId = 'page-home';
+  el.setAttribute('dataset', 'production');
+  el.setAttribute('frame', 'compact');
+  el.setAttribute('skin', 'ember');
+  el.setAttribute('scheme', 'dark');
+  el.setAttribute('readonly', '');
+  assert.equal(el.getAttribute('doc-id'), 'page-home');
+  assert.equal(el.getAttribute('dataset'), 'production');
+  assert.equal(el.frame, 'compact');
+  assert.equal(el.getAttribute('data-skin'), 'ember');
+  assert.equal(el.getAttribute('data-color-scheme'), 'dark');
+  assert.equal(el.readOnly, true);
+  assert.equal(el.hasAttribute('data-readonly'), true);
+  el.removeAttribute('skin');
+  el.removeAttribute('scheme');
+  el.removeAttribute('readonly');
+  assert.equal(el.getAttribute('data-skin'), 'neutral');
+  assert.equal(el.getAttribute('data-color-scheme'), 'system');
+  assert.equal(el.hasAttribute('data-readonly'), false);
+});
 
 test('standalone M1 page supports focus, apply, undo and redo', () => {
   const { el, doc, details } = mount();
@@ -65,16 +101,18 @@ test('append-block is refused: Patch puts it at the page\'s top level, outside t
   assert.deepEqual(el.section, before);
 });
 
-test('doc-id alone requires an acceptor', () => {
-  const { el, details } = mount({ 'doc-id': 'bound' }, { ...createM1Page(), _rev: 'server-1' });
-  const before = el.section;
-  assert.equal(el.apply([move()]), false);
-  assertError(details('error'), 'no-acceptor');
-  assert.deepEqual(details('ops'), []);
-  assert.deepEqual(el.section, before);
-  assert.equal(el.rev, 'server-1');
-  assert.equal(el.undo(), false);
-});
+for (const binding of ['doc-id', 'dataset']) {
+  test(`${binding} alone requires an acceptor`, () => {
+    const { el, details } = mount({ [binding]: 'bound' }, { ...createM1Page(), _rev: 'server-1' });
+    const before = el.section;
+    assert.equal(el.apply([move()]), false);
+    assertError(details('error'), 'no-acceptor');
+    assert.deepEqual(details('ops'), []);
+    assert.deepEqual(el.section, before);
+    assert.equal(el.rev, 'server-1');
+    assert.equal(el.undo(), false);
+  });
+}
 
 test('readonly blocks edits even with an acceptor', () => {
   const { el, details } = mount({ 'doc-id': 'page-home', readonly: '' });

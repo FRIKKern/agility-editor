@@ -200,6 +200,18 @@ test('“Go to Check page” during a save says what Check page waits for, and b
   deepEqual([p.now(), await p.times(SAVED), p.counts()], [[SAVED, 'check'], 1, [1, 0, 0]]);
 });
 
+test('“Go to Check page” while Check page is on only goes there', async (t) => {
+  const p = await withSkip(t);
+  equal(p.off(), false);
+  await p.go();
+  deepEqual([p.now(), p.counts()], [['', 'check'], [0, 0, 0]]);
+  // A browser makes a press of each Enter on a button, unless the key is stopped.
+  const enter = (/** @type {boolean} */ repeat) => p.at().dispatchEvent(new view.KeyboardEvent('keydown',
+    { key: 'Enter', bubbles: true, cancelable: true, repeat }));
+  equal(enter(true), false, 'Enter still held down begins no check');
+  equal(enter(false), true, 'a press of its own is taken');
+});
+
 test('Undo and Redo on a locked page say that it is locked, and not what was undone', async (t) => {
   const p = await open(t);
   for (const words of [' one', ' two']) {

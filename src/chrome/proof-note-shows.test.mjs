@@ -91,6 +91,13 @@ test('the Show buttons are one Tab stop: Up, Down, Home and End move between the
   equal(press('Tab'), true, 'Tab is left to the browser, which leaves the note');
 });
 
+test('a lone Show is the stop, with no arrow keys to name', async () => {
+  const { lines } = await mounted([blocks[2]]);
+  const shows = lines.flatMap(({ show }) => show ? [show] : []);
+  const said = shows.map((show) => [show.getAttribute('tabindex'), show.getAttribute('aria-keyshortcuts')]);
+  deepEqual(said, [['0', null]]);
+});
+
 test('Show points to the starter intro after the author writes a form title and question', async () => {
   const { state, blockIds: [id] } = instantiateTemplate('form-group', {
     section: createM1Page(), schema: { type: 'document', fields: [] }, doc: {},

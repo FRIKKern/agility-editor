@@ -72,6 +72,7 @@ test('a first caption takes its own direction in the panel preview and after App
 for (const [block, field, words, tag] of [
   [{ type: 'heading', text: 'Before', level: 3 }, 'heading', 'North shore', 'h3'],
   [{ type: 'figure', src: '/photo.png', alt: 'Picture' }, 'caption', 'Seen at sea', 'figcaption'],
+  [{ type: 'image', src: '/photo.png', alt: 'Picture', caption: 'Before' }, 'caption', 'A boat', 'figcaption'],
 ]) {
   test(`${field} in ${tag}: the same words and type before Apply and after`, t => {
     const { calls, section, enter, root, frame, inspector, doc } = page(t, block, field);
@@ -159,5 +160,14 @@ test('an open canvas text keeps its node and words', t => {
   enter('Now closed');
   frame();
   equal(root().querySelector('a').textContent, 'Now closed');
+  deepEqual(calls, []);
+});
+
+test('a bad address leaves the button as it was', t => {
+  const { root, frame, enter, calls } = page(t, { type: 'action', label: 'Go', href: '/there' }, 'href');
+  const before = root().cloneNode(true);
+  enter('bad address');
+  frame();
+  ok(root().isEqualNode(before));
   deepEqual(calls, []);
 });

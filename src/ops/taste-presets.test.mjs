@@ -32,6 +32,26 @@ test('each named preset has a distinct structural recipe for every Tier-1 surfac
   }
 });
 
+test('the catalog and resolved recipes are immutable at every presentation level', () => {
+  const profile = TASTE_PRESETS.feature.tui;
+  const recipe = resolveTastePreset('feature', 'tui');
+  for (const item of [TASTE_PRESETS, TASTE_PRESETS.feature, profile, recipe, recipe.spacingCadence,
+    recipe.sheetBalance, recipe.densityHints]) assert.ok(Object.isFrozen(item));
+  assert.equal(Reflect.set(recipe.spacingCadence, 'betweenGroups', 0), false);
+  assert.equal(Reflect.set(recipe.densityHints, 'paneInsetRows', 50), false);
+  assert.deepEqual(resolveTastePreset('feature', 'tui'), recipe);
+});
+
+test('rejects unknown, inherited and coercible preset names and surfaces', () => {
+  const forbidden = ['__proto__', 'constructor', 'toString', '', undefined, null, Symbol('feature'), ['feature']];
+  for (const name of [...forbidden, 'Feature']) {
+    assert.throws(() => resolveTastePreset(name, 'web'), /unknown taste preset/);
+  }
+  for (const surface of [...forbidden, 'mail', 'pdf', 'Web']) {
+    assert.throws(() => resolveTastePreset('feature', surface), /unknown taste surface/);
+  }
+});
+
 test('Web preview preserves canonical prose, field data, placement and authored metadata', () => {
   const { section, schema, doc } = fixture();
   const artifact = { ...section, stage: 1, surface: 'web', schema, doc, recipe: { title: 'Existing metadata' } };
@@ -69,4 +89,25 @@ test('rollback and switching recipes use the same Stage 1 data without accumulat
   assert.deepEqual(second.candidate.recipe, resolveTastePreset('feature', 'web'));
   assert.deepEqual(second, applyTastePreset(structuredClone(section), 'feature', 'web'));
   assert.throws(() => applyTastePreset(first.candidate, 'feature', 'web'), /expected a Stage 1 artifact/);
+});
+
+test('rejects empty, cross-surface and explicitly non-checkpoint input', () => {
+  for (const artifact of [undefined, null, [], {}, new Date(), Object.create({ blocks: [] })]) {
+    assert.throws(() => applyTastePreset(artifact, 'compact', 'web'), /nonempty Stage 1 artifact/);
+  }
+  for (const stage of [0, 2, '1', null]) {
+    assert.throws(() => applyTastePreset({ stage }, 'compact', 'web'), /expected a Stage 1 artifact/);
+  }
+  for (const surface of ['web', 'tui', 'pdf', null]) {
+    assert.throws(() => applyTastePreset({ surface }, 'compact', 'email'), /must use the same surface/);
+  }
+  assert.throws(() => applyTastePreset({ surface: 'mail' }, 'compact', 'web'), /must use the same surface/);
+});
+
+test('artifact keys are preserved as data even when they name prototype properties', () => {
+  const artifact = JSON.parse('{"stage":1,"surface":"web","__proto__":{"blocks":[]},"constructor":"authored"}');
+  const { candidate } = applyTastePreset(artifact, 'editorial', 'web');
+  assert.deepEqual(candidate.ir, artifact);
+  assert.equal(Object.getPrototypeOf(candidate.ir), Object.prototype);
+  assert.equal(Object.hasOwn(candidate.ir, '__proto__'), true);
 });

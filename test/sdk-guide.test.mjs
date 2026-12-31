@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { document, run, window } from '../test-support/guide-samples.mjs';
+import { document, run, SAMPLES, window } from '../test-support/guide-samples.mjs';
 import * as sdk from '@agility/editor';
 import * as barkpark from '@agility/editor/barkpark';
 import * as fieldsPart from '@agility/editor/fields';
@@ -20,6 +20,11 @@ function box(t) {
   t.after(() => host.remove());
   return host;
 }
+
+test('no sample in the guide is left out here', () => {
+  assert.deepEqual(Object.keys(SAMPLES).sort(), ['barkpark', 'headings', 'leave', 'mount', 'parts', 'render', 'rich',
+    'scene', 'section', 'theirs']);
+});
 
 test('the samples for a page of one’s own, for Barkpark, rich text, the parts and visitors run', async (t) => {
   const main = document.querySelector('main'), { section } = await run(['section'], {}, 'section');
@@ -206,6 +211,15 @@ test('the author writes on in the box they had open as they said yes: it stays, 
   state.hold = false;
   await openTheirs();
   assert.match(words(besideIt), /Mine one\. One two three four\./);
+});
+
+test('a text box with nothing new in it, in a window that isn’t in front, doesn’t stop it', async (t) => {
+  const { host, open, openTheirs, words } = await conflict(t);
+  open();
+  document.hasFocus = () => false;
+  t.after(() => { Reflect.deleteProperty(document, 'hasFocus'); });
+  await openTheirs();
+  assert.match(words(host), /Their words/);
 });
 
 test('a token, or a request of the app’s own, that never answers: the limit ends it, and the next one goes', async (t) => {

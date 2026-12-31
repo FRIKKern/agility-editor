@@ -19,6 +19,23 @@ const asOptions = (value) => /** @type {Options} */ (value);
 const asEdit = (value) => /** @type {TypingEdit} */ (value);
 const DOC = { title: 'Draft' };
 
+/** A proxy over `target` that counts each trap by name and key, in order. @param {object} target
+ * @param {(keys: (string | symbol)[]) => (string | symbol)[]} [order] */
+function counted(target, order = (keys) => keys) {
+  /** @type {string[]} */ const log = [];
+  const proxy = new Proxy(target, {
+    getOwnPropertyDescriptor(t, key) {
+      log.push(`describe:${String(key)}`);
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+    ownKeys(t) { log.push('ownKeys'); return order(Reflect.ownKeys(t)); },
+    get(t, key, r) { log.push(`get:${String(key)}`); return Reflect.get(t, key, r); },
+    has(t, key) { log.push(`has:${String(key)}`); return Reflect.has(t, key); },
+    getPrototypeOf(t) { log.push('getPrototypeOf'); return Reflect.getPrototypeOf(t); },
+  });
+  return { proxy, log };
+}
+
 test('getters are refused unrun: in options, a stack method, an edit and an apply result', () => {
   let runs = 0;
   const getter = () => { runs++; return 'x'; };
@@ -36,6 +53,22 @@ test('getters are refused unrun: in options, a stack method, an edit and an appl
   assert.throws(() => rich.update(DOC, EDIT, 0),
     (error) => error instanceof TypeError && /readable/.test(error.message));
   assert.equal(runs, 0);
+});
+
+test('an apply result is read as main reads it: own data, null refused, a primitive with no section', () => {
+  const thrown = new Error('trap');
+  /** @param {unknown} result */
+  const typingWith = (result) => createTypingBatcher({ stack: createStack({ apply }),
+    apply: () => /** @type {{ section: unknown, inverse: unknown }} */ (result) });
+  for (const result of [null, undefined, () => ({}),
+    new Proxy({ section: 1 }, { getOwnPropertyDescriptor() { throw thrown; } })]) {
+    assert.throws(() => typingWith(result).update(DOC, EDIT, 0),
+      (error) => error !== thrown && error instanceof TypeError && /readable/.test(error.message));
+  }
+  assert.equal(typingWith(7).update(DOC, EDIT, 0), undefined);
+  const result = counted({ section: { title: 'ok' }, inverse: null });
+  assert.deepEqual(typingWith(result.proxy).update(DOC, EDIT, 0), { title: 'ok' });
+  assert.deepEqual(result.log, ['describe:section']);
 });
 
 test('defaults stand in for undefined only, never for an explicit null', () => {

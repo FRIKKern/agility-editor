@@ -98,6 +98,17 @@ test('a row taller than the room above it, as at 200 % text on a phone, goes wit
   assert.equal(aside.style.scrollPaddingBlockEnd, '8px');
 });
 
+test('Shift+Tab to a field under the top fade brings it down whole', async (t) => {
+  const { window, document, rect, scrolls, frame } = page('sticky');
+  t.after(() => window.close());
+  const href = /** @type {Element} */ (document.querySelector('[name=href]'));
+  rect(/** @type {Element} */ (href.closest('ui-field')), 420, 520);
+  rect(href, 445, 485);
+  href.dispatchEvent(new window.FocusEvent('focusin', { bubbles: true }));
+  await frame();
+  assert.deepEqual(scrolls, [['sheet', { top: -30, behavior: 'instant' }]]);
+});
+
 test('Tab from Delete block scrolls only while the next field has focus', async (t) => {
   const { window, document, rect, scrolls, frame } = page('sticky');
   t.after(() => window.close());

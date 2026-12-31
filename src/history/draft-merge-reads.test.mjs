@@ -84,6 +84,17 @@ const stamp = (/** @type {string} */ clientId, /** @type {any} */ op) => [{ clie
 /** @param {any} merged */
 const relationsOf = (merged) => merged.doc.sections[s1(merged.doc)].layout.relations;
 
+test('an inherited at never makes a relate positional: it appends', () => {
+  const op = { op: 'relate', section: 's1', relation: 'r1' };
+  /** @type {any} */ let merged;
+  patched([[Object.prototype, 'at', { value: 0, writable: true }]], () => {
+    merged = mergeDraftTraces(base(['r0']), [stamp('a', op)], step);
+  });
+  assert.deepEqual(relationsOf(merged), ['r0', 'r1']);
+  assert.deepEqual(merged.rejected, []);
+  assert.equal(merged.applied.length, 1);
+});
+
 /** Merges two clients' set ops on 's1' and returns the one restore. @param {any} a @param {any} b */
 function restoreOf(a, b) {
   const merged = mergeDraftTraces(base(['r0']), [stamp('a', a), stamp('b', b)], step);

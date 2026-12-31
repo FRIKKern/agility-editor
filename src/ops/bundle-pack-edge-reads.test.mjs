@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { packTier1Bundle as packWith } from './bundle-pack.js';
 import { canonical } from './bundle-pack-hash.js';
-import { newReader, readData, STEPS } from './bundle-pack-read.js';
+import { STEPS, DEPTH, newReader, readData } from './bundle-pack-read.js';
 
 /** The packer, taking whatever caller value a test hands it. @param {unknown} section @param {unknown} [options] */
 const packTier1Bundle = (section, options) => packWith(section, /** @type {import('./bundle-pack.js').Options} */ (
@@ -20,6 +20,12 @@ function shuffled(count) {
   return record;
 }
 
+/** `value` inside `levels` records. @param {unknown} value @param {number} levels */
+function wrap(value, levels) {
+  for (let i = 0; i < levels; i++) value = { a: value };
+  return value;
+}
+
 test('spends every comparison of a key sort, so a record that fits its keys can still be over budget', () => {
   const reader = newReader(), count = 2000;
   readData(reader, shuffled(count), 'x');
@@ -32,6 +38,15 @@ test('spends every comparison of a key sort, so a record that fits its keys can 
   const near = newReader();
   near.steps = STEPS - (1 + 2 * count + count);
   assert.throws(() => readData(near, shuffled(count), 'x'), (error) => error === near.stop);
+});
+
+test('visits a list\'s length, which costs a step and sits one level deeper', () => {
+  const reader = newReader();
+  readData(reader, [], 'x');
+  assert.equal(reader.steps, 3);
+  assert.ok(readData(newReader(), wrap([], DEPTH - 1), 'x'));
+  assert.throws(() => readData(newReader(), wrap([], DEPTH), 'x'), /\.length nests deeper than 256 levels/);
+  assert.ok(readData(newReader(), wrap({}, DEPTH), 'x'));
 });
 
 test('hands back a fresh empty schema, so changing one never reaches the next call', () => {

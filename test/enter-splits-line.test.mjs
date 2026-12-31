@@ -55,7 +55,7 @@ async function refused(t, blocks = [TITLE, BODY]) {
     sent: async () => { await me.key('Escape'); await me.all(); return [me.texts(), me.boxes()]; } };
 }
 
-for (const [name, blocks, over] of [PAGES[0], PAGES[2]]) {
+for (const [name, blocks, over] of PAGES) {
   test(`${name}: Enter in the middle of a line splits it, and writing goes on in the second half`, async (t) => {
     for (const [words, all] of /** @type {const} */ ([
       ['nets', ['old boats', 'red ', 'new nets']], ['boats', ['old ', 'new boats', 'red nets']]])) {
@@ -68,124 +68,145 @@ for (const [name, blocks, over] of [PAGES[0], PAGES[2]]) {
       deepEqual(await me.sent(), [[...over, 'Nets!', ...all.map((line) => line.trim()), FIRST], []]);
     }
   });
-}
 
-test('the title: Enter last in a line that has others below it goes on between them', async (t) => {
-  const me = await refused(t);
-  me.at('\nred');
-  await me.enter();
-  await me.type('new');
-  deepEqual(await me.sent(), [['Nets!', 'old boats', 'new', 'red nets', FIRST], []]);
-  // Nothing written there: no paragraph.
-  const none = await refused(t);
-  none.at('\nred');
-  await none.enter();
-  deepEqual(await none.sent(), [['Nets!', 'old boats', 'red nets', FIRST], []]);
-});
-
-test('the title: Undo and Redo after the split', async (t) => {
-  const me = await refused(t), split = 'Nets!\nold boats\nred \nnets';
-  me.at('nets');
-  await me.enter();
-  // The browser's own, in the text.
-  me.put(ALL, 20);
-  me.put(split, 21);
-  me.put(ALL, 20);
-  deepEqual(await me.sent(), [['Nets!', 'old boats', 'red nets', FIRST], []]);
-  const page = await refused(t), before = page.texts();
-  page.at('nets');
-  await page.enter();
-  const [after] = await page.sent();
-  deepEqual(after, ['Nets!', 'old boats', 'red', 'nets', FIRST]);
-  page.editor.undo();
-  await page.all();
-  deepEqual(page.texts(), before);
-  page.editor.redo();
-  await page.all();
-  deepEqual(page.texts(), after);
-});
-
-test('the title: a letter composed in Safari in a line above, after Escape, goes first in the last', async (t) => {
-  // The app says yes, or no, or has said no to nothing: then only to the first step has it said yes.
-  for (const answer of ['yes', 'no', 'no refusal']) for (const forms of [['é'], ['´', 'é'], ['k', 'か']]) {
-    const me = answer === 'no refusal' ? await slow(t, PAGES[0][1]) : await refused(t);
-    if (answer === 'no refusal') {
-      await me.open('h1');
-      await me.type('!');
-      for (const line of ['old boats', 'red nets']) { await me.press('Enter'); await me.type(line); }
-    }
-    await me.key('Escape');
-    if (answer === 'no refusal') { await me.answer(); await later(); }
-    me.event('pointerdown');
-    const at = me.box().value.indexOf('boats'), last = `${forms[forms.length - 1]}red nets`;
-    me.box().setSelectionRange(at, at);
-    await composed(me, forms);
-    if (answer === 'no') {
-      me.fail('no');
-      await me.answer();
-      await later();
-      me.fail('');
-      deepEqual(me.boxes(), [`Nets!\nold boats\n${last}`]);
-    } else await me.all();
-    if (me.boxes().length) await me.key('Escape');
-    await me.all();
-    deepEqual([me.texts(), me.boxes()], [['Nets!', 'old boats', last, FIRST], []], `${answer}, ${forms}`);
-  }
-});
-
-// As before.
-test('the title: after Escape in a line above, letters go in the last one where the author goes to it', async (t) => {
-  for (const [how, at] of /** @type {const} */ ([['a press', 0], ['a press', 8], ['an arrow', 8]])) {
-    const me = await refused(t);
-    me.at('boats');
-    await me.key('Escape');
-    const box = me.box(), place = box.value.indexOf('red nets') + at;
-    if (how === 'a press') me.event('pointerdown');
-    box.setSelectionRange(place, place);
-    if (how === 'an arrow') await me.press('End');
-    for (const letter of 'xy') await me.press(letter);
-    await me.all();
-    deepEqual(await me.sent(), [['Nets!', 'old boats', at ? 'red netsxy' : 'xyred nets', FIRST], []]);
-  }
-});
-
-test('the title: Enter last in the text, in its first line, or with words chosen sends it all', async (t) => {
-  for (const [words, chosen] of /** @type {const} */ ([['', false], ['ts!', false], ['boats', true]])) {
-    const me = await refused(t);
-    if (words) me.at(words, chosen);
+  test(`${name}: Enter last in a line that has others below it goes on between them`, async (t) => {
+    const me = await refused(t, blocks);
+    me.at('\nred');
     await me.enter();
     await me.type('new');
-    await me.all();
-    deepEqual([me.texts(), me.boxes()], [['Nets!', 'old boats', 'red nets', FIRST], ['new']]);
-    deepEqual(await me.sent(), [['Nets!', 'old boats', 'red nets', 'new', FIRST], []]);
-  }
-});
+    deepEqual(await me.sent(), [[...over, 'Nets!', 'old boats', 'new', 'red nets', FIRST], []]);
+    // Nothing written there: no paragraph.
+    const none = await refused(t, blocks);
+    none.at('\nred');
+    await none.enter();
+    deepEqual(await none.sent(), [[...over, 'Nets!', 'old boats', 'red nets', FIRST], []]);
+  });
 
-// A line that was split, and one nobody pressed Enter in.
-for (const [split, [name, blocks, over]] of /** @type {[boolean, typeof PAGES[0]][]} */ ([
-  [true, PAGES[0]], [false, PAGES[0]]])) {
-  test(`${name}: letters after Escape in a line ${split ? 'that was split' : 'with others below it'
-  } never go in front of the last`, async (t) => {
-    const lines = split ? ['old', 'boats', 'red nets'] : ['old boats', 'red nets'];
-    for (const no of [false, true]) for (const letters of ['xy', '']) {
-      const me = await refused(t, blocks);
-      me.at('boats');
-      if (split) await me.enter();
-      const { value, selectionStart } = me.box();
-      await me.key('Escape');
-      for (const letter of letters) await me.press(letter);
-      if (no) {
-        await me.no();
-        // Nothing written: the caret is where it was.
-        deepEqual([me.boxes(), me.box().selectionStart],
-          letters ? [[`${value}\nxy`], value.length + 3] : [[value], selectionStart]);
-      } else {
+  test(`${name}: Enter first in a line keeps it whole`, async (t) => {
+    const me = await refused(t, blocks);
+    me.at('red');
+    await me.enter();
+    await me.type('new ');
+    deepEqual(await me.sent(), [[...over, 'Nets!', 'old boats', 'new red nets', FIRST], []]);
+  });
+
+  test(`${name}: two no’s after each other, with a split after each`, async (t) => {
+    const me = await refused(t, blocks);
+    me.at('nets');
+    await me.enter();
+    await me.key('Escape');
+    await me.no();
+    deepEqual(me.boxes(), ['Nets!\nold boats\nred \nnets']);
+    me.at('boats');
+    await me.enter();
+    await me.key('Escape');
+    await me.no();
+    deepEqual(await me.sent(), [[...over, 'Nets!', 'old', 'boats', 'red', 'nets', FIRST], []]);
+  });
+
+  test(`${name}: Undo and Redo after the split`, async (t) => {
+    const me = await refused(t, blocks), split = 'Nets!\nold boats\nred \nnets';
+    me.at('nets');
+    await me.enter();
+    // The browser's own, in the text.
+    me.put(ALL, 20);
+    me.put(split, 21);
+    me.put(ALL, 20);
+    deepEqual(await me.sent(), [[...over, 'Nets!', 'old boats', 'red nets', FIRST], []]);
+    const page = await refused(t, blocks), before = page.texts();
+    page.at('nets');
+    await page.enter();
+    const [after] = await page.sent();
+    deepEqual(after, [...over, 'Nets!', 'old boats', 'red', 'nets', FIRST]);
+    page.editor.undo();
+    await page.all();
+    deepEqual(page.texts(), before);
+    page.editor.redo();
+    await page.all();
+    deepEqual(page.texts(), after);
+  });
+
+  // A line that was split, and one nobody pressed Enter in.
+  for (const split of [true, false]) {
+    test(`${name}: letters after Escape in a line ${split ? 'that was split' : 'with others below it'
+    } never go in front of the last`, async (t) => {
+      const lines = split ? ['old', 'boats', 'red nets'] : ['old boats', 'red nets'];
+      for (const no of [false, true]) for (const letters of ['xy', '']) {
+        const me = await refused(t, blocks);
+        me.at('boats');
+        if (split) await me.enter();
+        const { value, selectionStart } = me.box();
+        await me.key('Escape');
+        for (const letter of letters) await me.press(letter);
+        if (no) {
+          await me.no();
+          // Nothing written: the caret is where it was.
+          deepEqual([me.boxes(), me.box().selectionStart],
+            letters ? [[`${value}\nxy`], value.length + 3] : [[value], selectionStart]);
+        } else {
+          await me.all();
+          deepEqual(me.boxes(), letters ? ['xy'] : []);
+        }
+        if (me.boxes().length) await me.key('Escape');
         await me.all();
-        deepEqual(me.boxes(), letters ? ['xy'] : []);
+        deepEqual([me.texts(), me.boxes()], [[...over, 'Nets!', ...lines, ...letters ? [letters] : [], FIRST], []]);
       }
+    });
+  }
+
+  test(`${name}: a letter composed in Safari in a line above, after Escape, goes first in the last`, async (t) => {
+    // The app says yes, or no, or has said no to nothing: then only to the first step has it said yes.
+    for (const answer of ['yes', 'no', 'no refusal']) for (const forms of [['é'], ['´', 'é'], ['k', 'か']]) {
+      const me = answer === 'no refusal' ? await slow(t, blocks) : await refused(t, blocks);
+      if (answer === 'no refusal') {
+        await me.open('h1');
+        await me.type('!');
+        for (const line of ['old boats', 'red nets']) { await me.press('Enter'); await me.type(line); }
+      }
+      await me.key('Escape');
+      if (answer === 'no refusal') { await me.answer(); await later(); }
+      me.event('pointerdown');
+      const at = me.box().value.indexOf('boats'), last = `${forms[forms.length - 1]}red nets`;
+      me.box().setSelectionRange(at, at);
+      await composed(me, forms);
+      if (answer === 'no') {
+        me.fail('no');
+        await me.answer();
+        await later();
+        me.fail('');
+        deepEqual(me.boxes(), [`Nets!\nold boats\n${last}`]);
+      } else await me.all();
       if (me.boxes().length) await me.key('Escape');
       await me.all();
-      deepEqual([me.texts(), me.boxes()], [[...over, 'Nets!', ...lines, ...letters ? [letters] : [], FIRST], []]);
+      deepEqual([me.texts(), me.boxes()], [[...over, 'Nets!', 'old boats', last, FIRST], []], `${answer}, ${forms}`);
+    }
+  });
+
+  // As before.
+  test(`${name}: after Escape in a line above, letters go in the last one where the author goes to it`, async (t) => {
+    for (const [how, at] of /** @type {const} */ ([['a press', 0], ['a press', 8], ['an arrow', 8]])) {
+      const me = await refused(t, blocks);
+      me.at('boats');
+      await me.key('Escape');
+      const box = me.box(), place = box.value.indexOf('red nets') + at;
+      if (how === 'a press') me.event('pointerdown');
+      box.setSelectionRange(place, place);
+      if (how === 'an arrow') await me.press('End');
+      for (const letter of 'xy') await me.press(letter);
+      await me.all();
+      deepEqual(await me.sent(), [[...over, 'Nets!', 'old boats', at ? 'red netsxy' : 'xyred nets', FIRST], []]);
+    }
+  });
+
+  test(`${name}: Enter last in the text, in its first line, or with words chosen sends it all`, async (t) => {
+    for (const [words, chosen] of /** @type {const} */ ([['', false], ['ts!', false], ['boats', true]])) {
+      const me = await refused(t, blocks);
+      if (words) me.at(words, chosen);
+      await me.enter();
+      await me.type('new');
+      await me.all();
+      deepEqual([me.texts(), me.boxes()], [[...over, 'Nets!', 'old boats', 'red nets', FIRST], ['new']]);
+      deepEqual(await me.sent(), [[...over, 'Nets!', 'old boats', 'red nets', 'new', FIRST], []]);
     }
   });
 }

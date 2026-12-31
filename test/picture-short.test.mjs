@@ -1,9 +1,9 @@
-import { equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { mountLineSaid } from '../src/chrome/panel-line-said.js';
 import { EMPTY, story } from '../test-support/first-picture-app.mjs';
-import { own, view } from '../test-support/held-saves.mjs';
+import { own, quiet, view } from '../test-support/held-saves.mjs';
 import { file, pictures } from '../test-support/new-picture.mjs';
 import { PIXEL } from '../test-support/picture-panel.mjs';
 
@@ -84,3 +84,42 @@ for (const refused of [true, false]) {
     says(`The image was not added: ${why}. Choose it again.`, 'Not added. Try again.');
   });
 }
+
+function closedBar(editor) {
+  const panel = view.document.querySelector('[data-slot=agility-block-inspector]');
+  const draw = mountLineSaid({ editor, panel, closed: () => true, open() {} });
+  const says = bar();
+  return { panel, draw, says };
+}
+
+for (const textFirst of [false, true]) test(`two files named scan, ${textFirst ? 'text' : 'bitmap'} first`, async t => {
+  const me = await story(t, EMPTY, { more: [{ ...EMPTY, id: 'img2' }] }), { editor } = me;
+  const { panel, draw, says } = closedBar(editor);
+  const bitmap = new view.File(['P1\n1 1\n1\n'], 'scan', { type: 'image/x-portable-bitmap' });
+  const text = new view.File(['Notes'], 'scan', { type: 'text/plain' });
+  const full = '“scan” is not an image the page can show. ' + formats;
+  async function choose(id, one) {
+    editor.focusBlock(id);
+    await quiet();
+    equal(editor.selected[0], id);
+    if (one) {
+      const input = panel.querySelector('input[type=file]');
+      input.files = [one];
+      input.dispatchEvent(new view.Event('change', { bubbles: true }));
+      await quiet();
+    }
+    ok(me.panel().includes(full), me.panel());
+    draw();
+    const messages = view.document.querySelectorAll('[data-slot=agility-said-line] p');
+    const shown = [...messages].find(p => p.textContent === full && !p.closest('[hidden]'));
+    ok(shown);
+    ok(shown.scrollWidth <= shown.clientWidth);
+    return shown.dataset.said;
+  }
+  const first = await choose('img', textFirst ? text : bitmap);
+  const second = await choose('img2', textFirst ? bitmap : text);
+  const back = await choose('img');
+  const short = '“scan” can’t be added.';
+  deepEqual([first, second, back], [short, short, short]);
+  says(full, short);
+});

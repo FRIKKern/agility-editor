@@ -1,6 +1,7 @@
-// An author writes in a field of the panel, and presses a text. An agent's step comes while the button is down. No
-// words are dropped in silence: the step goes in, then the words, and the pressed text opens. Is the step for the very
-// words the author wrote, the author is told, as when the field is left in any other way.
+// An author writes in a field of the panel, and presses a text. An agent's step waits already (it came while they were
+// still in the field), or comes while the button is down. No words are dropped in silence: the step goes in, then the
+// words, and the pressed text opens. Is the step for the very words the author wrote, the author is told, as when the
+// field is left in any other way.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
@@ -91,9 +92,10 @@ async function page(t) {
 }
 /** @typedef {Awaited<ReturnType<typeof page>>} Me */
 
-/** The step comes under the press. @type {[string, (me: Me, id: string, step: () => Promise<void>)
+/** The step comes before the press, or under it. @type {[string, (me: Me, id: string, step: () => Promise<void>)
  *   => Promise<void>][]} */
-const WHEN = [['comes under the press', async (me, id, step) => { await me.down(id); await step(); }]];
+const WHEN = [['waits already', async (me, id, step) => { await step(); await me.down(id); }],
+  ['comes under the press', async (me, id, step) => { await me.down(id); await step(); }]];
 
 for (const [when, press] of WHEN) {
   test(`a step for another block ${when}: both go in, and the pressed text takes letters`, async (t) => {
@@ -109,83 +111,93 @@ for (const [when, press] of WHEN) {
     await me.stands();
     assert.equal(me.block('p2').text, 'A xydrawer holds string.');
   });
+
+  test(`a step for another field of the same block ${when}: both stand`, async (t) => {
+    const me = await page(t);
+    await me.write('h1', 'heading', MINE);
+    await press(me, 'p2', () => me.agent('h1', { anchor: 'lamps' }));
+    await me.up('p2');
+    assert.deepEqual([me.block('h1').heading, me.block('h1').anchor], [MINE, 'lamps']);
+    await me.stands();
+  });
+
+  test(`a step for a list ${when}, and the list itself is pressed: its new words stand too`, async (t) => {
+    const me = await page(t);
+    await me.write('l1', 'list-item', 'Whale oil');
+    await press(me, 'l1', () => me.agent('l1', { start: 4 }));
+    await me.up('l1');
+    assert.deepEqual([me.block('l1').items, me.block('l1').start], [['Whale oil', 'Wick'], 4]);
+    assert.deepEqual([me.field('list-item').value, me.field('list-start').value], ['Whale oil', '4']);
+    await me.stands();
+  });
+
+  test(`a step for the very same words ${when}: the author’s stay, and they are told`, async (t) => {
+    const me = await page(t);
+    await me.write('h1', 'heading', MINE);
+    await press(me, 'p2', () => me.agent('h1', { heading: 'Theirs' }));
+    await me.up('p2');
+    assert.equal(me.block('h1').heading, MINE);
+    await me.settle();
+    await later();
+    assert.equal(me.block('h1').heading, MINE);
+    assert.equal(me.stored().blocks[0].heading, 'Theirs', 'the agent’s are not written over');
+    assert.ok(!doc.querySelector('[data-slot=agility-conflict]').hidden, 'Load and Copy are offered');
+    assert.ok(me.warns(), 'leaving asks');
+  });
+
+  test(`a step for another block ${when}, and the author drags: both go in`, async (t) => {
+    const me = await page(t), place = placeOf(me.canvas, 'p2', 2);
+    const ghosts = () => me.canvas.querySelectorAll('[data-slot=agility-ghost]').length;
+    const move = async (/** @type {number} */ y) => {
+      me.hand.send(me.canvas, 'pointermove', { x: place.x, y }, { buttons: 1 });
+      await later(40);
+    };
+    await me.write('h1', 'heading', MINE);
+    await new Promise(done => view.requestAnimationFrame(done));
+    if (when === 'waits already') await me.agent('p1', { text: 'Theirs' });
+    await me.down('p2');
+    await move(place.y - 60);
+    await move(place.y - 190);
+    assert.ok(ghosts() > 0, 'it is a drag');
+    if (when !== 'waits already') await me.agent('p1', { text: 'Theirs' });
+    assert.equal(me.block('h1').heading, TITLE);
+    assert.equal(me.canvas.querySelector('[data-block-id=h1] h1').textContent, MINE, 'still drawn during the drag');
+    me.hand.send(me.canvas, 'pointerup', { x: place.x, y: place.y - 190 });
+    await later(40);
+    assert.equal(ghosts(), 0);
+    assert.deepEqual([me.block('h1').heading, me.block('p1').text], [MINE, 'Theirs']);
+    await me.stands();
+  });
+
+  for (const to of ['p2', 'h1']) test(`a step ${when}, and the page is replaced under a press on ${to === 'h1'
+    ? 'the same' : 'another'} block: nothing of the old one touches it`, async (t) => {
+    const me = await page(t), other = section();
+    other.blocks[0] = { id: 'h1', type: 'heading', level: 1, heading: 'Harbour notes' };
+    await me.write('h1', 'heading', MINE);
+    await press(me, to, () => me.agent('p1', { text: 'Theirs' }));
+    me.editor.section = other;
+    await quiet();
+    await me.up(to);
+    assert.deepEqual([me.block('h1').heading, me.block('p1').text], ['Harbour notes', ONE]);
+    if (me.box().localName === 'textarea') await me.key('Escape');
+    await me.settle();
+    assert.equal(me.block('h1').heading, 'Harbour notes');
+    me.editor.focusBlock('h1');
+    await quiet();
+    assert.equal(me.field('heading').value, 'Harbour notes');
+  });
 }
 
-const press = WHEN[0][1];
-
-test('a step for a list comes under the press, and the list itself is pressed: its new words stand too', async (t) => {
-  const me = await page(t);
-  await me.write('l1', 'list-item', 'Whale oil');
-  await press(me, 'l1', () => me.agent('l1', { start: 4 }));
-  await me.up('l1');
-  assert.deepEqual([me.block('l1').items, me.block('l1').start], [['Whale oil', 'Wick'], 4]);
-  assert.deepEqual([me.field('list-item').value, me.field('list-start').value], ['Whale oil', '4']);
-  await me.stands();
-});
-
-test('a step for the very same words comes under the press: the author’s stay, and they are told', async (t) => {
-  const me = await page(t);
-  await me.write('h1', 'heading', MINE);
-  await press(me, 'p2', () => me.agent('h1', { heading: 'Theirs' }));
-  await me.up('p2');
-  assert.equal(me.block('h1').heading, MINE);
-  await me.settle();
-  await later();
-  assert.equal(me.block('h1').heading, MINE);
-  assert.equal(me.stored().blocks[0].heading, 'Theirs', 'the agent’s are not written over');
-  assert.ok(!doc.querySelector('[data-slot=agility-conflict]').hidden, 'Load and Copy are offered');
-  assert.ok(me.warns(), 'leaving asks');
-});
-
-test('a step for another block comes under the press, and the author drags: both go in', async (t) => {
-  const me = await page(t), place = placeOf(me.canvas, 'p2', 2);
-  const ghosts = () => me.canvas.querySelectorAll('[data-slot=agility-ghost]').length;
-  const move = async (/** @type {number} */ y) => {
-    me.hand.send(me.canvas, 'pointermove', { x: place.x, y }, { buttons: 1 });
-    await later(40);
-  };
-  await me.write('h1', 'heading', MINE);
-  await new Promise(done => view.requestAnimationFrame(done));
-  await me.down('p2');
-  await move(place.y - 60);
-  await move(place.y - 190);
-  assert.ok(ghosts() > 0, 'it is a drag');
-  await me.agent('p1', { text: 'Theirs' });
-  assert.equal(me.block('h1').heading, TITLE);
-  assert.equal(me.canvas.querySelector('[data-block-id=h1] h1').textContent, MINE, 'still drawn during the drag');
-  me.hand.send(me.canvas, 'pointerup', { x: place.x, y: place.y - 190 });
-  await later(40);
-  assert.equal(ghosts(), 0);
-  assert.deepEqual([me.block('h1').heading, me.block('p1').text], [MINE, 'Theirs']);
-  await me.stands();
-});
-
-for (const to of ['h1']) test('a step comes under the press, and the page is replaced under a press on the same block: '
-  + 'nothing of the old one touches it', async (t) => {
-  const me = await page(t), other = section();
-  other.blocks[0] = { id: 'h1', type: 'heading', level: 1, heading: 'Harbour notes' };
-  await me.write('h1', 'heading', MINE);
-  await press(me, to, () => me.agent('p1', { text: 'Theirs' }));
-  me.editor.section = other;
-  await quiet();
-  await me.up(to);
-  assert.deepEqual([me.block('h1').heading, me.block('p1').text], ['Harbour notes', ONE]);
-  if (me.box().localName === 'textarea') await me.key('Escape');
-  await me.settle();
-  assert.equal(me.block('h1').heading, 'Harbour notes');
-  me.editor.focusBlock('h1');
-  await quiet();
-  assert.equal(me.field('heading').value, 'Harbour notes');
-});
-
-for (const [how, end] of /** @type {[string, (me: Me) => unknown][]} */ ([
+const RIGHT = { button: 2, buttons: 2 };
+for (const [how, end, more] of /** @type {[string, (me: Me) => unknown, any?][]} */ ([
   ['the browser cancels it', (me) => me.hand.send(me.canvas, 'pointercancel', { x: 0, y: 0 })],
   ['a menu took the release, and the mouse moves on', (me) =>
-    me.hand.send(me.canvas, 'pointermove', { x: 300, y: 300 })]])) {
+    me.hand.send(me.canvas, 'pointermove', { x: 300, y: 300 })],
+  ['a menu took the release, and a key is pressed', (me) => me.key('Shift'), RIGHT]])) {
   test(`a press that ends otherwise: ${how}. The step and the words go in all the same`, async (t) => {
     const me = await page(t);
     await me.write('h1', 'heading', MINE);
-    await me.down('p2');
+    await me.down('p2', more);
     await me.agent('p1', { text: 'Theirs' });
     assert.equal(me.block('h1').heading, TITLE);
     end(me);

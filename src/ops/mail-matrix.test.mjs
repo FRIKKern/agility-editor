@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAIL_STACK_WIDTH_PX } from './mail-compat.js';
+import { GMAIL_CLIP_LIMIT_BYTES, MAIL_STACK_WIDTH_PX } from './mail-compat.js';
 import { evaluateMailMatrix } from './mail-matrix.js';
 import { renderMailHtml } from './mail-render.js';
 import { transformWebToMail } from './mail-transform.js';
 
 const clientIds = ['apple-mail', 'gmail-web', 'gmail-mobile', 'outlook-desktop', 'fastmail'];
+const gmailIds = ['gmail-web', 'gmail-mobile'];
 const open = `<!--[if mso]><table width="${MAIL_STACK_WIDTH_PX}"><tr><td><![endif]-->`;
 const close = '<!--[if mso]></td></tr></table><![endif]-->';
 const stack = '<table width="100%"' +
@@ -29,6 +30,30 @@ test('evaluates emitted mail HTML with either surface alias', () => {
   assert.equal(aliasResult.surface, 'email');
   assert.deepEqual(aliasResult, result);
   assert.deepEqual(evaluateMailMatrix({ html: output }), result);
+});
+
+test('reports correct capability rows even without requested features', () => {
+  const { clients } = evaluateMailMatrix({ html });
+  const [n, f, d] = ['native', 'fallback', 'degraded'];
+  const expected = {
+    'custom-fonts': [n, f, f, f, f],
+    'responsive-media-queries': [n, n, d, f, n],
+    'mso-vml': [f, f, f, n, f],
+    'mso-conditional-wrappers': [f, f, f, n, f],
+    'rounded-borders': [n, n, n, d, n],
+    'dark-mode-token-switching': [n, f, f, f, f],
+    'background-images': [n, n, d, f, n],
+    'filled-buttons': [n, f, f, f, n],
+    'interactive-widgets': Array(5).fill('unsupported'),
+    'svg-images': [n, 'unsupported', 'unsupported', 'unsupported', n],
+  };
+  for (const { capabilities, features } of clients) {
+    assert.deepEqual(Object.keys(capabilities).sort(), Object.keys(expected).sort());
+    assert.deepEqual(features, []);
+  }
+  for (const [feature, row] of Object.entries(expected)) {
+    assert.deepEqual(clients.map(({ capabilities }) => capabilities[feature]), row, feature);
+  }
 });
 
 test('assigns deterministic recommendations to message and block feature uses', () => {
@@ -78,4 +103,30 @@ test('requires a static substitute for a declared interactive widget', () => {
     assert.equal(recommendation, 'Replace the widget with a static summary and a labelled link to the interaction.');
   }
   assert.equal(evaluateMailMatrix({ html, blocks: [{ id: 'survey' }] }).ok, true);
+});
+
+test('rejects malformed checkpoints and undeclared feature names with source paths', () => {
+  assert.deepEqual(diagnosticKeys(evaluateMailMatrix(null).blockers), [['all', 'mail-matrix-input', 'input']]);
+  const badSurface = evaluateMailMatrix({ surface: 'web', html });
+  assert.equal(badSurface.surface, null);
+  assert.deepEqual(diagnosticKeys(badSurface.blockers), [['all', 'mail-surface', 'surface']]);
+  assert.deepEqual(diagnosticKeys(evaluateMailMatrix({ html, blocks: {} }).blockers),
+    [['all', 'mail-block-list', 'blocks']]);
+  assert.deepEqual(diagnosticKeys(evaluateMailMatrix({}).blockers), [['all', 'mail-html', 'html']]);
+  const malformed = '<' + 'x'.repeat(GMAIL_CLIP_LIMIT_BYTES);
+  const result = evaluateMailMatrix({
+    html: malformed, features: ['constructor'], blocks: [
+      { id: 'a', features: 'custom-fonts' }, { id: 'a' }, { id: '' }, { id: 'b', features: new Array(1) },
+    ],
+  });
+  assert.equal(result.ok, false);
+  assert.deepEqual(diagnosticKeys(result.blockers), [
+    ['all', 'mail-feature', 'features[0]'],
+    ['all', 'mail-feature-list', 'blocks[0].features'],
+    ['all', 'mail-block-id', 'blocks[1]'],
+    ['all', 'mail-block-id', 'blocks[2]'],
+    ['all', 'mail-feature', 'blocks[3].features[0]'],
+    ['all', 'mail-html', 'html'],
+    ...gmailIds.map((client) => [client, 'gmail-clip', 'html']),
+  ]);
 });

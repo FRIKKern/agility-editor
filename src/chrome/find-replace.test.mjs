@@ -133,6 +133,20 @@ function applyInEditor(section, ops, external = false) {
   return JSON.parse(output);
 }
 
+test('labels controls and places Replace all before the results', () => {
+  const ui = mount();
+  assert.equal(ui.panel.getAttribute('aria-label'), 'Find and replace');
+  assert.equal(ui.status.getAttribute('aria-live'), 'polite');
+  assert.equal(ui.status.textContent, 'Enter text to find.');
+  const fields = ui.panel.children.slice(0, 2);
+  assert.deepEqual(ui.panel.children, [...fields, ui.replace, ui.status, ui.list]);
+  assert.deepEqual(fields.map((field) => field.querySelector('ui-field-label').textContent), ['Find', 'Replace with']);
+  assert.equal(ui.replace.getAttribute('aria-label'), 'Replace all');
+  ui.edit('find', 'trail');
+  assert.equal(ui.status.textContent, 'No matches.');
+  assert.equal(ui.disabled(), true);
+});
+
 test('finds and selects blocks in read-only mode', () => {
   const ui = mount();
   const section = { blocks: [

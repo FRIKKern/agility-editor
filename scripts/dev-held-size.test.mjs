@@ -12,7 +12,7 @@ const left = (/** @type {string} */ id) => `(() => { const { style } = ${node(id
   return [document.querySelector('[data-slot=agility-canvas]').style.gridTemplateRows, style.width, style.position,
     document.querySelectorAll('[data-slot=agility-ghost]').length]; })()`;
 
-for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se', -300, -170],
+for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se', -300, -170], [1440, 'b13', 's', 0, 90],
   [390, 'b4', 'e', -120, 0]])) {
   const named = id === 'b5' ? 'a picture' : 'a text';
   test(`at ${width} px ${named} pulled by ${dir} is under the hand in every frame`,

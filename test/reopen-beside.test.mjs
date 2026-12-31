@@ -220,6 +220,18 @@ for (const [why, where] of [['invalid', 'block'], ['locked', 'frame']]) {
   });
 }
 
+test('a span taken back', async t => {
+  const { app, layout, box, type, start, opened } = await mount(t);
+  layout();
+  const was = box('Column span').value, { opening, send } = await start();
+  type('Column span', '9');
+  assert.equal(app.unsaved, true);
+  type('Column span', was);
+  assert.equal(app.unsaved, false);
+  send();
+  await opened(opening);
+});
+
 for (const [label, words] of [['Field title', 'Wind'], ['', '']]) {
   test(label ? `type picked after ${label}` : 'type alone at another block', async t => {
     const { app, box, type, get, choose, start, opened, kept, retry } = await mount(t);

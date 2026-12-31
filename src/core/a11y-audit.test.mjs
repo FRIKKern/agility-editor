@@ -41,6 +41,18 @@ test('the standard section passes on web, mail, and tui', () => {
   assert.equal(auditUniversalA11y(doc).surface, 'web');
 });
 
+test('outline follows nested block order and can start at H2 in a fragment', () => {
+  const doc = { blocks: [
+    heading('start', 2),
+    { id: 'details', type: 'section', blocks: [heading('nested', 3), heading('deeper', 4)] },
+    heading('back', 2),
+    { id: 'default', type: 'heading', content: 'Related topics' },
+  ] };
+  expectIssues(doc, []);
+  expectIssues(doc, [[null, 'missing-h1']], { requireH1: true });
+  expectIssues({ blocks: [action('send')] }, [[null, 'missing-h1']], { requireH1: true });
+});
+
 test('plants catch duplicate, misplaced, skipped, invalid, and empty headings', () => {
   expectIssues({ blocks: [heading('first', 1), heading('second', 1)] }, [['second', 'multiple-h1']]);
   expectIssues({ blocks: [heading('first', 2), heading('second', 1)] }, [['second', 'misplaced-h1']]);
@@ -48,6 +60,16 @@ test('plants catch duplicate, misplaced, skipped, invalid, and empty headings', 
   expectIssues({ blocks: [heading('first', 3)] }, [['first', 'skipped-heading-level']]);
   expectIssues({ blocks: [heading('bad', 2.5)] }, [['bad', 'invalid-heading-level']]);
   expectIssues({ blocks: [{ ...heading('empty', 1), heading: ' \u200B ' }] }, [['empty', 'empty-heading']]);
+});
+
+test('media can supply a description, nested alt text, or a live image binding', () => {
+  const blocks = [
+    { id: 'movie', type: 'video', description: 'A bee emerges from the hive.' },
+    { id: 'figure', type: 'figure', child: { type: 'image', alt: 'Cross section of the hive' } },
+    { id: 'cover', type: 'image', binding: { field: 'cover' } },
+  ];
+  const cover = { src: '/hive.png', alt: '蜂の巣' };
+  expectIssues({ blocks, cover }, [], { surface: 'mail' });
 });
 
 test('plants catch missing alt, invisible text, generic placeholders, and source names', () => {
@@ -74,6 +96,17 @@ test('plants inspect live bound copy even if standalone content would pass', () 
   assert.deepEqual(doc, before);
 });
 
+test('controls accept each name source and aligned positive tab stops', () => {
+  const doc = { blocks: [
+    { id: 'shape', type: 'paragraph', tabIndex: 1 },
+    { id: 'apply', type: 'button', label: 'Apply', tabIndex: 1 },
+    { id: 'visit', type: 'paragraph', role: 'link', ariaLabel: 'Visit the garden', tabindex: 2 },
+    action('send'),
+    action('disabled', { disabled: true, tabIndex: 1 }),
+  ] };
+  expectIssues(doc, []);
+});
+
 test('plants catch unlabelled controls, unreachable controls, and focus traps', () => {
   expectIssues({ blocks: [action('empty', { text: ' ', label: '\u200B' })] }, [['empty', 'unlabelled-control']]);
   for (const props of [{ tabIndex: -1 }, { keyboardReachable: false }, { focusable: false }]) {
@@ -93,6 +126,13 @@ test('plants catch positive tab stops that jump ahead of positive or default sto
   }
 });
 
+test('plants catch invalid and absent binding keys', () => {
+  const view = (binding) => ({ blocks: [{ id: 'field', type: 'field-bound', binding }] });
+  for (const binding of [undefined, {}, { field: ' ' }, { field: 'contact.__proto__.email' }])
+    expectIssues(view(binding), [['field', 'binding-path']]);
+  expectIssues(view({ field: 'contact.missing' }), [['field', 'binding-field']], { schema });
+});
+
 test('plants catch lost labels, malformed flags, and mismatched field semantics', () => {
   /** @type {[Record<string, unknown>, string][]} */
   const planted = [
@@ -109,4 +149,10 @@ test('plants catch lost labels, malformed flags, and mismatched field semantics'
   for (const [properties, code] of planted) {
     expectIssues({ blocks: [input('edit', properties)] }, [['edit', code]], { schema });
   }
+});
+
+test('empty and malformed input produces findings', () => {
+  for (const doc of [null, {}, { blocks: [] }]) expectIssues(doc, [[null, 'invalid-blocks']]);
+  expectIssues({ blocks: [null] }, [[null, 'invalid-block']]);
+  expectIssues({ blocks: [{ id: 'section', type: 'section', blocks: true }] }, [['section', 'invalid-blocks']]);
 });

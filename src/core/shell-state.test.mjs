@@ -3,6 +3,10 @@ import test from 'node:test';
 import {
   createShellState as createShell, getShellLayout as layoutOf, reduceShellState as reduce,
 } from './shell-state.js';
+
+/** @param {ShellState} state @param {ShellState['mode']} mode */
+const setMode = (state, mode) => reduce(state, { type: 'set-mode', mode });
+/** @typedef {import('./shell-state.js').ShellAction} ShellAction */
 /** @typedef {import('./shell-state.js').ShellState} ShellState */
 /** @param {ShellState} state @param {number} width */
 const setWidth = (state, width) => reduce(state, { type: 'set-width', width });
@@ -67,4 +71,37 @@ test('focus cycles in both directions and skips collapsed panels', () => {
   const solo = createShell('word-doc');
   assert.equal(next(solo), solo);
   assert.equal(previous(solo), solo);
+});
+
+test('invalid and repeated actions are no-ops', () => {
+  const state = createShell('page-builder', { width: 768 });
+  const actions = [
+    null, undefined, {}, { type: 'unknown' },
+    { type: 'set-mode', mode: 'single-surface' },
+    { type: 'set-mode', mode: ['field-drawer'] },
+    { type: 'set-profile', profileId: 'page-builder' }, { type: 'set-profile', profileId: 'constructor' },
+    { type: 'set-surface', surface: 'web' }, { type: 'set-surface', surface: 'docx' },
+    { type: 'set-panel', panel: 'fields', collapsed: true },
+    { type: 'set-panel', panel: 'inspector', collapsed: 1 },
+    { type: 'set-panel', panel: 'inspector', collapsed: false },
+    { type: 'set-focus', zone: 'surface' }, { type: 'set-focus', zone: 'comparison' },
+    { type: 'cycle-focus', direction: 0 }, { type: 'set-split-ratio', ratio: 0.4 },
+    ...[768, NaN, Infinity, -1, null, '320'].map((width) => ({ type: 'set-width', width })),
+  ];
+  for (const action of actions) assert.equal(reduce(state, /** @type {ShellAction} */ (action)), state);
+  const compact = setMode(state, 'compact-focus');
+  const missingPanel = /** @type {ShellAction} */ ({ type: 'set-panel', collapsed: true });
+  assert.equal(reduce(compact, missingPanel), compact);
+  const taste = createShell('page-builder', { mode: 'side-by-side-taste' });
+  for (const ratio of [NaN, Infinity, null, '0.6']) {
+    assert.equal(reduce(taste, { type: 'set-split-ratio', ratio: /** @type {number} */ (ratio) }), taste);
+  }
+});
+
+test('invalid initial settings fail', () => {
+  assert.throws(() => createShell(/** @type {never} */ ('constructor')), /Unknown shell profile/);
+  assert.throws(() => createShell('email-composer', { activeSurface: 'web' }), /Surface unavailable/);
+  assert.throws(() => createShell('page-builder', { mode: /** @type {never} */ ('toString') }), /Unknown shell mode/);
+  assert.throws(() => createShell('page-builder', { width: -1 }), /viewport width/);
+  assert.throws(() => createShell('page-builder', { splitRatio: Infinity }), /split ratio/);
 });

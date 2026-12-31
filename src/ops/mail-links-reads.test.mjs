@@ -11,6 +11,11 @@ const rowAnchor = (/** @type {unknown} */ c, /** @type {unknown} */ row) =>
   anchorOf(/** @type {any} */ (c), /** @type {any} */ (row));
 const anchorFallback = (/** @type {unknown} */ href, /** @type {string} */ label, /** @type {unknown} */ row) =>
   fallback(href, label, /** @type {any} */ (row));
+const revoked = (/** @type {object} */ target) => {
+  const { proxy, revoke } = Proxy.revocable(target, {});
+  revoke();
+  return proxy;
+};
 const node = (/** @type {unknown} */ anchor) => ({ content: { anchor } });
 /** @param {unknown[]} notes */
 const row = (notes, targets = new Map([['a', 2], ['b', 1]])) =>
@@ -33,4 +38,10 @@ test('valid nodes and rows give the same anchors, targets, fallbacks and address
     { kind: 'ambiguous-anchor', href: '#a', label: 'A' }, { kind: 'broken-anchor', href: '#c', label: 'C' }]);
   assert.equal(pageAddress('/x', 'https://site.test/a/'), 'https://site.test/x');
   assert.equal(pageAddress('/x', 'http://site.test/'), '');
+});
+
+test('a revoked note is no note, and never throws', () => {
+  const note = revoked(() => {});
+  assert.equal(rowAnchor({ anchor: 'a' }, { targets: new Map([['a', 2]]), note }), '');
+  assert.equal(anchorFallback('#a', 'A', { targets: new Map([['a', 2]]), note }), true);
 });

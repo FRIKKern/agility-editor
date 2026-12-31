@@ -32,6 +32,34 @@ test('with the bar at the bottom, or out of sight, it is at the top', async (t) 
   }
 });
 
+test('the place’s own row, which is empty then, is no button', async (t) => {
+  // A phone on its side with the keyboard open: 90 px are seen, and the buttons end at 44.
+  const { it, look, say, up, edges } = page(t, 46, 366);
+  Object.assign(it, { left: 12, high: 20, bar: box(0, 44) });
+  look(SCALE, 0, 0, 90 * SCALE);
+  await pause(REST);
+  await say('Not saved: the server didn’t answer.');
+  assert.deepEqual([up(), edges().map(Math.round)], [true, [90 - 20 - 8, 8]]);
+});
+
+test('View, in a wrapper with no box of its own, is one of the buttons, also after a scroll', async (t) => {
+  // An app 330 px wide at 2 times: 165 × 150 px are seen. The words are 72 × 20 px, and 118 px under the bar's top.
+  const { it, win, eye, look, say, up, edges } = page(t, 0, 72);
+  const scrolled = (bar) => Object.assign(it, { at: bar + 118, bar: box(bar, 36, 12, 306),
+    view: box(bar + 59, 36, 16, 88) });
+  Object.assign(it, { left: 12, high: 20 });
+  scrolled(18);
+  look(2, 0, 0, 300);
+  eye.width = 165;
+  await pause(REST);
+  await say('Not saved.');
+  assert.deepEqual([up(), edges()], [true, [150 - 20 - 8, 12]], 'Undo is at the top');
+  scrolled(55);
+  win.dispatchEvent(new win.Event('scroll'));
+  await pause(REST);
+  assert.deepEqual([up(), edges()], [true, [TOP, 12]], 'View is at the bottom now, and the top is free');
+});
+
 test('the caret goes before the bar, and where neither edge is free of the bar it is still seen', async (t) => {
   const { it, text, say, up, edges, win } = await zoomedIn(t, 0);
   it.caret = 700;

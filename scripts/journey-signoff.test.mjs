@@ -35,6 +35,10 @@ test('a missing signer line cannot borrow the next journey’s signature', () =>
   fails(ledger.replace(signed, ''), /J01: expected one Signed: line, found 0/);
 });
 
+test('two signatures for the same journey fail', () => {
+  fails(ledger.replace(signed, `${signed}\n${signed}`), /J01: expected one Signed: line, found 2/);
+});
+
 test('the unsigned marker in the ledger fails', () => {
   fails(ledger.replace(signed, 'Signed: unsigned (a non-builder signs, naming the commit)'), /J01: unsigned/);
 });

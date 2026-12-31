@@ -58,6 +58,7 @@ const FAULTS = [
     [at(1), at(2, NARROW)], 'clipped-text', [320]],
   ['a block hidden behind another on a phone', [HEAD, LEAD],
     [at(1), { wide: at(2).wide, compact: at(1).compact }], 'overlap', [320, 480]],
+  ['a title with no letters in it', [{ ...HEAD, heading: '—' }, LEAD], [at(1), at(2)], 'empty-heading', []],
   ['a heading that skips a level', [HEAD, { ...HEAD, id: 'sub', level: 3, heading: 'At night' }],
     [at(1), at(2)], 'skipped-heading-level', []],
 ];

@@ -1,5 +1,5 @@
 // The dev server closes, or says in time what keeps it open: a test's `after` has no limit of its own.
-import { equal, ok } from 'node:assert/strict';
+import { equal, ok, rejects } from 'node:assert/strict';
 import { once } from 'node:events';
 import { connect } from 'node:net';
 import { test } from 'node:test';
@@ -26,6 +26,13 @@ async function checking(t) {
   await pause(200);
   return { server, answer, asked };
 }
+
+test('a request without an answer is named, and the server closes', { timeout: 20000 }, async (t) => {
+  const { server, asked } = await checking(t), lost = rejects(asked);
+  await rejects(server.close({ waitMs: 200 }),
+    /^Error: the dev server had not answered POST \/api\/proof 0\.2 s after it was told to close$/);
+  await lost;
+});
 
 test('an answer that is on its way comes whole, and the server closes with it', { timeout: 20000 }, async (t) => {
   const { server, answer, asked } = await checking(t), closed = server.close({ waitMs: 5000 });

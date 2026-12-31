@@ -74,6 +74,17 @@ test('a site path draws its page between the header and footer it shows, as one 
   assert.match(proto.body, /<main data-agility-page="proto">\n<section data-live-empty>/);
 });
 
+test('without slots the renderer draws one main, as before; a header or footer slot is its own landmark', () => {
+  const page = shape('p', [section('a'), section('b'), section('c')]);
+  const plain = renderPageShape(page);
+  assert.equal(plain.status, 200);
+  assert.deepEqual(landmarks(plain.html), ['main:a,b,c']);
+  assert.deepEqual(renderPageShape(page, { slots: /** @type {any} */ ('header') }), plain);
+  const slotted = renderPageShape(page, { slots: ['header', 'aside', 'footer'] });
+  assert.deepEqual(landmarks(slotted.html), ['header:a', 'main:b', 'footer:c']);
+  assert.equal(slotted.css, plain.css);
+});
+
 test('redirects answer their status and a header-safe Location, and no body', async () => {
   const at = async (path, options) => {
     const answer = await loadSitePath(site(), path, options);

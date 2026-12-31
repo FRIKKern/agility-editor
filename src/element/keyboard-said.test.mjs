@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { createController } from './controller.js';
+import { sayKey, syncKeyNote } from './key-note.js';
 import { moveSaid } from './move-said.js';
+
+const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 const space = { key: ' ' };
 const altDown = { key: 'ArrowDown', altKey: true };
 const P = 'Paragraph “Start with a shape. See how it fits on a wide…”';
+const OVERLAP = /(Covers|Lies under) Action “Return to the top”\. (Undo|Escape) takes it back\.$/;
 
 /** The M1 page in its wide frame with the paragraph selected; `said` is everything the editor says, in order. */
 function mount(frame = 'wide') {
@@ -74,4 +79,36 @@ test('an overlap begun on two blocks names both; moving between blocks says noth
   assert.equal(moveSaid(onOne, 'wide', ['img'], true, undefined, onOne), '8 columns wide, 3 rows tall.');
   assert.equal(moveSaid(clear, 'wide', ['img'], false, undefined, onOne),
     'Row 4, column 14. No longer overlaps Action “Return to the top”.');
+});
+
+test('the key note is a polite status, there before it speaks, and emptied by a new selection', () => {
+  const { window } = new JSDOM('<main><div data-slot="agility-canvas"></div></main>');
+  try {
+    const canvas = /** @type {HTMLElement} */ (window.document.querySelector('[data-slot=agility-canvas]'));
+    syncKeyNote(canvas, ['p1']);
+    const note = /** @type {HTMLElement} */ (canvas.nextElementSibling);
+    assert.equal(note.dataset.slot, 'agility-key-note');
+    assert.equal(note.getAttribute('role'), 'status');
+    assert.equal(note.textContent, '');
+
+    sayKey(canvas, 'Row 6, column 2. Lies under Action “Return to the top”. Undo takes it back.');
+    assert.match(note.textContent ?? '', OVERLAP);
+    assert.equal(note.style.position, '', 'in its place, over nothing');
+
+    syncKeyNote(canvas, ['p1']);
+    assert.match(note.textContent ?? '', OVERLAP, 'the same selection keeps the words');
+    syncKeyNote(canvas, ['h1']);
+    assert.equal(note.textContent, '');
+
+    sayKey(canvas, 'Row 1, column 1.');
+    canvas.dispatchEvent(new window.FocusEvent('focusout', { relatedTarget: null }));
+    assert.equal(note.textContent, 'Row 1, column 1.', 'a blur to nowhere, as a re-render makes, keeps the words');
+    const outside = window.document.createElement('div');
+    outside.tabIndex = 0;
+    window.document.body.append(outside);
+    canvas.dispatchEvent(new window.FocusEvent('focusout', { relatedTarget: outside }));
+    assert.equal(note.textContent, '', 'focus on something outside the canvas ends them');
+  } finally {
+    window.close();
+  }
 });

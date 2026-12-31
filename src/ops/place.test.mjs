@@ -112,6 +112,12 @@ test('pin-frame pins a derived frame from its boxes, and null unpins it to deriv
   assert.deepEqual(derived.layout.frames.compact, { cols: 8 });
 });
 
+test('pin-frame records a pin on a pinned frame without moving its places', () => {
+  const s = roundTrip(fresh(), { op: 'pin-frame', frame: 'wide', pin: PIN });
+  assert.deepEqual(s.layout.frames.wide.places, fresh().layout.frames.wide.places);
+  assert.deepEqual(s.layout.frames.wide.pin, PIN);
+});
+
 /** Asserts `op` is refused with `code` and leaves the section as it was. */
 const refused = (op, code, start = fresh()) => {
   const before = JSON.stringify(start);

@@ -56,3 +56,10 @@ test('modified arrows, and arrows while a block is lifted, are left to the move 
     assert.deepEqual(press('ArrowDown', init), { at: 'a', taken: false });
   }
 });
+
+test('the canvas is a labelled group that says which keys do what', () => {
+  const { canvas } = canvasOf();
+  assert.equal(canvas.getAttribute('role'), 'group');
+  assert.equal(canvas.getAttribute('aria-label'), 'Canvas');
+  assert.match(canvas.getAttribute('aria-description') ?? '', /Arrow keys go from block to block.*Alt with an arrow/);
+});

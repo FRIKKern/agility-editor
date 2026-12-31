@@ -157,8 +157,20 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     assert.equal(await disabled(CREATE), false);
   });
 
+  await t.test('shows a required error for the empty name and a duplicate error for an existing name', async () => {
+    await evaluate("mountPanel(); syncPanel({ fields: [...fields, { name: '', type: 'string' }] })");
+    assert.equal(await evaluate(`document.querySelector(${label(nameInput)}).checkValidity()`), false);
+    assert.equal(await disabled(CREATE), true);
+    assert.equal(await visibleNameError(), 'Enter a field name.');
+    await enterText(nameInput, ' image ');
+    await enterText(titleInput, 'Standfirst');
+    assert.equal(await disabled(CREATE), true);
+    assert.equal(await visibleNameError(), '“image” already exists. It can’t fill this block. Choose another name.');
+  });
+
   for (const [reason, state, name] of [
     ['read-only', '{ readOnly: true }', 'Field type'],
+    ['without options', '{ fields: [] }', 'Document field'],
     ['on another block', "{ block: { ...block, id: 'another-heading' } }", 'Document field'],
   ]) {
     await t.test(`closes an open picker when synced ${reason}`, async () => {
@@ -183,6 +195,17 @@ test('BarkUI field binding inspector', { skip }, async (t) => {
     await click(button('Fill this block'));
     assert.deepEqual(await evaluate('calls'), [['bind', 'heading', 'subtitle']]);
   });
+  await t.test('exposes the binding relationship as words in the accessibility tree', async () => {
+    await evaluate("mountPanel('title')");
+    const { root } = await send('DOM.getDocument');
+    const { nodeId } = await send('DOM.querySelector', { nodeId: root.nodeId, selector: summarySelector });
+    const { nodes } = await send('Accessibility.queryAXTree', { nodeId });
+    assert.equal(nodes.filter((node) => !node.ignored && node.role?.value === 'StaticText')
+      .map((node) => node.name?.value).join(''), 'Heading — filled from Title');
+    const atomic = await evaluate(`document.querySelector(${label(summarySelector)}).getAttribute('aria-atomic')`);
+    assert.equal(atomic, 'true');
+  });
+
   await t.test('wraps long simple and dotted field paths inside the panel at 375px', async () => {
     await send('Emulation.setDeviceMetricsOverride', { width: 375, height: 700, deviceScaleFactor: 1, mobile: false });
     await evaluate('mountPanel()');

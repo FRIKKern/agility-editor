@@ -23,6 +23,9 @@ function hears(t) {
   t.after(() => ear.disconnect());
   return heard;
 }
+let clock = 0;
+/** The time it takes to read has gone, also since the window was last come back to in another test. @param {any} t */
+const reads = (t) => t.mock.timers.enable({ apis: ['Date'], now: Date.now() + (clock += 100000) });
 
 const ALL = { ...WAYS, 'an app that answers later': slow };
 for (const [where, way] of Object.entries(ALL).slice(-1)) {
@@ -168,6 +171,21 @@ test('a field in the panel leaves it, and a button takes it away, so it never li
     await quiet();
     equal(me.note(), says, name);
   }
+});
+
+test('the first text opened on this machine says how it ends, also when that had to wait', async (t) => {
+  const root = doc.documentElement;
+  root.dataset.sheet = '';
+  view.localStorage.clear();
+  t.after(() => { delete root.dataset.sheet; view.localStorage.clear(); });
+  const me = await start(t);
+  await me.click('img');
+  await me.key('q');
+  await me.click('p1');
+  equal(me.note(), `“q” ${WAS}`);
+  reads(t);
+  await me.click('h1');
+  match(me.note(), /saves/);
 });
 
 test('after a letter that was not written, hidden words that are replaced are still told of', async (t) => {

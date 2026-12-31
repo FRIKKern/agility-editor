@@ -44,22 +44,28 @@ function atEnd(area, text) {
   assert.deepEqual([area.selectionStart, area.selectionEnd], [text.length, text.length]);
 }
 
-test('Backspace cancels the unwritten draft below p1 without an edit', async t => {
-  const page = startPage();
-  const { el, area, box, batches } = mount(t, page, 'p1');
-  const words = area.value;
-  assert.ok(key('Enter'));
-  const draft = box();
-  atEnd(draft, '');
-  assert.ok(key('Backspace'));
-  await flush();
-  assert.equal(draft.isConnected, false);
-  atEnd(box(), words);
-  assert.deepEqual(el.selected, ['p1']);
-  assert.deepEqual(el.section, page);
-  assert.deepEqual(batches, []);
-  assert.equal(el.undo(), false);
-});
+for (const from of ['h1', 'p1']) {
+  test('Backspace cancels the unwritten draft below ' + from + ' without an edit', async t => {
+    const page = startPage();
+    if (from === 'h1') {
+      page.blocks.splice(1, 1);
+      for (const frame of Object.values(page.layout.frames)) delete frame.places.p1;
+    }
+    const { el, area, box, batches } = mount(t, page, from);
+    const words = area.value;
+    assert.ok(key('Enter'));
+    const draft = box();
+    atEnd(draft, '');
+    assert.ok(key('Backspace'));
+    await flush();
+    assert.equal(draft.isConnected, false);
+    atEnd(box(), words);
+    assert.deepEqual(el.selected, [from]);
+    assert.deepEqual(el.section, page);
+    assert.deepEqual(batches, []);
+    assert.equal(el.undo(), false);
+  });
+}
 
 test('saving a blank draft returns to the preceding words and preserves their one Undo', t => {
   const { el, area, box, batches } = mount(t);

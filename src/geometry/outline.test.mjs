@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeOutlineReadingOrder, extractOutline, resolveOutlineAnchor } from './outline.js';
+import { computeOutlineReadingOrder, detectHeadingSkips, extractOutline, resolveOutlineAnchor } from './outline.js';
 
 const heading = (id, level, text) => ({ type: 'heading', id, level, heading: text });
 const paragraph = (id) => ({ type: 'paragraph', id, text: 'Body copy' });
@@ -55,6 +55,37 @@ test('bound headings use live values, then the binding fallback, then their loca
   assert.deepEqual(local.binding, { field: 'missing.title' });
   assert.equal(extractOutline(doc, { values: {} }).flat[0].slug, 'fallback');
   assert.equal(extractOutline(doc, { values: { hero: { title: '' } } }).flat[0].text, '');
+});
+
+test('diagnostics identify the exact empty, skipped and duplicate headings', () => {
+  const outline = extractOutline({ sections: [
+    section('one', heading('initial', 2, 'Setup'), heading('first-h1', 1, 'Guide'),
+      heading('jump', 3, '   '), heading('lower', 2, '東京'), heading('punctuation', 3, '!?')),
+    section('two', heading('other-h1', 1, 'Appendix'), heading('last-h1', 1, 'Glossary')),
+  ] });
+  assert.deepEqual(detectHeadingSkips(outline), [
+    { code: 'skipped-heading-level', blockId: 'initial', previousBlockId: null, expectedLevel: 1, level: 2 },
+    { code: 'skipped-heading-level', blockId: 'jump', previousBlockId: 'first-h1', expectedLevel: 2, level: 3 },
+    { code: 'empty-heading', blockId: 'jump' },
+    { code: 'empty-heading', blockId: 'punctuation' },
+    { code: 'duplicate-h1', blockId: 'other-h1', firstBlockId: 'first-h1' },
+    { code: 'duplicate-h1', blockId: 'last-h1', firstBlockId: 'first-h1' },
+  ]);
+});
+
+test('headings accept legacy text slots and levels, and an empty document yields an empty outline', () => {
+  const outline = extractOutline({ blocks: [
+    { type: 'heading', id: 'text', text: 'Text slot' },
+    { type: 'quote', id: 'legacy', heading: 'Heading slot', level: 8 },
+    heading('fractional', 1.8, 'Fractional level'),
+    heading('invalid', Infinity, 'Invalid level'),
+    heading('label', 0, undefined),
+  ] });
+  assert.deepEqual(outline.flat.map(({ level, text }) => [level, text]), [
+    [2, 'Text slot'], [6, 'Heading slot'], [2, 'Fractional level'], [2, 'Invalid level'], [1, ''],
+  ]);
+  assert.deepEqual(extractOutline({}), { readingOrder: [], flat: [], tree: [] });
+  assert.deepEqual(detectHeadingSkips(extractOutline({ blocks: [paragraph('only-content')] })), []);
 });
 
 test('a direct anchor resolves to its measured coordinates and returns a detached box', () => {

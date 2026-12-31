@@ -214,6 +214,16 @@ for (const status of [403, 409, 412, 'offline']) {
   });
 }
 
+test('field name precedes paragraph actions in document order', async () => {
+  const { editor, get } = await mount(service());
+  editor.select(['p1']);
+  const name = get('input[aria-label="Field name"]');
+  for (const label of ['Edit paragraph', 'Lead paragraph', 'Use suggested field']) {
+    const action = get(`ui-button[aria-label="${label}"]`);
+    assert.ok(name.compareDocumentPosition(action) & window.Node.DOCUMENT_POSITION_FOLLOWING, label);
+  }
+});
+
 test('switching blocks applies the form as one step and allows another edit', async () => {
   const { editor, get, click, type } = await mount(service());
   editor.select(['p1']);

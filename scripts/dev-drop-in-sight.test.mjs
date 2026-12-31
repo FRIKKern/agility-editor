@@ -61,7 +61,7 @@ test('in an app where the page scrolls in a box of its own it stands still too',
   await landed(me, low);
 });
 
-for (const answer of ['no']) {
+for (const answer of ['yes', 'no']) {
   test(`an app answers late: ${answer}`, OPTIONS, async (t) => {
     const me = await start(t, 390, UP, { app: APP }), { evaluate, mouse, order } = me;
     const { from, to } = await path(me, UP);

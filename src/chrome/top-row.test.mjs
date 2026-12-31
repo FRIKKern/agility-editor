@@ -204,6 +204,28 @@ test('it is a press on that place that waits, from when it changed', async (t) =
   assert.equal(published(), 1, 'the result’s own Publish request presses it at once');
 });
 
+test('each press on that place makes it wait anew, however many come', async (t) => {
+  let now = 5000;
+  t.mock.method(performance, 'now', () => now);
+  const { passes, publish, published } = steps({ alone: true });
+  const press = (held = 0) => {
+    down(publish, now);
+    now += held;
+    publish.click();
+  };
+  await passes();
+  for (let i = 0; i < 6; i++) {
+    now += 0.7 * REST;
+    press();
+  }
+  now += 0.7 * REST;
+  press(2 * REST);
+  assert.equal(published(), 0, 'nor one that is held, or heard, first when the wait is over');
+  now += REST;
+  press();
+  assert.equal(published(), 1);
+});
+
 test('while the author hasn’t seen the result, that is the next step', async () => {
   const { button, header, passes } = steps({ alone: true });
   button.textContent = 'Show result';

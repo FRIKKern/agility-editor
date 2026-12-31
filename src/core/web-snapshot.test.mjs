@@ -117,6 +117,19 @@ test('resolved tracks capture nonuniform columns, grown rows and independent gut
   ]);
 });
 
+test('typography describes the canvas heading scale and body size', () => {
+  const input = section();
+  delete input.layout.frames.compact;
+  input.layout.frames.wide.places = {};
+  input.layout.relations = [];
+  input.blocks = [1, 2, 3, 4, 5, 6, -2, 8, 2.6, '1', NaN, undefined].map((level, index) =>
+    ({ id: String(index), type: 'heading', level }));
+  input.blocks.push({ id: 'copy', type: 'paragraph' }, { id: 'legacy', type: 'hero', heading: 'Lead', level: 1 });
+  const { compact } = buildWebSnapshot(input).frames;
+  assert.deepEqual(compact.blocks.map(({ typographyScale }) => typographyScale),
+    [2, 1.5, 1.17, 1, 0.83, 0.67, 2, 0.67, 1.17, 1.5, 1.5, 1.5, 1, 2]);
+});
+
 test('binding markers preserve paths for unresolved fields and coalesce legacy and intent references', () => {
   const input = section();
   Object.assign(input.blocks[1], {

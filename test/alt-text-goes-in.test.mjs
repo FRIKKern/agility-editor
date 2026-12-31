@@ -166,7 +166,8 @@ test('contract 0.1 takes both, each as a step of its own', async (t) => {
 });
 
 /** Blocks whose alt text can't go in, with the picture itself in another place, or none. */
-const ELSEWHERE = /** @type {any[]} */ ([{ child: { src: SRC } }]);
+const ELSEWHERE = /** @type {any[]} */ ([{ child: { src: SRC } },
+  { content: { src: SRC } }, { content: SRC }]);
 for (const place of ELSEWHERE) {
   const where = JSON.stringify(place).replaceAll(SRC, 'a picture');
   test(`the panel says that the alt text was not added: ${where}`, async (t) => {

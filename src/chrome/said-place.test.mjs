@@ -130,6 +130,15 @@ test('each message is read once: again when said again, and not when it comes ba
   for (const { words } of [stands, note]) equal(words.getAttribute('aria-live'), 'off', 'the part itself is not live');
 });
 
+test('what is said at one time is all read', async t => {
+  const { put, heard, listen } = open(t), saving = put('saving'), note = put('answer');
+  listen();
+  sayIn(note.words, 'Moved.');
+  saving.words.textContent = 'Saving…';
+  await pause(80);
+  deepEqual(heard.sort(), ['Moved.', 'Saving…']);
+});
+
 test('words that somebody else writes are drawn in the short form they brought, and never cut by a rule', async t => {
   const { window, put } = open(t), page = put('stands', { fits: true });
   const real = window.getComputedStyle.bind(window);

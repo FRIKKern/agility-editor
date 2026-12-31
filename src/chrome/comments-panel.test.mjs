@@ -124,6 +124,20 @@ function comment(id, block = heading) {
 }
 const resolved = { ...comment('second'), resolved: true, author: '' };
 
+test('builds the composer and defaults to Open', () => {
+  const ui = mount();
+  equal(ui.control.getAttribute('value'), 'open');
+  deepEqual(ui.labels(), ['Open (0)', 'Resolved (0)', 'All (0)']);
+  equal(ui.addStatus.parentNode, ui.field);
+  equal(ui.addStatus.getAttribute('data-slot'), 'field-description');
+  equal(ui.input.getAttribute('aria-describedby'), ui.addStatus.getAttribute('id'));
+  equal(ui.input.getAttribute('placeholder'), 'Write a comment…');
+  ui.sync({ section, selectedIds, comments: [comment('first')] });
+  equal(ui.addStatus.textContent, 'Adding comments is unavailable.');
+  assertDisabled(ui.row('first').querySelector('ui-button'));
+  assertDisabled(ui.post);
+});
+
 test('requires one editable direct selection', () => {
   const calls = [];
   const ui = mount({ onAddComment: (request) => calls.push(request) });

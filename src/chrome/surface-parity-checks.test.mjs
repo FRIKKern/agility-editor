@@ -1,6 +1,11 @@
 import { deepEqual, doesNotThrow, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { surfaceParity, VIDEO_LEFT_OUT } from './surface-parity-checks.js';
+import { planTuiFlow } from '../core/tui-flow.js';
+import { createM1Page } from '../model/m1-page.js';
+import { referenceFrame } from '../ops/web-placement-loss.js';
+import { createSurfaceParity, STACKED, surfaceParity, VIDEO_LEFT_OUT } from './surface-parity-checks.js';
+import { proofNoteText } from './surface-parity-words.js';
+import { TUI_WIDTHS } from './tui-preview-panel.js';
 
 /** @param {object[]} blocks @param {object} [extra] */
 const page = (blocks, extra = {}) => ({ id: 'story', type: 'section', blocks, ...extra });
@@ -19,6 +24,7 @@ const DIFFERENT = page([
 ]);
 
 const STAND_IN = 'Shown as a text stand-in.';
+const ART = 'Drawn as block art, coarser than on Web.';
 
 const DESCRIBED = 'Image shown as its description. '
   + 'Choose a readable image file or give it a web address.';
@@ -33,6 +39,15 @@ test('a clean page matches Email and Terminal; a page with known differences nam
   ]);
   deepEqual(tui, { state: 'differs', differences: [{ blockId: 'img', message: STAND_IN },
     { blockId: LONG, message: 'Does not fit at 80 characters.' }] });
+});
+
+test('the same pane fails at 100 columns and fits at 120', () => {
+  const id = 'n'.repeat(99);
+  const section = page([{ id, type: 'paragraph', binding: { field: 'n'.repeat(90), fallback: 'A note.' } }]);
+  const matches = { state: 'matches', differences: [] };
+  deepEqual(surfaceParity(section, 100), { email: matches, tui: { state: 'differs',
+    differences: [{ blockId: id, message: 'Does not fit at 100 characters.' }] } });
+  deepEqual(surfaceParity(section, 120), { email: matches, tui: matches });
 });
 
 test('Terminal parity explains which Web destinations it cannot safely show at each preview width', () => {
@@ -61,6 +76,41 @@ test('the terminal counts each image it draws as a text stand-in and a video it 
     differences: [{ blockId: 'clip', message: VIDEO_LEFT_OUT }, { blockId: 'map', message: STAND_IN }] });
 });
 
+test('the starting page reports the stand-in at every width and stacking at 48 and 80', () => {
+  const compare = createSurfaceParity(createM1Page());
+  for (const cols of TUI_WIDTHS) {
+    const { tui } = compare(cols);
+    deepEqual(tui, { state: 'differs', differences: [
+      { blockId: 'img', message: STAND_IN }, ...(cols <= 80 ? [{ message: STACKED, groups: [['p1', 'img']] }] : []),
+    ] }, `${cols} columns`);
+  }
+});
+
+test('at 120 columns Terminal reports art only for figures that were drawn', () => {
+  const section = page([
+    { id: 'start', type: 'figure', src: '/media/start-shape.png', alt: 'A triangle' },
+    { id: 'missing', type: 'figure', src: '/media/missing.png', alt: 'A square' },
+  ]);
+  const compare = createSurfaceParity(section);
+  deepEqual(compare(120).tui.differences, [
+    { blockId: 'start', message: STAND_IN }, { blockId: 'missing', message: STAND_IN },
+  ]);
+  deepEqual(compare(120, new Set(['start'])).tui.differences, [
+    { blockId: 'start', message: ART }, { blockId: 'missing', message: STAND_IN },
+  ]);
+});
+
+test('the terminal is compared with the Web reference frame, or block order without a placed layout', () => {
+  const start = createM1Page();
+  equal(referenceFrame(start), 'wide');
+  equal(planTuiFlow(/** @type {any} */ (start)).frame, 'wide', 'the frame transformWebToTui projects by default');
+  const placed = (/** @type {unknown} */ frames) => ({ ...CLEAN, layout: { mode: 'place', frames } });
+  for (const unplaced of [CLEAN, placed(undefined), placed(1), placed({ wide: { cols: 24 } }), null]) {
+    equal(referenceFrame(unplaced), undefined);
+  }
+  equal(planTuiFlow(/** @type {any} */ (CLEAN)).frame, null);
+});
+
 test('nothing to compare is "not checked yet", and a check that throws marks only its surface', () => {
   for (const nothing of [null, undefined, 'page', { type: 'section' }, page([])]) {
     equal(surfaceParity(nothing).tui.state, 'unchecked');
@@ -76,4 +126,28 @@ test('nothing to compare is "not checked yet", and a check that throws marks onl
   const narrow = surfaceParity(CLEAN, 0);
   deepEqual(narrow.email, { state: 'matches', differences: [] });
   deepEqual(narrow.tui, { state: 'failed', differences: [] });
+});
+
+test('the proof note names what readers miss, each in a sentence of its own, before the surface counts', () => {
+  const section = page([...CLEAN.blocks, { id: 'empty', type: 'figure', caption: 'A study' },
+    { id: 'cta', type: 'action', label: 'Go', binding: { field: 'cta' } }]);
+  const parity = createSurfaceParity(section, [{ name: 'cta', title: 'Guide URL' }])(120);
+  const missing = '“A study” has no picture yet. Readers won’t see it.\n'
+    + 'Guide URL has no value yet. Readers won’t see it.';
+  // Each count is the one the headline and the previews give, so it includes the blocks named above it.
+  const both = 'Email and Terminal differences don’t block publishing. See the Email and Terminal previews.';
+  equal(proofNoteText(parity, 120), `${missing}\nEmail shows 2 differences and Terminal shows 2 differences at 120`
+    + ` characters.\n${both}`);
+  const withDifferences = createSurfaceParity(page([...section.blocks, ...DIFFERENT.blocks.slice(2)]),
+    [{ name: 'cta', title: 'Guide URL' }])(80);
+  equal(proofNoteText(withDifferences, 80), missing
+    + `\nEmail shows 4 differences and Terminal shows 4 differences at 80 characters.\n${both}`);
+  equal(proofNoteText({ ...parity, email: { ...parity.email, blocked: true } }, 120), missing
+    + `\nEmail can’t be built until the issues are fixed and Terminal shows 2 differences at 120 characters.\n`
+    + both);
+  equal(proofNoteText(createSurfaceParity(CLEAN)(80), 80), '');
+  // A page whose every block readers miss still says so, and builds no email.
+  const empty = createSurfaceParity(page([{ id: 'img', type: 'figure' }]))(80);
+  deepEqual([empty.email, empty.tui].map(({ state, differences }) => [state, differences.length]),
+    [['differs', 1], ['differs', 1]]);
 });

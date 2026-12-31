@@ -185,15 +185,54 @@ test('BarkUI layout preview and readiness panel', { skip }, async (t) => {
     await expectText(verdict, 'No layout comparison available yet.');
   });
 
+  await t.test('describes known findings in plain English', async () => {
+    const descriptions = {
+      'flourish-obscures-content': 'Decorative detail covers content',
+      'bound-flourish': 'Decorative detail cannot be bound',
+      'invalid-flourish': 'Decorative detail could not be read',
+      'changed-order': 'Reading order changed',
+      'invalid-block-id': 'Missing block identifier',
+      'invalid-content-box': 'Unreadable content bounds',
+      'incomplete-snapshot': 'Preview capture incomplete',
+      'clipped-content': 'Clipped content',
+    };
+    await evaluate(`mount({ comparison: { decision: 'refine-stage-2', comparisons: [{
+      decision: 'refine-stage-2', focalHierarchy: { preserved: false },
+      issues: ${JSON.stringify(Object.keys(descriptions).map((code) => ({ code, side: 'projection' })))},
+    }] } })`);
+    const labels = await evaluate("Array.from(find('ul').querySelectorAll('li > span'), (span) => span.textContent)");
+    assert.deepEqual(labels, [
+      ...Object.values(descriptions).map((label) => `${label} (Preview)`),
+      'Visual hierarchy changed']);
+  });
+
   await t.test('ignores detached button slots', async () => {
-    for (const detach of ['slot.remove()', 'panel.destroy(); panel.destroy(); sync()']) {
-      const calls = await evaluate(`(() => {
-        mount({ comparison: finding });
-        const slot = ${query(promote('Email'))};
-        ${detach}; slot.click();
-        return calls;
+    for (const action of [promote('Email'), rollback('Email'), selectBlock]) {
+      for (const detach of ['slot.remove()', 'slot.parentElement.remove()', 'panel.element.remove()',
+        'panel.destroy(); panel.destroy(); sync()', ...(action === selectBlock ? ["slot.closest('li').remove()",
+          "document.body.append(slot.closest('ul'))"] : [])]) {
+        const calls = await evaluate(`(() => {
+          mount({ comparison: finding });
+          const slot = ${query(action)};
+          ${detach}; slot.click();
+          return calls;
+        })()`);
+        assert.deepEqual(calls, [], `${action} after ${detach}`);
+      }
+    }
+  });
+
+  await t.test('drops queued changes on removal', async () => {
+    for (const detach of ['', 'control.remove()', 'panel.element.remove()', 'panel.destroy()',
+      'document.body.append(control)']) {
+      await evaluate(`(() => {
+        mount();
+        const control = ${query(select)};
+        control.dispatchEvent(new CustomEvent('valuechange'));
+        control.value = 'feature';
+        ${detach};
       })()`);
-      assert.deepEqual(calls, [], detach);
+      assert.equal(await evaluate('calls.length'), detach ? 0 : 1, detach);
     }
   });
 });

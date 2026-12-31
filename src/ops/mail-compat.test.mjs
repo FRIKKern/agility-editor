@@ -79,6 +79,17 @@ test('Outlook detects missing, non-MSO, misplaced, empty and invalid ghost wrapp
   }
 });
 
+test('text, comments and quoted attributes cannot supply structural evidence', () => {
+  const mock = `<title>${open}${table}${close}</title>`;
+  const title = `<!doctype html><html><head>${head}${mock}</head><body>${table}</body></html>`;
+  assert.deepEqual(codes(title), ['outlook-mso-wrap']);
+  const attribute = table.replace('<p>', `<p title='${open}${close}'>`);
+  assert.deepEqual(codes(head + attribute), ['outlook-mso-wrap']);
+  assert.deepEqual(codes(mail.replace('<p>', '<p title=">" data-example="&lt;td&gt;">')), []);
+  assert.deepEqual(codes(mail.replace(theme, `/* ${theme} */`)), ['apple-mail-dark-tokens']);
+  assert.deepEqual(codes(mail.replace(meta, `<!--${meta}-->`)), ['apple-mail-dark-tokens']);
+});
+
 test('Apple Mail requires a genuine dark rule with an opt-in and a resolved token pair', () => {
   for (const html of [mail.replace(meta, ''), mail.replace(meta, meta + meta),
     mail.replace('light dark', 'light'), mail.replace('scheme: dark', 'scheme: light'),
@@ -124,4 +135,17 @@ test('responsive checks fail closed on restrictive dimensions and nonstacked row
       '@media screen and (max-width: 600px) { table { width: 100% !important; } }')]) {
     assert.deepEqual(codes(html), ['mail-safe-stack'], html);
   }
+});
+
+test('reports are deterministic and findings accumulate independently', () => {
+  const html = '<div>' + '🐕'.repeat(GMAIL_CLIP_LIMIT_BYTES / 4) + '</div>';
+  const first = analyzeMailCompatibility(html);
+  assert.deepEqual(first.findings.map(({ client, code, path }) => [client, code, path]), [
+    ['gmail', 'gmail-clip', 'html'], ['outlook', 'outlook-mso-wrap', 'html.body'],
+    ['apple-mail', 'apple-mail-dark-tokens', 'html.head'], ['all', 'mail-safe-stack', 'html.body'],
+  ]);
+  const second = analyzeMailCompatibility(html);
+  assert.deepEqual(second, first);
+  first.findings.pop();
+  assert.equal(second.findings.length, 4);
 });

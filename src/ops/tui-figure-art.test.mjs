@@ -67,3 +67,10 @@ test('without art, or with rows that do not fit, the figure keeps its stand-in',
   assert.equal(renderTuiFrame([pane], { cols: 80, art: { other: [ART_CELL] } }), plain);
   assert.deepEqual(validateTuiFrame(plain, 80, { blocks: blocks.slice(1) }), []);
 });
+
+test('art rows on a pane that is not a figure fail the frame check', () => {
+  const frame = renderTuiFrame([pane], { cols: 80, art: { img: [ART_CELL.repeat(20)] } });
+  assert.deepEqual(validateTuiFrame(frame, 80, { blocks: blocks.slice(1) }), []);
+  const findings = validateTuiFrame(frame, 80, { blocks: [{ id: 'img', label: CAPTION }] });
+  assert.deepEqual(findings.map(({ code }) => code), ['label']);
+});

@@ -124,6 +124,18 @@ test('Cancel, and Escape in an emptied box, restore the stored image and return 
   }
 });
 
+test('an embedded SVG explains that it cannot be shown and can be replaced with a raster image', () => {
+  const i = mount();
+  i.sync({ block: figure('data:image/svg+xml;base64,PHN2Zy8+') });
+  assert.equal(i.src.value, 'Embedded image (SVG)');
+  assert.ok(i.note().includes("can't be shown"));
+  i.press('Use a web address');
+  const gif = 'data:image/gif;base64,R0lGODlhAgABAIAAAAAAAP///yH5BAEAAAAALAAAAAACAAEAAAICBAoAOw==';
+  i.type(gif);
+  i.press('Apply');
+  assert.deepEqual(i.calls.at(-1).set, { src: gif, alt: '' });
+});
+
 test('a read-only editor shows the description and cannot replace it', () => {
   const i = mount();
   i.sync({ block: figure(SAVED), readOnly: true });

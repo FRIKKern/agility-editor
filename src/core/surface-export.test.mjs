@@ -77,6 +77,66 @@ test('builds one compatible bundle in authored order with live field values', ()
   assert.deepEqual(mixed.ir.ledger.losses.map(({ blockId }) => blockId), ['rule', 'clip']);
 });
 
+test('is deterministic for JSON-equivalent input and does not alias input or other runs', () => {
+  const input = section();
+  const options = settings();
+  const before = structuredClone({ input, options });
+  const first = buildSurfaceExport(input, options);
+  const reversed = JSON.parse(JSON.stringify(input), (_, value) => value && typeof value === 'object' &&
+    !Array.isArray(value) ? Object.fromEntries(Object.entries(value).reverse()) : value);
+  const second = buildSurfaceExport(reversed, options);
+  assert.equal(JSON.stringify(first), JSON.stringify(second));
+  first.web.snapshot.frames.wide.blocks[0].area[0] = 10;
+  first.email.ir.chunks[0].nodes[0].content.heading = 'Changed';
+  first.tui.ir.nodes[0].block.heading = 'Changed';
+  first.tui.art[0].result.fallback.alt = 'Changed';
+  assert.deepEqual({ input, options }, before);
+  assert.deepEqual(second, buildSurfaceExport(input, options));
+});
+
+test('retains an unresolved field with its fallback and supports heading label as legacy copy', () => {
+  const input = section();
+  input.blocks[0].binding = { field: 'trail.title', fallback: 'Pending trail name' };
+  input.blocks.push({ id: 'end', type: 'heading', label: 'Next steps' });
+  const options = settings();
+  options.doc = {};
+  const bundle = buildSurfaceExport(input, options);
+  assert.equal(bundle.ok, true);
+  assert.match(bundle.email.html,
+    /<h1 style="[^"]+" dir="auto">Pending trail name<\/h1>/);
+  assert.match(bundle.email.html, /<h2 style="[^"]+" dir="auto">Next steps<\/h2>/);
+  assert.match(bundle.tui.frame, /Pending trail name/);
+  assert.match(bundle.tui.frame, /Next steps/);
+});
+
+test('applies Web metrics and TUI frame, width, focus, and raster settings independently', () => {
+  const input = section();
+  input.layout.frames.compact.places = { map: { area: [3, 1, 7, 3], focal: [0.5, 0.5] } };
+  const options = settings();
+  options.webMetrics = { sheet: { width: 640 } };
+  /** @type {Pixel[][]} */ const pixels = Array.from({ length: 4 }, () => Array.from({ length: 8 }, (_, col) => {
+    const channel = col < 4 ? low : high;
+    return [channel, channel, channel];
+  }));
+  options.tui = {
+    cols: 48, frame: 'compact', readOnly: true, focusId: 'map', artMode: 'mono', media: { map: { pixels } },
+  };
+  const { ok, web, tui } = buildSurfaceExport(input, options);
+  assert.equal(ok, true);
+  assert.equal(web.snapshot.frames.sheet.width, 640);
+  assert.equal(tui.ir.frame, 'compact');
+  assert.equal(tui.ir.readOnly, true);
+  assert.match(tui.frame, /┏[^┛]*\[image: Route beside the creek\][^┛]*┛/u, 'focus is on the figure pane');
+  assert.equal(tui.frame.match(/┏/gu)?.length, 1, 'one pane has the focus border');
+  assert.deepEqual(tui.art[0].result, { kind: 'art', mode: 'mono', cols: 8, rows: 2,
+    lines: ['    ####', '    ####'], fallback: tui.ir.nodes[2].fallback });
+  options.tui.media.map = { pixels, focalBand: [0, 0, 0.5, 1] };
+  const clipped = buildSurfaceExport(input, options);
+  assert.equal(clipped.ok, true);
+  assert.deepEqual(clipped.tui.art[0].result,
+    { kind: 'card', reason: 'contrast', fallback: tui.ir.nodes[2].fallback });
+});
+
 test('blocks a multi-byte email above the clipping budget and retains the compatibility evidence', () => {
   const input = section();
   const href = 'https://x.test/' + 'ø'.repeat(4000);
@@ -101,4 +161,12 @@ test('fails closed when mail moves blocks and keeps the independent TUI output',
   assert.deepEqual(codes(bundle.parity.email), ['reading-order']);
   assert.equal(bundle.parity.tui.ok, true);
   assert.ok(bundle.tui.frame);
+});
+
+test('rejects raster data for a non-media block', () => {
+  const { ok, email, tui } = buildSurfaceExport(section(), { ...settings(), tui: { media: { intro: {} } } });
+  assert.equal(ok, false);
+  assert.ok(email.html);
+  assert.equal(tui.frame, null);
+  assert.equal(tui.findings[0].path, 'tui.media.intro');
 });

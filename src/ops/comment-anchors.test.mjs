@@ -110,6 +110,18 @@ test('split lineage follows both halves, independent of the destination block or
   assert.deepEqual(kept[2].anchor, { kind: 'block', blockId: 'body' });
 });
 
+test('plant: duplicate IDs and duplicate or missing lineage destinations cannot redistribute comments', () => {
+  const body = paragraph('body', 'keep');
+  const comments = [thread('block', body), thread('range', body, 0, 4)];
+  assert.throws(() => reanchorComments(comments, page(body), page(body, body)), /unique block IDs/);
+  for (const ids of [['body', 'body'], ['body', 'missing'], []]) {
+    const result = reanchorComments(comments, page(body), page(body), { lineage: new Map([['body', ids]]) });
+    assert.deepEqual(result, [
+      { ...comments[0], orphaned: 'block-missing' }, { ...comments[1], orphaned: 'range-missing' },
+    ]);
+  }
+});
+
 test('removed or replaced content preserves review records, resolution, and last-known anchors', () => {
   const body = paragraph('body', 'Review me');
   const comments = [

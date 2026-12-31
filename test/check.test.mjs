@@ -46,6 +46,13 @@ test('a plant that passes fails the run', () => copy((dir) => {
   assert.match(r.stderr, /no-third-party: its plant passes/);
 }));
 
+test('a plant that reads nothing fails the run', () => copy((dir) => {
+  for (const f of ['package.json', 'package-lock.json']) rmSync(join(dir, 'scripts/checks/pins/plant', f));
+  const r = run(dir, 'pins');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /pins: its plant reads nothing/);
+}));
+
 test('a check with no plant fails the run', () => copy((dir) => {
   rmSync(join(dir, 'scripts/checks/no-third-party'), { recursive: true });
   const r = run(dir, 'no-third-party');
@@ -116,6 +123,23 @@ test(`a timed-out ${label} is terminated before the next check`, () => withCheck
   assert.ok(elapsed < 4000, `both checks took ${elapsed} ms`);
 }));
 
+test('a rejection without an Error is reported and the next check runs', () => withChecks({
+  bad: `
+    export default {
+      name: 'bad', budgetMs: 100, plantExpect: [/x/],
+      run: () => Promise.reject(null),
+    };
+  `,
+  next,
+}, (dir) => assertFailureAndNext(run(dir), 'FAIL bad.mjs: threw: null')));
+
+test('an unsettled top-level await is reported and the next check runs', () => withChecks({
+  bad: 'await new Promise(() => {});',
+  next,
+}, (dir) => {
+  assertFailureAndNext(run(dir), 'FAIL bad.mjs: check process exited with code 13 before reporting a result');
+}));
+
 const fastNext = `
   export default {
     name: 'next', budgetMs: 100, plantExpect: [/x/],
@@ -170,3 +194,11 @@ test(`a timed-out check stops its ${command} subprocess`, { skip: process.platfo
   for (let budget = 20; budget <= 640; budget *= 2) if (await stopsSubprocess(command, budget)) return;
   assert.fail(`the ${command} subprocess never ran before its check was stopped, so nothing was shown`);
 });
+
+test('an import with a live timer hits the loading cutoff and the next check runs', () => withChecks({
+  held: 'await new Promise((resolve) => setTimeout(resolve, 2000));',
+  next: fastNext,
+}, (dir) => {
+  const r = runWithEnv(dir, { AGILITY_IMPORT_LIMIT_MS: '250' });
+  assertFailureAndNext(r, 'FAIL held.mjs: stopped after 250 ms while loading');
+}));

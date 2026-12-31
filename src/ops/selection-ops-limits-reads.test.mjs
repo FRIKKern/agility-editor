@@ -9,6 +9,10 @@ import { MAX_DEPTH, MAX_VISITS, selectionReader } from './selection-read.js';
 
 /** Any value, for a planner that takes caller data. @param {unknown} value @returns {never} */
 const as = (value) => /** @type {never} */ (value);
+/** One own value at the end of `path`, by Reflect.get. @param {unknown} value @param {PropertyKey[]} path
+ * @returns {unknown} */
+const at = (value, ...path) => path.reduce((v, k) => (v === null || typeof v !== 'object' ? undefined
+  : Reflect.get(v, k)), value);
 const raw = () => ({
   type: 'section', id: 's1',
   blocks: [{ id: 'lead', type: 'heading', role: 'headline' }, { id: 'media', type: 'figure' }, { id: 'note' }],
@@ -34,6 +38,20 @@ test('a huge list runs out of the call\'s budget and gives the empty answer, and
   assert.deepEqual(planBulkMove(doc(), 'wide', ids, [1, 0]), []);
   assert.ok(performance.now() - started < 5000);
   assert.deepEqual(filterSelection(doc(), both), both);
+});
+
+test('a derived copy keeps a list\'s trailing holes as a writable length, and drops cycles and functions', () => {
+  const boxes = derived(), note = { area: [1, 1, 2, 2], tags: [1, , ,], fn() {}, self: {} };
+  note.self = note;
+  boxes.note = note;
+  const ops = move(boxes), copy = /** @type {object} */ (at(ops, 0, 'derived', 'note'));
+  const tags = /** @type {unknown[]} */ (at(copy, 'tags'));
+  assert.equal(tags.length, 3);
+  assert.equal(Object.hasOwn(tags, 2), false);
+  assert.deepEqual(Object.getOwnPropertyDescriptor(tags, 'length'),
+    { value: 3, writable: true, enumerable: false, configurable: false });
+  assert.equal(Object.hasOwn(copy, 'self'), false);
+  assert.equal(Object.hasOwn(copy, 'fn'), false);
 });
 
 test('a derived copy past MAX_DEPTH levels, or a shared DAG past the budget, is the empty answer, not a throw', () => {

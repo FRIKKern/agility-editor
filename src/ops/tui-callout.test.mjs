@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { INDENT, QUOTE_RULE, RULE } from './tui-callout.js';
-import { renderTuiFrame, validateTuiFrame } from './tui-render.js';
+import { paneDetail, renderTuiFrame, validateTuiFrame } from './tui-render.js';
 
 const TITLE = 'Take note';
 const BODY = Array(4).fill('A detail worth stopping for keeps its rule down every row it wraps onto.').join(' ');
@@ -66,4 +66,12 @@ test('a pane that drops a callout body or a quote attribution fails its expected
     'read back whole');
   assert.deepEqual(validateTuiFrame(dropped, 60, { blocks: [{ id: 'q', detail: /** @type {any} */ ('not a list') }] })
     .map(({ code }) => code), ['spec']);
+});
+
+test('a callout with no title, or whose label is its body, repeats nothing', () => {
+  const block = { id: 'c', type: 'callout', text: 'Only a body' };
+  assert.deepEqual(paneDetail({ id: 'c', title: 'Only a body', block }), []);
+  const titled = { ...block, title: 'Heads up' };
+  assert.deepEqual(paneDetail({ id: 'c', title: 'Only a body', block: titled }), ['Heads up']);
+  assert.deepEqual(paneDetail({ id: 'p', title: 'x', block: { id: 'p', type: 'paragraph', text: 'y' } }), []);
 });

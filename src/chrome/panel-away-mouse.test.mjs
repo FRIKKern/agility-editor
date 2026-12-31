@@ -63,6 +63,16 @@ test('pressed where it stands, it waits until the mouse has left, up or out of t
   }
 });
 
+test('pressed just over it, a small move into its place does not bring it there', async (t) => {
+  const i = open(t);
+  i.stand(300, 900);
+  await i.press(774);
+  await i.move(786);
+  equal(i.away(), true);
+  await i.move(760);
+  equal(i.away(), false);
+});
+
 test('with the form left open, the place of the form counts', async (t) => {
   const i = open(t);
   i.select('img');
@@ -78,6 +88,16 @@ test('with the form left open, the place of the form counts', async (t) => {
   equal(i.away(), true, 'the mouse stands where the form comes');
   await i.move(480);
   equal(i.away(), false);
+});
+
+test('a pen that hovers between two taps does not bring it', async (t) => {
+  const i = open(t);
+  i.stand(300, 900);
+  await i.press(800, 'pen');
+  await i.move(800, 112, 'pen');
+  equal(i.away(), true);
+  await sleep(600);
+  equal(i.away(), false, 'a second tap would be too late');
 });
 
 test('after a drop where it stands, it waits until the mouse has left', async (t) => {
@@ -126,6 +146,16 @@ test('it never covers all that is seen of a block pressed with the mouse: it wai
     await scroll();
     equal(i.away(), false);
   });
+
+for (const key of ['Shift', 'Escape', 'a', 'PageUp']) {
+  test(`or for a key, with the focus where the press put it: ${key}`, async (t) => {
+    const i = open(t);
+    await little(i);
+    i.doc.activeElement?.dispatchEvent(new i.win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await sleep(WAIT);
+    equal(i.away(), false);
+  });
+}
 
 test('or for a key, with the focus where the press put it', async (t) => {
   const i = open(t);

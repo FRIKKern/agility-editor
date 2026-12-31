@@ -107,6 +107,15 @@ test('a drop with the mouse says what a key says, also when the phone has an ord
   }
 });
 
+for (const ids of [['quote'], ['quote', 'button']]) {
+  test(`${ids.length} copied with Alt: the note does not say that they moved`, () => {
+    const page = open(columnsPage(2)), { length } = page.before.blocks;
+    page.drag(ids, 0, 120, true);
+    equal(page.el.section.blocks.length, length + ids.length);
+    equal(page.note(), '');
+  });
+}
+
 test('a block copied with Alt: the note does not say that it moved', () => {
   const page = open(columnsPage(2)), { length } = page.before.blocks;
   page.drag(['quote'], 0, 120, true);

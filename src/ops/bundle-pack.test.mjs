@@ -108,6 +108,27 @@ test('copies payloads and never reads JSON accessors, and refuses cyclic input',
   assert.equal(verifyTier1Bundle(null).digestMatch, false);
 });
 
+test('verifies schema, surface completeness, payload, parity tag, findings and field coverage independently', () => {
+  for (const [mutate, reason] of /** @type {const} */ ([
+    [(data) => { data.version = 2; }, 'bundle-schema'],
+    [(data) => { data.source.section = []; }, 'source-schema'],
+    [(data) => { delete data.surfaces.email; }, 'email:missing'],
+    [(data) => { data.surfaces.email.checkpoint.payload = ''; }, 'email:parity'],
+    [(data) => { data.surfaces.email.checkpoint.parity.ok = false; }, 'email:parity'],
+    [(data) => { data.surfaces.email.checkpoint.parity.surface = 'web'; }, 'email:parity'],
+    [(data) => { data.surfaces.email.checkpoint.parity.issues.push({ code: 'order' }); }, 'email:parity'],
+    [(data) => { data.surfaces.email.checkpoint.fields.pop(); }, 'email:parity'],
+    [(data) => { data.surfaces.email.checkpoint.fields[0].field = 'extra'; }, 'email:parity'],
+  ])) {
+    const data = bundle();
+    mutate(data);
+    const verdict = verifyTier1Bundle(restamp(data));
+    assert.equal(verdict.digestMatch, true);
+    assert.equal(verdict.ok, false);
+    assert.ok(verdict.reasons.includes(reason), verdict.reasons.join(', '));
+  }
+});
+
 test('verifies schema, surface completeness, payload and field coverage independently', () => {
   for (const [mutate, reason] of /** @type {const} */ ([
     [(data) => { data.version = 2; }, 'bundle-schema'],

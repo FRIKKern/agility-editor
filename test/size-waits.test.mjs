@@ -327,6 +327,18 @@ test('Enter in a list goes to a new item, and the layout comes. In Text it is a 
   assert.deepEqual([j.shown(), j.applied()], [COMPACT, j.after]);
 });
 
+test('Enter that can’t put it in the page ends nothing, and leaving the field does', async (t) => {
+  for (const [at, wrong] of /** @type {const} */ ([[heading, ''], [row, '-1'], [name, 'intro']])) {
+    const i = await open(t, at);
+    await i.type(wrong);
+    await i.sizes(390);
+    await i.key('Enter');
+    i.waits(wrong);
+    await i.leave();
+    assert.deepEqual(i.shown(), COMPACT);
+  }
+});
+
 test('a save takes nothing from the field, and the layout goes on waiting', async (t) => {
   const i = await open(t, row);
   await i.sizes(390);

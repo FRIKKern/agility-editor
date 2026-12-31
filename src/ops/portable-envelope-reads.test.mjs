@@ -1,13 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEPTH, STEPS } from './portable-envelope-read.js';
-import { serializeEnvelope, validateEnvelope } from './portable-envelope.js';
+import { parseEnvelope, serializeEnvelope, validateEnvelope } from './portable-envelope.js';
 
 // One own-data read per object per call: no getter, prototype member, lying list, trap or swapped built-in decides a
 // finding or the text, and data past the budget or depth is a finding of ours.
 
 /** Hostile input, typed as what the module is handed. @template T @param {unknown} value @returns {T} */
 const as = (value) => /** @type {T} */ (value);
+/** @type {Record<PropertyKey, unknown>} */ const objectProto = as(Object.prototype);
+const arrayLength = /** @type {PropertyDescriptor} */ (Object.getOwnPropertyDescriptor(Array.prototype, 'length'));
+const SavedTypeError = TypeError;
 
 const block = () => ({ type: 'paragraph', id: 'p', text: 'Hi' });
 const docOf = (blocks = [block()]) => ({ type: 'page', blocks });
@@ -16,12 +19,35 @@ const envelopeOf = (doc = docOf()) => ({ version: 1, doc, schema: { type: 'page'
   type: 'string', title: 'Title' }] }, values: { title: 'Hello' }, surfaces: { web: {} } });
 /** @param {unknown} doc @param {unknown} [opts] */
 const serialize = (doc, opts) => serializeEnvelope(doc, as(opts));
+const RAW = serializeEnvelope(envelopeOf());
 const BARE = serializeEnvelope(docOf());
 /** @param {string} path @param {RegExp} message */
 const json = (path, message) => (/** @type {unknown[]} */ issues) => issues.length === 1
   && /** @type {{ code: string, path: string, message: string }} */ (issues[0]).code === 'envelope-json'
   && /** @type {{ path: string }} */ (issues[0]).path === path && message.test(/** @type {{ message: string }} */
     (issues[0]).message);
+
+test('planted Object.prototype getters never run or supply a value', () => {
+  const planted = ['title', 'type', 'binding', 'layout', 'blocks', 'sections', 'required', 'web', 'fields',
+    'version', 'id', 'mode', 'value', 'get', 'enumerable', 'schema', 'values', 'surfaces', 'doc'];
+  let ran = 0;
+  /** @type {[unknown[], { code: string }[], string, string] | []} */ let got = [];
+  const untitled = envelopeOf();
+  untitled.schema.fields = [as({ name: 'title', type: 'string' })];
+  try {
+    for (const key of planted) {
+      Object.defineProperty(Object.prototype, key, /** @type {PropertyDescriptor} */ ({ __proto__: null,
+        configurable: true, get() { ran++; return 'planted'; } }));
+    }
+    got = [validateEnvelope(envelopeOf()), validateEnvelope(untitled), serialize(envelopeOf()), serialize(docOf())];
+  } finally {
+    for (const key of planted) delete objectProto[key];
+  }
+  assert.equal(ran, 0);
+  assert.deepEqual(got[0], []);
+  assert.deepEqual(got[1]?.map((issue) => issue.code), ['field-schema']);
+  assert.deepEqual(got.slice(2), [RAW, BARE]);
+});
 
 /** A proxy that counts its traps. @param {object} value @param {Record<string, number>} counts */
 function counted(value, counts) {
@@ -34,6 +60,89 @@ function counted(value, counts) {
   });
 }
 const zero = () => ({ ownKeys: 0, describe: 0, get: 0, has: 0, proto: 0 });
+
+test('a page that replaces built-ins changes no finding or text', () => {
+  const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty;
+  /** @type {[object, PropertyKey, PropertyDescriptor][]} */ const saved = [];
+  /** @param {object} owner @param {PropertyKey[]} keys @param {unknown} value */
+  const swap = (owner, keys, value) => {
+    for (let i = 0; i < keys.length; i++) {
+      saved[saved.length] = [owner, keys[i], /** @type {PropertyDescriptor} */ (describe(owner, keys[i]))];
+      define(owner, keys[i], { configurable: true, writable: true, value });
+    }
+  };
+  const boom = () => { throw new Error('a live built-in was called'); };
+  /** @type {unknown[]} */ let got = [];
+  try {
+    swap(String.prototype, ['trim', 'replace', 'split', 'slice', 'indexOf', 'startsWith', Symbol.iterator], boom);
+    swap(Array.prototype, ['map', 'join', 'flatMap', 'every', 'entries', 'push', 'sort', 'includes', 'some',
+      'filter', 'forEach', Symbol.iterator], boom);
+    swap(Set.prototype, ['has', 'add', 'delete', Symbol.iterator], boom);
+    swap(WeakMap.prototype, ['get', 'set', 'has'], boom);
+    swap(RegExp.prototype, ['exec', 'test', Symbol.replace], boom);
+    swap(Object, ['keys', 'getOwnPropertyNames', 'getOwnPropertySymbols', 'getPrototypeOf', 'hasOwn', 'create',
+      'getOwnPropertyDescriptor'], boom);
+    swap(Reflect, ['ownKeys', 'getOwnPropertyDescriptor', 'getPrototypeOf', 'defineProperty', 'apply', 'construct'],
+      boom);
+    swap(JSON, ['stringify', 'parse'], boom);
+    swap(Array, ['isArray'], boom);
+    swap(Number, ['isFinite', 'isInteger'], boom);
+    swap(globalThis, ['TypeError', 'Set', 'WeakMap'], boom);
+    let refused;
+    try { serialize({ blocks: [], late: undefined }); } catch (error) { refused = error; }
+    got = [validateEnvelope(envelopeOf()), serialize(envelopeOf()), serialize(docOf()), parseEnvelope(RAW).version,
+      refused];
+  } finally {
+    for (let i = saved.length - 1; i >= 0; i--) define(saved[i][0], saved[i][1], saved[i][2]);
+  }
+  assert.deepEqual(got.slice(0, 4), [[], RAW, BARE, 1]);
+  assert.ok(got[4] instanceof SavedTypeError);
+  assert.match(/** @type {Error} */ (got[4]).message, /at doc\.late: expected plain JSON data/);
+});
+
+test('revoked and throwing proxies are findings of ours, never a trap\'s throw', () => {
+  const { proxy, revoke } = Proxy.revocable({}, {});
+  revoke();
+  const keys = new Proxy({}, { ownKeys() { throw new Error('trap'); } });
+  const entry = new Proxy({ a: 1 }, { getOwnPropertyDescriptor() { throw new Error('trap'); } });
+  const proto = new Proxy({}, { getPrototypeOf() { throw new Error('trap'); } });
+  for (const bad of [proxy, keys, proto]) {
+    assert.ok(json('doc', /plain JSON data/)(validateEnvelope(envelopeOf(bad))));
+    assert.throws(() => serialize(bad), { name: 'TypeError', message: /^Invalid portable envelope at doc: / });
+    assert.throws(() => serialize(docOf(), bad), { name: 'TypeError', message: /at opts: expected an options/ });
+  }
+  assert.ok(json('doc.a', /plain JSON data/)(validateEnvelope(envelopeOf(entry))));
+  assert.ok(json('', /plain JSON data/)(validateEnvelope(proxy)));
+});
+
+test('a list whose keys and length disagree is refused before an item is read', () => {
+  let items = 0;
+  const lying = new Proxy([block()], {
+    getOwnPropertyDescriptor: (t, k) => {
+      if (k !== 'length') items++;
+      return k === 'length' ? { value: 2, writable: true, enumerable: false, configurable: false }
+        : Reflect.getOwnPropertyDescriptor(t, k);
+    },
+  });
+  const sym = Object.assign([block()], { [Symbol('extra')]: 1 });
+  const extra = Object.assign([block()], { extra: 1 });
+  const holeAndExtra = Object.assign([block(), , block()], { extra: 1 });
+  for (const blocks of [lying, sym, extra, holeAndExtra]) {
+    assert.ok(json('doc.blocks', /dense array/)(validateEnvelope(envelopeOf(docOf(as(blocks))))));
+  }
+  assert.equal(items, 0);
+  const accessor = Object.defineProperty([block()], 0, { get: () => block(), enumerable: true });
+  assert.ok(json('doc.blocks[0]', /enumerable data/)(validateEnvelope(envelopeOf(docOf(as(accessor))))));
+  let ran = 0;
+  try {
+    Object.defineProperty(Array.prototype, 0, { configurable: true, get: () => { ran++; return block(); } });
+    assert.deepEqual(validateEnvelope(envelopeOf(docOf([]))), []);
+    assert.equal(ran, 0);
+  } finally {
+    delete as(Array.prototype)[0];
+    Object.defineProperty(Array.prototype, 'length', arrayLength);
+  }
+});
 
 test('a cycle is a finding, a shared chain is read once, and the depth cap holds through aliases', () => {
   /** @type {Record<string, unknown>} */ const self = { type: 'page', blocks: [] };

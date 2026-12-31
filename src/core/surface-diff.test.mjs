@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildSurfaceDiff } from './surface-diff.js';
+
+const SURFACES = ['web', 'email', 'tui'];
 const IDS = ['intro', 'details', 'visit'];
 
 /** @param {number} unit */
@@ -28,6 +30,36 @@ const stage = () => ({ tui: capture(1), web: capture(16), email: capture(12) });
 const statuses = (comparison) => Object.fromEntries(comparison.approvalChecklist.map(({ check, status }) =>
   [check, status]));
 const findings = (comparison) => comparison.violations.map(({ code, blockId, field }) => [code, blockId, field]);
+
+function freeze(value) {
+  if (value !== null && typeof value === 'object') {
+    Object.values(value).forEach(freeze);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+test('pairs the canonical blocks within each surface in a fixed order', () => {
+  const checkpoint = freeze(stage());
+  const candidate = freeze(stage());
+  const result = buildSurfaceDiff(checkpoint, candidate);
+  assert.equal(result.decision, 'review-stage-2');
+  assert.deepEqual(result.comparisons.map(({ surface }) => surface), SURFACES);
+  for (const comparison of result.comparisons) {
+    assert.deepEqual(comparison.checkpoint.readingOrder, IDS);
+    assert.deepEqual(comparison.candidate.readingOrder, IDS);
+    assert.deepEqual(comparison.blocks.map((pair) => [pair.id, pair.checkpoint.id, pair.candidate.id]),
+      IDS.map((id) => [id, id, id]));
+    assert.deepEqual(comparison.visualDeltas, []);
+    assert.deepEqual(comparison.violations, []);
+    assert.deepEqual(statuses(comparison), { snapshot: 'passed', 'block-identity': 'passed', 'reading-order': 'passed',
+      'canonical-prose': 'passed', bindings: 'passed', 'visual-review': 'clear' });
+    assert.deepEqual(comparison.rollbackChecklist, [
+      { action: 'restore-checkpoint', status: 'available' },
+      { action: 'verify-restored-checkpoint', status: 'available' },
+    ]);
+  }
+});
 
 test('uses explicit reading order when present and detects authored moves without geometry changes', () => {
   const checkpoint = stage();
@@ -97,6 +129,21 @@ test('checks binding additions, removals, changes and ownership at block and sur
   assert.equal(tui.decision, 'rollback-to-stage-1');
 });
 
+test('is deterministic across key and binding insertion order and returns detached data', () => {
+  const checkpoint = stage();
+  const candidate = stage();
+  const details = candidate.tui.blocks[1];
+  const same = JSON.stringify(buildSurfaceDiff(checkpoint, candidate));
+  details.bindings.reverse();
+  details.prose = { body: details.prose.body, heading: details.prose.heading };
+  details.visual.framing = { w: 10, y: 1, x: 0 };
+  const result = buildSurfaceDiff(checkpoint, { email: candidate.email, tui: candidate.tui, web: candidate.web });
+  assert.equal(JSON.stringify(result), same);
+  details.prose.body[0].text = 'Bring a pencil.';
+  checkpoint.tui.blocks[1].visual.framing.w = 15;
+  assert.equal(JSON.stringify(result), same);
+});
+
 test('refuses an absent checkpoint and rolls back a surface with an invalid candidate', () => {
   const checkpoint = stage();
   const candidate = stage();
@@ -113,4 +160,20 @@ test('refuses an absent checkpoint and rolls back a surface with an invalid cand
   assert.deepEqual(statuses(email), { snapshot: 'failed', 'block-identity': 'blocked', 'reading-order': 'blocked',
     'canonical-prose': 'blocked', bindings: 'blocked', 'visual-review': 'blocked' });
   assert.equal(tui.decision, 'review-stage-2');
+});
+
+test('requires canonical evidence and rejects non-JSON data without invoking accessors', () => {
+  const candidate = stage();
+  delete candidate.web.blocks[0].prose;
+  Object.defineProperty(candidate.email.blocks[0], 'prose', {
+    get() { assert.fail('The snapshot accessor ran'); },
+  });
+  const cyclic = { area: null };
+  cyclic.area = cyclic;
+  Object.assign(candidate.tui.visual, { framing: cyclic });
+  const { decision, comparisons } = buildSurfaceDiff(stage(), candidate);
+  assert.equal(decision, 'rollback-to-stage-1');
+  assert.deepEqual(comparisons.map(({ violations }) => violations.map(({ path }) => path)), [
+    ['snapshot.blocks[0].prose'], ['snapshot.blocks.0'], ['snapshot.visual.framing.area'],
+  ]);
 });

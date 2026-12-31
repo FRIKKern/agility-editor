@@ -1,6 +1,7 @@
-import { deepEqual, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
+import { backToProof } from './show-label.js';
 import { mountSurfaceParity } from './surface-parity.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -43,4 +44,27 @@ test('Email and Terminal Show buttons share one rule: a short visible label, the
     ['Image', 'Show Image', 'Show Image on the Web canvas'],
     [CUT, 'Show Start with a shape…', `Show ${CUT} on the Web canvas`],
   ]);
+});
+
+test('Back to Proof brings the entire Show button back into the window', () => {
+  const { window } = new JSDOM('<ui-button><button data-slot="button">Show Open map</button></ui-button>');
+  try {
+    const button = /** @type {HTMLElement} */ (window.document.querySelector('button'));
+    const calls = [];
+    button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 750, bottom: 786 });
+    button.scrollIntoView = options => calls.push(options);
+    backToProof(button);
+    equal(window.document.activeElement, button);
+    deepEqual(calls, [{ block: 'center', inline: 'nearest', behavior: 'instant' }]);
+    // The row at the window's top covers it too.
+    window.getComputedStyle = () => /** @type {any} */ ({ scrollPaddingTop: '57px' });
+    for (const [top, moves] of [[20, 1], [61, 0]]) {
+      calls.length = 0;
+      button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top, bottom: top + 36 });
+      backToProof(button);
+      equal(calls.length, moves, `${top} px down`);
+    }
+  } finally {
+    window.close();
+  }
 });

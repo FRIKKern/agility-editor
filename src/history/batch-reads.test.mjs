@@ -8,13 +8,41 @@ import { createStack, HistoryError } from './stack.js';
 
 /** Numbers as sections: an op adds itself, and its inverse takes it away. */
 const apply = (/** @type {any} */ section, /** @type {any} */ op) => ({ section: section + op, inverse: -op });
+const EDIT = { blockId: 'b', field: 'f' };
 
 /** A proxy whose every trap throws, a revoked one, and one whose get trap counts its runs. */
 const throwing = () => new Proxy({}, new Proxy({}, { get: () => () => { throw new Error('trap'); } }));
 const revoked = () => { const r = Proxy.revocable({}, {}); r.revoke(); return r.proxy; };
 
+/** Runs `body` with `key` on `owner` replaced by `value`, then puts the original back.
+ * @template T @param {any} owner @param {PropertyKey} key @param {unknown} value @param {() => T} body @returns {T} */
+function swapped(owner, key, value, body) {
+  const saved = Object.getOwnPropertyDescriptor(owner, key);
+  try {
+    Object.defineProperty(owner, key, { value, writable: true, configurable: true });
+    return body();
+  } finally {
+    if (saved) Object.defineProperty(owner, key, saved);
+    else delete owner[key];
+  }
+}
+
 /** @param {unknown} error */
 const refused = (error) => error instanceof HistoryError && !/trap/.test(String(error));
+
+test('Object.prototype never lends a stack method', () => {
+  let ran = 0;
+  const planted = () => { ran++; return { section: 'forged', step: null }; };
+  swapped(Object.prototype, 'gesture', planted, () => {
+    assert.throws(() => runTransaction(/** @type {any} */ ({}), 0, 'x', [1]), refused);
+    assert.throws(() => createBatch(/** @type {any} */ ({}), 0, 'x'), refused);
+  });
+  swapped(Object.prototype, 'commit', planted, () => {
+    const { commit, ...rest } = createStack({ apply });
+    assert.throws(() => coalesceTyping(/** @type {any} */ (rest), { apply }), refused);
+  });
+  assert.equal(ran, 0);
+});
 
 test('a stack getter never runs, and a hostile stack is a fresh HistoryError', () => {
   let ran = 0;
@@ -27,4 +55,35 @@ test('a stack getter never runs, and a hostile stack is a fresh HistoryError', (
     assert.throws(() => coalesceTyping(/** @type {any} */ (bad), { apply }), refused);
   }
   assert.equal(ran, 0);
+});
+
+test('a batch keeps its ops by definition: no Array.prototype push or index setter runs', () => {
+  let ran = 0;
+  const stack = createStack({ apply });
+  const batch = createBatch(stack, 0, 'Added');
+  const push = Array.prototype.push;
+  try {
+    Object.defineProperty(Array.prototype, '0', { set() { ran++; }, configurable: true });
+    swapped(Array.prototype, 'push', function () { ran++; return 0; }, () => swapped(Reflect, 'defineProperty',
+      () => { throw new Error('replaced'); }, () => batch.add(1).add(2)));
+  } finally {
+    delete Array.prototype[/** @type {any} */ ('0')];
+    assert.equal(Array.prototype.push, push);
+  }
+  assert.equal(ran, 0);
+  assert.deepEqual(batch.commit(), { section: 3, step: stack.steps()[0] });
+  assert.throws(() => batch.add(3), refused);
+});
+
+test('errors are built from the constructors taken at load', () => {
+  const Saved = RangeError, SavedError = Error;
+  const fake = function Fake() { return { fake: true }; };
+  const stack = createStack({ apply });
+  swapped(globalThis, 'RangeError', fake, () => swapped(globalThis, 'Error', fake, () => {
+    assert.throws(() => coalesceTyping(stack, { apply, windowMs: -1 }), Saved);
+    assert.throws(() => coalesceTyping(stack, { apply }).update(0, 1, { ...EDIT, at: NaN }), Saved);
+    assert.throws(() => runTransaction(/** @type {any} */ ({}), 0, 'x', []), HistoryError);
+  }));
+  assert.equal(globalThis.RangeError, Saved);
+  assert.equal(globalThis.Error, SavedError);
 });

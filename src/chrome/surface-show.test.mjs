@@ -89,6 +89,31 @@ test('fitting Terminal does not replace Show under a press', t => {
   equal(doc.activeElement, q('#photo'));
 });
 
+for (const width of [390, 1440]) {
+  test(`Back to Terminal keeps Show in view while the selected pane changes at ${width}`, async t => {
+    const { window, doc, q, region, settle, show } = openTerminal(t, width);
+    settle();
+    // The pane is above Differences. Both cannot fit in the 200px scrollport together.
+    Object.defineProperty(region, 'clientHeight', { value: 200 });
+    window.Range.prototype.getBoundingClientRect = () => new window.DOMRect(0, 300 - region.scrollTop, 200, 80);
+    followBlock(region, window, 8);
+    const button = show('Trail sign');
+    button.scrollIntoView = () => { region.scrollTop = 600; };
+    button.focus();
+    button.click();
+    equal(doc.activeElement, q('#photo'));
+    q('[data-slot=agility-difference-return] [data-slot=button]').click();
+    const paint = () => new Promise(done => window.requestAnimationFrame(done));
+    await paint();
+    equal(q('pre').dataset.focusBlock, 'photo');
+    equal(doc.activeElement, button);
+    equal(region.scrollTop, 600, 'the pane redraw must not undo the scroll to Show');
+    q('pre').focus();
+    await paint();
+    equal(region.scrollTop, 292, 'entering the frame brings the photo back into view with its ring');
+  });
+}
+
 test('Back to Terminal keeps Show in view while the selected pane changes', async t => {
   const { window, doc, q, region, settle, show } = openTerminal(t, 390);
   settle();

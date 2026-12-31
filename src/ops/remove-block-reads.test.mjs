@@ -4,18 +4,35 @@ import { OpRefused } from './place.js';
 import { applyRemoveBlock, restoreRemovedBlock } from './remove-block.js';
 import { MAX_DEPTH } from './remove-block-read.js';
 
+const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys;
+const remove = Reflect.deleteProperty, ProxyCtor = Proxy, hasOwn = Object.hasOwn;
+
 /** @typedef {import('./remove-block.js').RestoreOp} RestoreOp */
 /** @typedef {Record<string, unknown>} Data */
 /** @typedef {import('../model/types.js').Section} Section */
 
-const ownKeys = Reflect.ownKeys;
-const ProxyCtor = Proxy, hasOwn = Object.hasOwn;
 const section = () => /** @type {Section} */ (/** @type {unknown} */ ({ type: 'section', id: 's1', blocks: [
   { id: 'a', type: 'heading', heading: 'Reading order' }, { id: 'b', type: 'divider' }, { id: 'c', type: 'divider' },
 ], layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' },
   frames: { wide: { cols: 12, ref: true, places: { a: { area: [1, 1, 2, 3] } } } }, relations: [] } }));
 const op = (/** @type {object} */ more = {}) => ({ op: 'remove-block', id: 'b', ...more });
 const ids = (/** @type {{ section: { blocks: { id: string }[] } }} */ r) => r.section.blocks.map((b) => b.id);
+
+/** Runs `body` with `fields` (descriptors) on `target`, then puts back what they replaced.
+ * @param {object} target @param {Record<PropertyKey, PropertyDescriptor>} fields @param {() => void} body */
+function planted(target, fields, body) {
+  const names = ownKeys(fields), before = names.map((name) => describe(target, name));
+  try {
+    for (const name of names) define(target, name, { configurable: true, ...fields[name] });
+    body();
+  } finally {
+    names.forEach((name, i) => {
+      const was = before[i];
+      if (was) define(target, name, was);
+      else remove(target, name);
+    });
+  }
+}
 
 /** The code of the OpRefused `run` throws, with its own fields. @param {() => unknown} run */
 function refusal(run) {
@@ -49,6 +66,49 @@ test('a removed block, its inverse and the section are the same as before for pl
     const shifted = /** @type {RestoreOp} */ (/** @type {unknown} */ ({ ...local.inverse, index }));
     equal(restoreRemovedBlock(local.section, shifted).section.blocks[+at].id, 'a', `${index}`);
   }
+});
+
+test('getters on the op, the section and its blocks are never called', () => {
+  let calls = 0;
+  const getter = (/** @type {unknown} */ value) => ({ get() { calls++; return value; }, enumerable: true });
+  const sly = op();
+  define(sly, 'id', getter('b'));
+  equal(refusal(() => applyRemoveBlock(section(), sly)), 'block');
+  const hidden = section();
+  define(hidden.blocks[1], 'id', getter('b'));
+  equal(refusal(() => applyRemoveBlock(hidden, op())), 'section');
+  const late = section();
+  define(late, 'blocks', getter(section().blocks));
+  equal(refusal(() => applyRemoveBlock(late, op())), 'section');
+  const local = applyRemoveBlock(section(), op({ id: 'a' }), true), back = { ...local.inverse };
+  define(back, 'block', getter({ id: 'a', type: 'heading' }));
+  const sly2 = /** @type {RestoreOp} */ (/** @type {unknown} */ (back));
+  equal(refusal(() => restoreRemovedBlock(local.section, sly2)), 'op');
+  equal(calls, 0);
+});
+
+test('a block list, an id, a binding or frames planted on a prototype are not read as the section\'s own', () => {
+  planted(Object.prototype, { blocks: { value: section().blocks, writable: true } }, () => {
+    const bare = section();
+    remove(bare, 'blocks');
+    equal(refusal(() => applyRemoveBlock(bare, op())), 'section');
+  });
+  planted(Object.prototype, { binding: { value: { field: 'title' }, writable: true } }, () => {
+    deepEqual(ids(applyRemoveBlock(section(), op())), ['a', 'c']);
+  });
+  planted(Object.prototype, { id: { value: 'b', writable: true } }, () => {
+    const nameless = section();
+    remove(nameless.blocks[0], 'id');
+    const moved = applyRemoveBlock(nameless, op());
+    equal(moved.section.blocks.length, 2);
+    equal(hasOwn(moved.section.blocks[0], 'id'), false);
+    equal(/** @type {{ block: Data }} */ (moved.inverse).block.type, 'divider');
+  });
+  planted(Array.prototype, { 1: { value: { id: 'b', type: 'divider' }, writable: true } }, () => {
+    const holey = section();
+    delete holey.blocks[1];
+    equal(refusal(() => applyRemoveBlock(holey, op())), 'section');
+  });
 });
 
 test('a list that lies about its length, or lists a symbol, is refused before an item is described', () => {

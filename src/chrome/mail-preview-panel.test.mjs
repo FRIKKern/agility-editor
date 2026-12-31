@@ -65,6 +65,13 @@ test('BarkUI email preview panel', { skip }, async (t) => {
       performance.getEntriesByName(location.origin + '/preview-probe').length, q('img', mail()).alt]`),
     ['Desktop preview (600 px)', markup, null, 0, 'Trail map']);
     assert.deepEqual([await copy('subject'), await copy('preheader')], [markup, envelope?.preheader.text]);
+    assert.match(await copy('budget'), /^Gmail message size: [\d.]+ KB of 100 KB\. Won’t be clipped\.$/);
+    assert.match(await copy('clients'), /Apple Mail: No issues/);
+    const review = await copy('findings');
+    for (const text of ['Partially supports rounded corners.',
+      'Inbox preview text ends with hidden spacer characters.', 'Uses linked image as an email fallback.']) {
+      assert.ok(review.includes(text), text);
+    }
     const { nodes } = await send('Accessibility.getFullAXTree');
     for (const [role, name] of [['radiogroup', 'Email width'], ['radiogroup', 'Dark-mode checks'],
       ['button', 'Export email HTML'], ['button', 'View HTML source'], ['region', 'Email preview'],
@@ -140,6 +147,60 @@ test('BarkUI email preview panel', { skip }, async (t) => {
     await click(choice('off'));
     assert.doesNotMatch(await copy('findings'), darkFinding);
     assert.deepEqual(await evaluate('[exports, selections.splice(0)]'), [[], ['read']]);
+  });
+
+  await t.test('ignores moved, detached and superseded buttons', async () => {
+    assert.deepEqual(await evaluate(`(() => {
+      sync();
+      const other = mount().element;
+      panel.element.after(other);
+      const select = q('[title="Select Read the guide on the canvas"]');
+      const buttons = [exportSlot, sourceSlot, select];
+      const code = q('pre');
+      const press = (b) => {
+        b.click();
+        if (!code.hidden) throw new Error('Moved button reacted');
+      };
+      const move = (node, parent, b) => {
+        const original = node.parentElement;
+        parent.append(node);
+        press(b);
+        original.append(node);
+      };
+      for (const b of buttons) {
+        move(b, b.parentElement.parentElement, b);
+        move(b.parentElement, part('content'), b);
+      }
+      const row = select.closest('li');
+      const controls = part('controls');
+      const source = part('source');
+      const findings = part('findings');
+      move(row, part('findings', other), select);
+      for (const [mount, name, button, moved] of [
+        [findings.firstElementChild, 'findings', select, [row]],
+        [row, 'findings', select, [select.parentNode, select]],
+        [controls, 'controls', exportSlot, [exportSlot.parentNode, exportSlot]],
+        [source, 'source', sourceSlot, [sourceSlot.parentNode, sourceSlot, code]],
+      ]) {
+        mount.append(other);
+        for (const node of moved) move(node, part(name, other), button);
+      }
+      panel.element.append(other);
+      for (const [node, button] of [[controls, exportSlot], [source, sourceSlot], [part('sheet'), sourceSlot],
+        [findings, select], [q('[aria-label="Email checks"]'), select]]) {
+        move(node, other, button);
+      }
+      panel.element.after(other);
+      panel.element.remove();
+      buttons.forEach(press);
+      other.before(panel.element);
+      sync();
+      findings.append(row);
+      press(select);
+      row.remove();
+      other.remove();
+      return [exports, selections];
+    })()`), [[], []]);
   });
 
   await t.test('describes clipped, invalid, and missing email', async () => {

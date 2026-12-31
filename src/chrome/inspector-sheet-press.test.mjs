@@ -115,6 +115,20 @@ test('what isn’t the end of it: a field that loses the focus, a mouse that is 
   assert.equal(form.high(), 544);
 });
 
+test('a new press goes on holding it: the wait of the one before is over', (t) => {
+  const form = mount(t);
+  form.down('.apply');
+  form.up('.apply');
+  form.wait(200);
+  form.down('.apply');
+  form.glide();
+  form.wait(200);
+  assert.equal(form.high(), 544, '400 ms after the first release');
+  form.up('.apply');
+  form.click('.apply');
+  assert.equal(form.high(), GLIDED);
+});
+
 test('two presses at one spot, input: the form stands still for both, and is lower half a second after', (t) => {
   const form = mount(t);
   for (let press = 0; press < 2; press++) {

@@ -7,6 +7,7 @@ import { mount } from './embed-harness.mjs';
 
 const cases = [
   { keys: ['Down', 'Down'], order: 'p1,img,h1,a1', area: [6, 5, 9, 21] },
+  { keys: ['Down', 'Right'], order: 'p1,h1,img,a1', area: [3, 6, 6, 22] },
   { keys: ['Right', 'Down', 'Down'], order: 'p1,img,h1,a1', area: [6, 6, 9, 22] },
 ];
 
@@ -23,7 +24,8 @@ for (const { keys, order, area } of cases) {
       await setImmediate();
       assert.equal(el.section.blocks.map(b => b.id).join(), order);
       assert.deepEqual(el.section.layout.frames.wide.places.h1.area, area);
-      assert.deepEqual(el.section.layout.frames.compact.places.h1.area, [10, 1, 12, 9]);
+      const start = order === 'p1,h1,img,a1' ? 4 : 10;
+      assert.deepEqual(el.section.layout.frames.compact.places.h1.area, [start, 1, start + 2, 9]);
       assert.deepEqual(el.section.layout.frames.compact.pin, page.layout.frames.compact.pin);
       assert.ok(handled.every(Boolean));
       assert.equal(writes.length, 2);

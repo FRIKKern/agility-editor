@@ -100,6 +100,13 @@ test('a hidden draft blocks fallback to an encoded page with the same parameter'
   }
 });
 
+test('the two static entries for /a%2520b and /a%20b lead to the same missing route', async () => {
+  const site = siteOf([page('twice', '/a%2520b'), page('once', '/a%20b')]);
+  assert.deepEqual(await params(site), [undefined, 'a%20b', 'a b']);
+  // Astro decodes again before calling the route. Both entries arrive as a b.
+  assert.deepEqual(await open(site, 'a b'), NOT_FOUND);
+});
+
 test('decoding to a literal percent keeps the last valid result and counts every match', async () => {
   const deep = page('deep', '/100%252525'), single = page('single', '/100%25');
   isPage(await open(siteOf([single]), '100%'), 'single');

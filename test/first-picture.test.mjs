@@ -102,6 +102,14 @@ test('first words that come with the first picture go and come back with it, and
   }
 });
 
+test('a second picture still gives way to the first one', async () => {
+  const { put, undo } = story(page(EMPTY[0]));
+  await put({ src: ADDRESS });
+  await put({ src: FILE });
+  equal((await undo()).src, ADDRESS);
+  equal((await undo()).src, '');
+});
+
 test('an app changes a key before or after the first picture, and as many Undos bring it all back', async () => {
   for (const block of [EMPTY[0], { type: 'figure', caption: '', label: 'Pier' }]) {
     for (const spelled of [(/** @type {any} */ set) => ({ set }), (/** @type {any} */ patch) => ({ patch })]) {

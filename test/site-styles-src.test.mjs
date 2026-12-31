@@ -29,6 +29,18 @@ const set = (siteStyles, section = page()) => ({ op: 'set-site-styles', section:
 const clean = () => loadSnapshot(new URL('../judge/mutations/clean/snapshot.json', import.meta.url).pathname);
 const lawsFailed = (bundle) => bundle.laws.filter(({ status }) => status === 'fail').map(({ id }) => id);
 
+test('passing pairs are accepted in light and dark, and a raised min is held too', () => {
+  const audit = auditSiteStyles(passing);
+  assert.deepEqual(audit, { ok: true, findings: [], pairs: 4, passed: 4, data: passing });
+  assert.notEqual(audit.data, passing, 'data is the copy that was checked');
+  const raised = auditSiteStyles(site({ ...control('#949494'), min: 4.5 }));
+  assert.equal(raised.ok, false);
+  assert.deepEqual(raised.findings.map(({ code, path, min }) => [code, path, min]),
+    [['contrast', 'skins[0].pairs[0].light', 4.5]]);
+  // A min below the kind's floor never lowers it.
+  assert.equal(auditSiteStyles(site({ ...control('#959595'), min: 1 })).ok, false);
+});
+
 test('the editor and the judge agree on every declaration: same verdict, codes and paths', () => {
   const cases = [passing, failing, site({ ...control('#949494'), min: 4.5 }), site(text, { ...text, kind: 'x' }),
     site({ ...text, dark: { fg: '#fff' } }), { skins: [] }, {}, null, site({ ...text, kind: 'large' }),

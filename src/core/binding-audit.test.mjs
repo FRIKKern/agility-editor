@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyBindingOp } from '../ops/binding.js';
+import { applyFieldCreation, planFieldCreation } from '../ops/field-create.js';
 import { auditBindings } from './binding-audit.js';
 
 /** @typedef {Parameters<typeof auditBindings>[0]} Input */
@@ -14,6 +15,8 @@ const section = (id, ...blocks) => ({ id, type: /** @type {const} */ ('section')
 /** @returns {Input} */
 const input = (surfaces, fields, doc = {}, overlays = undefined) =>
   ({ surfaces, doc, schema: { type: 'page', fields }, overlays });
+
+const codes = ({ issues }) => issues.map(({ code }) => code);
 const fixType = (target, ...fieldTypes) => ({ kind: 'fix-type', target, fieldTypes });
 const textChoice = (field) => ({ field, mode: 'text' });
 
@@ -37,6 +40,19 @@ test('reports missing fields and usable choices', () => {
   assert.deepEqual(auditBindings({ ...picked, surfaces: { web: picked.section } }).issues, []);
 });
 
+test('offers inline creation for an unbound element', () => {
+  const section = tree({ id: 'message', type: 'field-bound', content: 'Welcome' });
+  const state = input({ web: section }, []);
+  const [issue] = auditBindings(state).issues;
+  assert.equal(issue.code, 'binding-missing');
+  const [, create] = issue.actions;
+  assert.equal(create.kind, 'create-field');
+  assert.ok(create.fieldTypes.includes('text'));
+  const target = { ...state, section };
+  const applied = applyFieldCreation(target, planFieldCreation(target, issue.blockId, { type: 'text' })).state;
+  assert.deepEqual(auditBindings({ ...applied, surfaces: { web: applied.section } }).issues, []);
+});
+
 test('finds stale paths, renames, duplicates and types', () => {
   const state = input({ email: tree(
     heading('old', 'oldTitle'), heading('legacy', 'legacyTitle'), heading('dup', 'duplicate'),
@@ -57,6 +73,25 @@ test('finds stale paths, renames, duplicates and types', () => {
   assert.ok(issues[4].actions.every(({ kind }) => kind !== 'create-field'));
 });
 
+test('checks modes and types with an unchanged overlay', () => {
+  const state = input({ tui: tree(
+    heading('heading', 'picture'), bound('action', 'action', 'a'),
+    heading('mode', 'a', { mode: 'rich' }), bound('cards', 'cards', 'a'),
+    bound('field-bound', 'toggle', 'flag'),
+    bound('button', 'url', 'link'),
+  ) }, [field('picture', 'image'), field('a'), field('flag', 'boolean'), field('link', 'url')], {
+    picture: '/asset.png', a: 'Studio', flag: 1, link: 'bad link',
+  });
+  const result = auditBindings({ ...state, overlays: state.surfaces });
+  assert.deepEqual(codes(result), [
+    'binding-type', 'binding-type', 'binding-type', 'binding-type', 'binding-value', 'binding-value',
+  ]);
+  const fixes = result.issues.map(({ actions }) => actions[0]);
+  assert.deepEqual(fixes[1], fixType('binding', 'url'));
+  assert.deepEqual(fixes[3], fixType('binding'));
+  assert.deepEqual(fixes[4], fixType('value', 'boolean'));
+});
+
 test('requires fallback for empty values and keeps false and zero', () => {
   const result = auditBindings(input({ web: tree(
     { ...heading('unset'), text: 'A stored projection' }, heading('blank', 'blank', { fallback: ' ' }),
@@ -73,7 +108,45 @@ test('requires fallback for empty values and keeps false and zero', () => {
     ['unset', 'blank', 'null', 'rich', 'media'].map((id) => ['binding-empty', id, [{ kind: 'add-fallback' }]]));
 });
 
-for (const surface of /** @type {const} */ (['web', 'email'])) {
+test('flags blank strings in non-string fields', () => {
+  const web = tree(bound('field-bound', 'value'), bound('field-bound', 'fallback', 'value', { fallback: 'Pending' }));
+  for (const type of /** @type {const} */ (['number', 'boolean', 'portableDoc'])) {
+    const fix = fixType('value', type);
+    for (const value of ['', ' ', '\u200b']) {
+      const { issues } = auditBindings(input({ web }, [field('value', type)], { value }));
+      assert.deepEqual(issues.map(({ code, actions }) => [code, actions[0]]), Array(2).fill(['binding-value', fix]));
+    }
+  }
+});
+
+test('scopes roles across surfaces and permits aliases', () => {
+  const role = (id, name = 'a') => ({ ...heading(id, name), intent: { role: 'lead' } });
+  const parts = (...blocks) => tree(section('intro', ...blocks), section('extra', role('extra', 'b')));
+  const state = input({ web: parts(role('main'), role('alias'), heading('b'), role('conflict', 'b')),
+    email: parts(role('mail')), tui: parts(role('tui', 'b')) }, [field('a'), field('b')], { a: 'Visit', b: 'Dates' });
+  const { issues } = auditBindings(state);
+  assert.deepEqual(issues.map(({ code, surface, blockId }) => [code, surface, blockId]), [
+    ['binding-role-conflict', 'web', 'conflict'], ['binding-role-conflict', 'tui', 'tui'],
+  ]);
+  for (const { actions } of issues) {
+    assert.equal(actions[0].kind, 'bind');
+    assert.equal(actions[0].field, 'a');
+    assert.deepEqual(actions[1], { kind: 'detach' });
+  }
+});
+
+test('uses safe field paths and own data properties', () => {
+  const doc = Object.create({ inherited: 'Other content' });
+  Object.defineProperty(doc, 'hidden', { get() { assert.fail('field getter ran'); } });
+  Object.defineProperty(doc, 'story', { value: { name: 'Visit' } });
+  const result = auditBindings(input({ web: tree(
+    heading('bad', 'story.__proto__.name'), heading('inherited', 'inherited'), heading('getter', 'hidden'),
+    heading('exact', 'story.name'),
+  ) }, [field('inherited'), field('hidden'), field('story.name')], doc));
+  assert.deepEqual(codes(result), ['binding-path', 'binding-empty', 'binding-empty']);
+});
+
+for (const surface of /** @type {const} */ (['web', 'email', 'tui'])) {
   test(`finds ${surface} Stage 2 drops and shadowing`, () => {
     const blocks = (...children) => tree(section('intro', ...children));
     const base = blocks(heading('lost', 'a'), heading('hidden', 'a'), heading('literal', 'a'),
@@ -92,3 +165,22 @@ for (const surface of /** @type {const} */ (['web', 'email'])) {
     assert.deepEqual(issues[0].actions, [{ kind: 'bind', field: 'a', candidates: [textChoice('a')] }]);
   });
 }
+
+test('detects Stage 2 schema and document overrides', () => {
+  const base = { ...tree(bound('paragraph', 'body')), boundFieldRefs: ['count'] };
+  const schema = [field('count', 'number'), field('body', 'portableDoc')];
+  const content = { blocks: [{ type: 'text', text: 'Visit' }] };
+  const changed = { ...base, schema: { type: 'page', fields: [field('count', 'boolean'), schema[1]] },
+    doc: { count: 0, body: { blocks: [] } } };
+  const state = input({ tui: base }, schema, { count: 0, body: content }, { tui: changed });
+  assert.deepEqual(auditBindings(state).issues.map(({ code, field }) => [code, field]), [
+    ['overlay-binding-shadow', 'count'], ['overlay-binding-shadow', 'body'],
+  ]);
+  const same = { ...base, doc: { body: { blocks: [{ text: 'Visit', type: 'text' }] }, count: 0 } };
+  assert.deepEqual(auditBindings({ ...state, overlays: { tui: same } }).issues, []);
+});
+
+test('requires a Stage 1 checkpoint', () => {
+  assert.throws(() => auditBindings(input({}, [])), /checkpoint/);
+  assert.throws(() => auditBindings(input({ web: tree() }, [], {}, { tui: tree() })), /tui overlay/);
+});

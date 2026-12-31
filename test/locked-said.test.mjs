@@ -94,6 +94,16 @@ for (const [what, id, was] of [['a paragraph', 'p1', 'The lamp stands here.']]) 
   });
 }
 
+test('a new paragraph that isn’t in the page yet', async (t) => {
+  const me = watched(t, await own(t, PANELS));
+  await me.open('p1');
+  await me.key('Enter');
+  await me.type('New');
+  await me.lock();
+  deepEqual([me.bar(), me.box().value], [[SAID], 'New']);
+  me.untouched();
+});
+
 cases('it stands in the bar as a status, where the check in Chrome looks, and is read out once', async (me) => {
   await me.open('p1');
   await me.type(' And more');

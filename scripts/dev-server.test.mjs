@@ -117,7 +117,7 @@ test('proof returns 503 without Chrome', async (t) => {
 // A Chrome that doesn't start leaves a profile, and the proof has a folder of its own. The profile is removed first,
 // and once more when that fails; then the folder, whatever became of the profile. The author is told why Chrome didn't
 // start, not what was left.
-const REMOVALS = { profile: ['profile', 'profile', 'proof'] };
+const REMOVALS = { profile: ['profile', 'profile', 'proof'], proof: ['profile', 'proof'] };
 for (const [failing, removals] of Object.entries(REMOVALS)) {
   test(`proof keeps startup error on ${failing} cleanup failure`, async (t) => {
     useChrome(t, '/usr/bin/false');

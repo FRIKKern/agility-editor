@@ -4,10 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStack, HistoryError, PERSON } from './stack.js';
+import { coalesceTyping } from './batch.js';
 
 /** Numbers as sections: an op adds itself, and its inverse takes it away. */
 const apply = (/** @type {any} */ section, /** @type {any} */ op) => ({ section: section + op, inverse: -op });
 const SEL = { section: 's1', ids: ['a'] };
+const FORGED = { section: 's1', ids: ['forged'] };
 
 /** Runs `body` with `values` set on `proto`, then deletes them and restores Array.prototype's length.
  * @param {object} proto @param {Record<PropertyKey, unknown>} values @param {() => void} body */
@@ -90,4 +92,17 @@ test('restoreSnapshot reads its sides and entries as own data and refuses before
   assert.deepEqual(h.names('undo'), ['kept']);
   h.restoreSnapshot(Object.assign(Object.create(null), { undo: [entry], redo: [] }));
   assert.deepEqual(h.undo(1), { section: 0, selection: null, label: 'one', actor: PERSON });
+});
+
+test('typing takes no window, actor, label or selection from Object.prototype', () => {
+  polluted(Object.prototype, { windowMs: 1e12, actor: 'intruder', label: 'Forged', selection: FORGED }, () => {
+    const h = createStack({ apply });
+    const typing = coalesceTyping(h, { apply });
+    let s = typing.update(0, 1, { blockId: 'b', field: 'f', at: 0 });
+    s = typing.update(s, 1, { blockId: 'b', field: 'f', at: 10_000 });
+    typing.flush();
+    assert.equal(s, 2);
+    assert.deepEqual(h.steps().map(({ label, actor, after }) => ({ label, actor, after })),
+      [{ label: 'Typed', actor: PERSON, after: null }, { label: 'Typed', actor: PERSON, after: null }]);
+  });
 });

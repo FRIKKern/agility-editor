@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { createM1Page } from '../model/m1-page.js';
 import { OpRefused } from './place.js';
 import { mapBlockSlots } from './slot-map.js';
 
@@ -37,6 +38,38 @@ test('projects all seven named slots in canonical order on each surface', () => 
   }
 });
 
+test('supports existing flat heading, paragraph, figure and action blocks', () => {
+  const { blocks } = createM1Page();
+  for (const surface of surfaces) {
+    const mapped = blocks.map((entry) => mapBlockSlots(entry, surface).slots);
+    assert.equal(mapped[0].title.text, 'Welcome');
+    assert.match(mapped[1].body.text, /shape/);
+    assert.match(mapped[2].media.alt, /triangle/);
+    assert.equal(mapped[2].caption.text, 'A study in simple shapes.');
+    assert.deepEqual(Object.keys(mapped[3]), ['action']);
+    assert.equal(mapped[2].media.kind, { web: 'responsive-image', mail: 'alt-text', tui: 'ascii-alt' }[surface]);
+  }
+});
+
+test('Web preserves responsive image variants and intrinsic dimensions', () => {
+  const sources = [{ width: 960, src: '/wide.png' }, { width: 320, src: '/compact.png' }];
+  const { media } = mapBlockSlots(block({ media: image({ width: 960, height: 540, sources }) }), 'web').slots;
+  assert.equal(media.src, '/trail.png');
+  assert.deepEqual([media.width, media.height], [960, 540]);
+  assert.deepEqual(media.sources, [sources[1], sources[0]]);
+});
+
+test('Web enables native media controls and renders embeds as links', () => {
+  const media = { type: 'video', src: '/tour.mp4', poster: '/tour.png', alt: 'A tour of the trail' };
+  const video = mapBlockSlots(block({ media }), 'web').slots.media;
+  assert.equal(video.kind, 'media-player');
+  assert.equal(video.controls, true);
+  assert.equal(video.poster, media.poster);
+  const embed = mapBlockSlots(block({ media: { ...media, type: 'embed', src: '/tour' } }), 'web').slots.media;
+  assert.equal(embed.kind, 'interactive-link');
+  assert.equal(embed.href, '/tour');
+});
+
 test('Mail caps the cell and static media, replacing moving media with a poster or alt', () => {
   const media = { type: 'video', src: '/tour.mp4', poster: '/tour.png', width: 1440, alt: 'Route overview' };
   const mail = mapBlockSlots(block({ media }), 'mail');
@@ -54,6 +87,39 @@ test('Mail caps the cell and static media, replacing moving media with a poster 
     assert.equal(media.kind, 'alt-text');
     assert.equal(media.alt, fallback.alt);
     assert.equal(Object.hasOwn(media, 'src'), false);
+  }
+});
+
+test('maps live, local and fallback field content without changing attachment identity', () => {
+  const source = {
+    ...block({
+      media: { ...image(), binding: { field: 'story.photo', mode: 'media' } },
+      caption: { value: 'Local caption', binding: { field: 'story.caption', fallback: 'Draft caption' } },
+      action: { label: 'Open route', href: '/draft', binding: { field: 'story.link', mode: 'link' } },
+      badge: { binding: { field: 'story.count', mode: 'value', fallback: 'Pending' } },
+      items: [{ body: { text: 'Local note', binding: { field: 'story.note' } } }],
+    }),
+    binding: { field: 'story.title', mode: 'text' },
+    intent: { boundFieldRefs: ['story.note', 'story.title'] },
+  };
+  const doc = Object.freeze({ story: { title: '', photo: { src: '/updated.png' }, link: '/route', count: 0 } });
+  for (const surface of surfaces) {
+    const { slots, fieldRefs } = mapBlockSlots(source, surface, { doc });
+    assert.deepEqual(fieldRefs,
+      ['story.caption', 'story.count', 'story.link', 'story.note', 'story.photo', 'story.title']);
+    assert.equal(slots.title.text, '');
+    assert.equal(slots.badge.text, '0');
+    assert.equal(slots.caption.text, 'Draft caption');
+    assert.equal(slots.items.items[0].slots.body.text, 'Local note');
+    assert.deepEqual(slots.title.binding, source.binding);
+    assert.equal(slots.media.alt, 'Trail bend');
+    if (surface === 'tui') assert.deepEqual(slots.action.lines, ['Open route', '/route']);
+    else {
+      assert.equal(slots.media.src, '/updated.png');
+      assert.equal(slots.action.href, '/route');
+    }
+    slots.media.binding.field = 'changed';
+    assert.equal(source.slots.media.binding.field, 'story.photo');
   }
 });
 
@@ -85,6 +151,17 @@ test('TUI bounds lines in cells, keeps regular graphemes together and escapes te
   assert.ok(veryNarrow.every((line) => line.length === 1));
 });
 
+test('rejects malformed slot values and nested text that cannot be represented', () => {
+  for (const surface of surfaces) {
+    refused(() => mapBlockSlots(block({ items: 'invalid' }), surface), 'slot-shape', 'block.slots.items');
+    refused(() => mapBlockSlots(block({ body: { text: 'Look', href: '/hidden' } }), surface),
+      'slot-text', 'block.slots.body');
+    refused(() => mapBlockSlots(block({ title: null }), surface), 'slot-shape', 'block.slots.title');
+    refused(() => mapBlockSlots(block(null), surface), 'slot-shape', 'block.slots');
+    refused(() => mapBlockSlots(block({}), surface), 'slot-empty', 'block');
+  }
+});
+
 test('refuses unsafe sources and destinations on every surface', () => {
   for (const surface of surfaces) {
     for (const href of ['javascript:idle', '//cdn.invalid/action', '/has spaces']) {
@@ -95,5 +172,14 @@ test('refuses unsafe sources and destinations on every surface', () => {
       'slot-url', 'block.slots.media.src');
     refused(() => mapBlockSlots(block({ media: image({ sources: [{ src: '/a.png,/b.png', width: 320 }] }) }), surface),
       'slot-media', 'block.slots.media.sources[0]');
+  }
+});
+
+test('rejects accessors, sparse item lists and unsupported terminal budgets', () => {
+  const slots = { get title() { throw new Error('the getter ran'); } };
+  refused(() => mapBlockSlots(block(slots), 'web'), 'slot-data', 'block.slots');
+  refused(() => mapBlockSlots(block({ items: Array(2) }), 'web'), 'slot-data', 'block.slots.items');
+  for (const cols of [0, -1, 1.5, Infinity]) {
+    refused(() => mapBlockSlots(block({ title: 'Label' }), 'tui', { cols }), 'slot-budget', 'options');
   }
 });

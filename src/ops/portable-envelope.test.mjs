@@ -97,6 +97,25 @@ test('a canonical M1 draft section retains its frames and validates root placeme
   assert.throws(() => serializeEnvelope(section), /doc.layout.frames.wide.places.missing: .*not a child/);
 });
 
+test('validating and serializing a frozen source leaves every input property intact', () => {
+  const source = fixture();
+  const original = JSON.stringify(source);
+  freezeTree(source);
+  const { doc, ...opts } = source;
+  freezeTree(opts);
+
+  assert.deepEqual(validateEnvelope(source), []);
+  const raw = serializeEnvelope(doc, opts);
+  assert.equal(serializeEnvelope(source), raw);
+  assert.equal(JSON.stringify(source), original);
+
+  const parsed = parseEnvelope(raw);
+  const hero = /** @type {typeof source.values.hero} */ (parsed.values.hero);
+  hero.title = 'Edited elsewhere';
+  assert.equal(source.values.hero.title, 'Live title');
+  assert.equal(serializeEnvelope(doc, opts), raw);
+});
+
 /** @type {[string, (envelope: any) => void, string, RegExp][]} */
 const invalidCases = [
   ['unsupported version', (e) => { e.version = 2; }, 'envelope-version', /unsupported portable envelope version/],
@@ -124,6 +143,14 @@ test('explicit options cannot silently replace a missing web or unsupported vers
   assert.throws(() => serializeEnvelope(doc, { surfaces: { mail: {} } }), /canonical web profile/);
   // @ts-expect-error Exercise a future version at runtime.
   assert.throws(() => serializeEnvelope(doc, { version: 2 }), /unsupported portable envelope version/);
+});
+
+test('an absent live value can still use the binding fallback', () => {
+  const input = fixture();
+  delete input.values.hero;
+  const parsed = parseEnvelope(serializeEnvelope(input));
+  assert.equal(parsed.doc.blocks[0].blocks[0].binding.fallback, 'Welcome');
+  assert.equal(Object.hasOwn(parsed.values, 'hero'), false);
 });
 
 test('preserves shared records and literal object keys without modifying prototypes', () => {

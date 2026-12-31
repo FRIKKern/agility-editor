@@ -58,6 +58,16 @@ const iteration = Object.freeze({ kind: 'iteration', id: 'lure', candidate: { st
 /** @param {any} journal */
 const stage = (journal) => currentTaste(journal).stage;
 
+test('the current taste reads its journal and entry as own data, never from a prototype', () => {
+  const entries = [iteration];
+  polluted({ active: 0 }, () => assert.equal(stage({ checkpoint: { stage: 1 }, entries }), 1));
+  polluted({ entries }, () => assert.equal(stage({ checkpoint: { stage: 1 }, active: 0 }), 1));
+  polluted({ kind: 'iteration' }, () => assert.equal(stage({ entries: [{ id: 'x' }], active: 0 }), 1));
+  polluted({ 0: iteration }, () => assert.equal(stage({ entries: [], active: 0 }), 1), Array.prototype);
+  const getter = { entries, get active() { throw new Error('getter ran'); } };
+  assert.equal(stage(getter), 1);
+});
+
 test('a hostile journal or index is Stage 1, never a throw', () => {
   const poison = { [Symbol.toPrimitive]: trap, valueOf: trap, toString: trap };
   assert.equal(stage({ entries: [iteration], active: poison }), 1);

@@ -97,6 +97,18 @@ test('the switch passes the selected block to the saved picture, including after
   match(a.frame().textContent, /☐ Pack bottl/);
 });
 
+test('keyboard entry focuses the rendered block and describes the item, keys and way back', t => {
+  const a = setup(t);
+  const sheet = createShortcutSheet(a.win.document);
+  match(sheet.root.textContent, /Ctrl\+Shift\+F8/);
+  ok(a.go());
+  equal(a.active(), a.frame());
+  const description = a.frame().getAttribute('aria-describedby').split(' ')
+    .map(id => a.win.document.getElementById(id).textContent).join(' ');
+  match(description, /Block 2 of 3, item 2.*Esc.*Web/);
+  equal(a.q('[aria-controls=tui-preview]').getAttribute('aria-keyshortcuts'), 'Control+Shift+F8');
+});
+
 test('keyboard entry focuses the rendered block and names its keys', t => {
   const a = setup(t);
   const sheet = createShortcutSheet(a.win.document);

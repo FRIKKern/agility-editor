@@ -38,6 +38,22 @@ test('both M0 scores choose a pinned suggestion', () => {
   assert.equal(chooseCompactMode(100), 'derive');
 });
 
+test('scores and cutoffs must be finite numbers in range and cutoffs must be ordered', () => {
+  /** @type {any[]} */
+  const scores = [-0.1, 100.1, NaN, Infinity, -Infinity, '56.7', null, undefined];
+  for (const score of scores) assert.throws(() => chooseCompactMode(score), RangeError);
+
+  /** @type {any[]} */
+  const cutoffs = [
+    null, {}, { suggestAbove: 0 }, { deriveAbove: 80 },
+    { suggestAbove: -1, deriveAbove: 80 }, { suggestAbove: 0, deriveAbove: 101 },
+    { suggestAbove: 80, deriveAbove: 50 }, { suggestAbove: NaN, deriveAbove: 80 },
+    { suggestAbove: 50, deriveAbove: Infinity }, { suggestAbove: '50', deriveAbove: 80 },
+    { suggestAbove: 50, deriveAbove: null },
+  ];
+  for (const cutoff of cutoffs) assert.throws(() => chooseCompactMode(56.7, cutoff), RangeError);
+});
+
 test('the default pins a full-width suggestion with loose children last', () => {
   const original = example();
   const { section, mode, suggestion } = initCompactFrame(original);
@@ -58,6 +74,44 @@ test('the default pins a full-width suggestion with loose children last', () => 
   assert.deepEqual(original, example());
   assert.notEqual(section.layout.frames.wide, original.layout.frames.wide);
   assert.notEqual(section.blocks[0], original.blocks[0]);
+});
+
+test('author-only mode pins an empty frame with the supplied pin details', () => {
+  const original = example();
+  const { section, mode, suggestion } = initCompactFrame(original, {
+    mode: 'author-only', cols: 6, by: 'author', reason: 'start with no authored places',
+  });
+
+  assert.equal(mode, 'author-only');
+  assert.deepEqual(section.layout.frames.compact, {
+    cols: 6, pin: { by: 'author', reason: 'start with no authored places' }, places: {},
+  });
+  assert.deepEqual(suggestion, suggestCompact(original, original.layout.frames.wide, 6));
+  assert.deepEqual(validateSection(section), []);
+  assert.deepEqual(original, example());
+  assert.deepEqual(resolveCompactPlaces(section), {
+    pinned: true,
+    places: {
+      right: { area: [1, 1, 2, 7] },
+      'first-loose': { area: [2, 1, 3, 7] },
+      left: { area: [3, 1, 4, 7] },
+      'last-loose': { area: [4, 1, 5, 7] },
+    },
+  });
+});
+
+test('initialization rejects a missing or invalid wide reference and invalid compact settings', () => {
+  const section = example();
+  const { wide } = section.layout.frames;
+  delete section.layout.frames.wide;
+  assert.throws(() => initCompactFrame(section), /wide frame with ref: true/);
+  section.layout.frames = { wide: { ...wide, ref: false }, compact: { cols: 8, ref: true } };
+  assert.throws(() => initCompactFrame(section), /wide frame with ref: true/);
+  section.layout.frames = { wide: { ...wide, places: { left: { area: [3, 1, 1, 2] } } } };
+  assert.throws(() => initCompactFrame(section), /layout\.frames\.wide\.places\.left\.area/);
+  assert.throws(() => initCompactFrame(example(), { cols: 0 }), RangeError);
+  assert.throws(() => initCompactFrame(example(), { by: /** @type {any} */ (42) }), /layout\.frames\.compact\.pin/);
+  assert.throws(() => initCompactFrame(example(), { mode: /** @type {any} */ ('auto') }), RangeError);
 });
 
 test('pinned compact places survive wide edits and loose children follow the last end line', () => {
