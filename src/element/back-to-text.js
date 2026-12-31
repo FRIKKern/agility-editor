@@ -9,6 +9,7 @@ import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canv
 import { writesOn } from '../model/article.js';
 import { noText } from './say-letters.js';
 import { storedWords } from '../model/word-keys.js';
+import { endAt } from '../ops/paragraph-edit.js';
 
 /** @typedef {import('./controller.js').createController} Create */
 /** @typedef {import('../model/types.js').Section | null} Page */
@@ -33,12 +34,12 @@ const textIn = (/** @type {HTMLElement} */ canvas) => /** @type {HTMLTextAreaEle
 function wordsOf(block) {
   const field = textField(block);
   if (!block || !field || block.binding != null) return null;
-  return storedWords(block, field).words;
+  return storedWords(block, field).words?.replace(/\r\n?/g, '\n') ?? null;
 }
 
 /** A join can form a new character. @param {HTMLTextAreaElement} box @param {number} [at] */
 function putCaret(box, at = box.selectionEnd) {
-  const end = at;
+  const end = endAt(box.value, at);
   box.setSelectionRange(end, end);
 }
 
