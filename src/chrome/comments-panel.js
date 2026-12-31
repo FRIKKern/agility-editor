@@ -1,4 +1,5 @@
 import { blockLabel } from '../canvas/grid.js';
+import { shortLabel } from '../model/short-label.js';
 import { createCommentAnchor } from '../ops/comment-anchors.js';
 import { createChromeButton } from './button.js';
 
@@ -8,7 +9,6 @@ const FILTERS = {
   all: { label: 'All', empty: 'No comments yet.' },
 };
 const LABEL_LIMIT = 40;
-const letters = globalThis.Intl?.Segmenter && new Intl.Segmenter('und', { granularity: 'grapheme' });
 let nextDescriptionId = 0;
 
 const COMPOSER = `
@@ -48,21 +48,6 @@ function isFilter(value) {
 function editorialLabel(block) {
   const label = blockLabel(block);
   return label === block.id ? '' : label.replace(/\s+/g, ' ');
-}
-
-/** @param {string} label */
-function shortLabel(label) {
-  if (label.length <= LABEL_LIMIT) return label;
-  if (letters) {
-    let count = 0, end = 0;
-    for (const { index } of letters.segment(label)) {
-      if (++count === LABEL_LIMIT) end = index;
-      if (count > LABEL_LIMIT) return label.slice(0, end).trimEnd() + '…';
-    }
-    return label;
-  }
-  const characters = Array.from(label);
-  return characters.length > LABEL_LIMIT ? `${characters.slice(0, LABEL_LIMIT - 1).join('').trimEnd()}…` : label;
 }
 
 /**
@@ -190,7 +175,7 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
       const block = directBlocks.get(ids.find((blockId) => directBlocks.has(blockId)));
       if (block) {
         const label = editorialLabel(block);
-        const name = label ? `Select block “${shortLabel(label)}”` : 'Select block';
+        const name = label ? `Select block “${shortLabel(label, LABEL_LIMIT)}”` : 'Select block';
         const select = rowButton(row, 'Select block', name, () => onSelectBlock(block.id));
         select.host.title = select.slot.title = label ? `Select block “${label}”` : 'Select block';
         select.setDisabled(false);
@@ -268,7 +253,7 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
     input.disabled = Boolean(addIssue);
     field.toggleAttribute('disabled', input.disabled);
     const label = selected ? editorialLabel(selected) : '';
-    const context = label ? `Commenting on “${shortLabel(label)}”` : 'Commenting on this block.';
+    const context = label ? `Commenting on “${shortLabel(label, LABEL_LIMIT)}”` : 'Commenting on this block.';
     addStatus.textContent = addIssue || context;
     syncPost();
 

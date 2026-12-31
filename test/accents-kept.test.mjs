@@ -89,7 +89,7 @@ test('closing an untouched heading while its replacement waits to be drawn keeps
 
 test('Comments keeps the accent in the short name and the full name at forty characters', () => {
   const { panel, sync } = createCommentsPanel(doc, { onSelectBlock() {}, onAddComment() {} });
-  const start = 'Le prochain train pour Paris part de Se\u0300';
+  const start = 'Le train ' + 'e\u0300'.repeat(30); // 39 letters, and no space near the cut
   for (const [text, label] of [[start + 'te', start + '…'], [start + 't', start + 't']]) {
     const section = pageWith({ id: 'p', type: 'paragraph', text });
     sync({ section, selectedIds: ['p'], comments: [{ id: 'c', body: 'When?', anchor: { kind: 'block', blockId: 'p' } }] });
