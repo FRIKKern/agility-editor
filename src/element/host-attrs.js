@@ -3,7 +3,7 @@
 // The host's event channel lives here too: emit, the contract announcement, and the agent proposal door.
 
 import { unlocked } from '../canvas/kept-text.js';
-import { locked } from '../chrome/save-lock.js';
+import { locked, supports } from '../chrome/save-lock.js';
 import { titlesChanged } from './history-view.js';
 import { drawFailed, STALE } from './host-local.js';
 import { sayStale } from './key-note.js';
@@ -45,7 +45,7 @@ export class ReflectedAttrs extends HTMLElement {
   set scheme(v) { this.setAttribute('scheme', v || 'system'); }
   get contract() { return this.getAttribute('contract') ?? '0.1'; }
   set contract(v) { this.setAttribute('contract', v); }
-  get supported() { return this.contract === '0.1' || this.contract === '0.2'; }
+  get supported() { return supports(this.contract); }
   get readOnly() {
     return !this.supported || this.hasAttribute('readonly') || this.hasAttribute('draft-saving');
   }
