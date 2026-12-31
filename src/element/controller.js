@@ -3,7 +3,7 @@ import { readStoredSection } from '../model/migrate-section.js';
 import { editorHistory, historyControls } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
-import { choiceTeller, planStep, selectionAfter, tagOps } from './commit.js';
+import { choiceTeller, planStep, tagOps } from './commit.js';
 import { createSubmission, draw } from './host-local.js';
 import { createKeyboardLift, createKeyRun } from './keyboard.js';
 import { createProofState, editorRev } from './proof.js';
@@ -94,22 +94,21 @@ export function createController(host) {
       reject(host.onEmit, err, 'apply-failed');
       return false;
     }
-    const at = epoch, reqSel = selGen, sel = selObj();
+    const at = epoch, sel = selObj(), intent = choice.plan(plan, arrange, target);
     return submit(ops, rev, (post, nextRev) => {
-      const ids = selectionAfter(plan, arrange, target);
-      section = history.gesture(base, label, plan,
-        { before: sel, after: ids ? selObj(ids) : sel, own: arrange || target, group: target?.group }).section;
-      const follow = ids && selGen === reqSel;
+      const { ids, repair } = intent;
+      put(history.gesture(base, label, plan, {
+        before: sel, after: ids ? selObj(ids) : sel, own: arrange || target, group: target?.group,
+      }).section, nextRev);
+      const follow = intent.follow();
       if (follow) selected = ids;
-      else if (target?.after) selected = selected.filter((id) => section.blocks.some((b) => b.id === id));
-      if (follow || target?.after) selGen++;
+      else if (repair) selected = selected.filter((id) => section.blocks.some((b) => b.id === id));
+      if (follow || repair) selGen++;
       history.select(selObj());
-      rev = nextRev;
-      proof.clear();
       const gen = selGen;
       if (!syncView(at, refocus || follow, follow && target?.focus)) return;
       target?.report();
-      if (follow || target?.after) choice.tell(post, selected, gen);
+      if (follow || repair) choice.tell(post, selected, gen);
       post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       section = base;
@@ -233,7 +232,7 @@ export function createController(host) {
     finishKeyRun, cancelKeyRun: run.clear, endKeys: input.end, moveUndo: input.undoTitle, moveRedo: input.redoTitle,
     cancelWaiting: input.cancelWaiting,
     disconnectKeys() { input.clear(); run.clear(); },
-    proof, setSelection,
+    proof, setSelection, visit: choice.visit,
     select(/** @type {string[]} */ ids) {
       const wanted = new Set(ids);
       setSelection(section?.blocks.map((block) => block.id).filter((id) => wanted.has(id)) ?? []);
@@ -264,7 +263,7 @@ export function createController(host) {
       dropLift();
       if (busy() || !section || epoch !== at) return false;
       if (refused()) return false;
-      return commit(section, stepLabel(label), list, !!target, arrange, target);
+      return commit(section, stepLabel(label), list, !!target && !target.palette, arrange, target);
     },
     applyText(op, label, follow = null) {
       return this.apply(op, label, follow) ? request.textResult(!!follow) : request.refusal();

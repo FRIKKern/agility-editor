@@ -2,6 +2,7 @@
 // ops fenced with ifRev and emits { ops, rev } only after acceptance (never fabricating a server rev when bound
 // to a doc-id or dataset without an acceptor).
 
+import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { growCompact } from '../canvas/article-order.js';
 import { isDataRecord } from '../model/intent.js';
 import { checkRemoteOp } from './core-ops.js';
@@ -136,9 +137,24 @@ export function createOutbox(emit, currentEpoch) {
 /** Tells the host which blocks are selected: once, and not of a choice that has changed again by then.
  * @param {import('./host-local.js').ControllerHost} host @param {() => number} gen a new number for each choice */
 export function choiceTeller(host, gen) {
-  let last = '';
+  let last = '', visits = 0;
+  const writing = () => {
+    const box = host.editor && deepActiveElement(host.editor);
+    // A sidebar field also keeps its caret. The palette's own search field gives way to the new block.
+    return box?.matches('textarea, :read-write') && !box.closest('[data-slot=agility-block-palette]');
+  };
   return {
     reset() { last = ''; },
+    // Returning to the same block need not change the selection.
+    visit() { visits++; },
+    /** Only a palette insertion or a pointer copy yields to a visit. Enter continues in its own text.
+     * @param {import('./proof.js').EditorOp[]} ops @param {Arrange} arrange @param {FocusPlan | null} target */
+    plan(ops, arrange, target) {
+      const ids = selectionAfter(ops, arrange, target), at = gen(), sent = visits;
+      const insert = target?.palette || (arrange && ids);
+      const follow = () => ids && gen() === at && (!insert || (sent === visits && !writing()));
+      return { ids, follow, repair: target?.after && !insert };
+    },
     emit(/** @type {string} */ name, /** @type {any} */ detail) {
       if (name === 'select' && Array.isArray(detail?.ids)) last = detail.ids.join('\0');
       host.onEmit(name, detail);

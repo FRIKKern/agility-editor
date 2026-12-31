@@ -162,12 +162,7 @@ export class BpAgility extends ReflectedAttrs {
   #syncSelection() {
     this.#pointer?.check();
     if (!this.#canvas) return;
-    syncSelection(this.#canvas, {
-      selected: this.#ctrl.selected,
-      section: this.#ctrl.rawSection,
-      lifted: this.#ctrl.lifted(),
-      frameName: this.#ctrl.activeFrame(),
-    });
+    syncSelection(this.#canvas, this.#ctrl);
   }
 
   #render() {
@@ -223,6 +218,7 @@ export class BpAgility extends ReflectedAttrs {
     if (this.#renderDepth || !this.#inCanvas(ev.target)) return;
     const ctrl = this.#ctrl;
     const id = this.#liveBlockId(deepActiveElement(this.#canvas));
+    if (id) ctrl.visit();
     if (!id || ctrl.selected.includes(id)) { ctrl.finishKeyRun(); return; }
     if (ctrl.lifted() || ctrl.keyRunActive()) {
       const { epoch, selGen } = ctrl, focusGen = this.#focusGen;
@@ -249,9 +245,10 @@ export class BpAgility extends ReflectedAttrs {
       ev.preventDefault();
       return;
     }
-    if (isTextInput(ev)) return;
-    this.#ctrl.endKeys();
     const ctrl = this.#ctrl, target = this.#liveBlockId(ev.target);
+    if (target) ctrl.visit();
+    if (isTextInput(ev)) return;
+    ctrl.endKeys();
     const beforeActive = deepActiveElement(this.#canvas);
     const beforeEpoch = ctrl.epoch, beforeSel = ctrl.selGen, beforeFocus = this.#focusGen;
     if (ctrl.lifted() || ctrl.keyRunActive()) {

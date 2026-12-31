@@ -101,7 +101,8 @@ export function createCanvas(doc, ctrl) {
     const { blockId } = node.dataset, moved = ctrl.keyRunActive();
     if (moved) ctrl.finishKeyRun();
     const now = moved ? selectionFocusTarget(canvas, blockId, null) ?? node : node;
-    return hold(now, key) || open(now, key);
+    if (hold(now, key)) { ctrl.visit(); return true; }
+    return open(now, key);
   };
   const { write, hold, keep } = openSamples(canvas, ctrl, open, press.release);
   canvas.addEventListener('focusin', () => syncRoving(canvas));
@@ -158,14 +159,16 @@ export function createCanvas(doc, ctrl) {
 
 /** Updates the blocks' selection state, then which block is the canvas's Tab stop and what each block says, and
  * says the count when more than one block is selected.
- * @param {HTMLElement} canvas @param {Parameters<typeof syncBlocks>[1] & { section?: Section | null }} state */
-export function syncSelection(canvas, state) {
+ * @param {HTMLElement} canvas @param {Controller} ctrl */
+export function syncSelection(canvas, ctrl) {
+  const { selected, rawSection: section } = ctrl;
+  const state = { selected, lifted: ctrl.lifted(), frameName: ctrl.activeFrame() };
   putForm(canvas);
   syncBlocks(canvas, state);
-  drawSamples(canvas, state.section);
+  drawSamples(canvas, section);
   syncRoving(canvas);
-  sayCount(canvas, state.selected.length);
-  syncKeyNote(canvas, state.selected, state.section);
+  sayCount(canvas, selected.length);
+  syncKeyNote(canvas, selected, section);
   frameChosen(canvas);
 }
 
