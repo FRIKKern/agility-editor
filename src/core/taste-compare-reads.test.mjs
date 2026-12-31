@@ -105,6 +105,12 @@ test('a throwing or revoked proxy reads as no object and throws nothing', () => 
   assert.equal(result.comparisons[1].issues[0].code, 'incomplete-snapshot');
 });
 
+test('a list whose keys come back reversed keeps its items in place', () => {
+  const web = all();
+  web.sheet.blocks = new Proxy(web.sheet.blocks, { ownKeys: (t) => Reflect.ownKeys(t).reverse() });
+  assert.deepEqual(compare(web, all()), WANT);
+});
+
 test('a cycle in a bound value is cut, never followed', () => {
   const web = all(), target = all();
   /** @type {Record<string, unknown>} */ const a = { text: 'Hi' }, b = { text: 'Hi' };

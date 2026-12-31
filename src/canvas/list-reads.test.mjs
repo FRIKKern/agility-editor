@@ -19,6 +19,17 @@ const markup = (node) => `<${node.localName}${[...node.attributes].map((at) => `
 const dom = (value) => markup(buildList(document, value));
 const li = (/** @type {string} */ words, nested = '') => `<li><div dir="auto">${words}</div>${nested}</li>`;
 
+/** A proxy over `target` that counts each trap by key, so a test can see what was read and how often.
+ * @param {object} target @param {Map<string, number>} reads */
+function counted(target, reads) {
+  /** @param {string} name @param {PropertyKey} key */
+  const tick = (name, key) => reads.set(`${name}:${String(key)}`, (reads.get(`${name}:${String(key)}`) ?? 0) + 1);
+  return new Proxy(target, {
+    get(t, key, r) { tick('get', key); return Reflect.get(t, key, r); },
+    getOwnPropertyDescriptor(t, key) { tick('describe', key); return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
+}
+
 test('a key polluted onto Object.prototype or Array.prototype supplies no item, words or nested list', () => {
   const proto = /** @type {any} */ (Object.prototype), arrays = /** @type {any} */ (Array.prototype);
   proto.items = [item('planted item')];
@@ -67,6 +78,18 @@ test('a revoked or throwing proxy, as the list, an item, its items or a length p
   equal(html(list(revoked.proxy)), '<ul></ul>');
 });
 
+test('a shared item or nested list is described once per key per call, and never read by get', () => {
+  /** @type {Map<string, number>[]} */ const reads = [new Map(), new Map(), new Map(), new Map()];
+  const nested = counted(list([item('inner')]), reads[0]), shared = counted(item('twice', [nested, nested]), reads[1]);
+  const value = counted(list(counted([shared, shared], reads[2]), { task: true }), reads[3]);
+  const inner = `<ul>${li('inner')}</ul>`, twice = li('☐ twice', inner + inner);
+  equal(html(value), `<ul style="list-style: none;" role="list">${twice}${twice}</ul>`);
+  for (const counts of reads) {
+    equal([...counts.keys()].filter((key) => key.startsWith('get:')).length, 0, 'no get trap ran');
+    equal(Math.max(...counts.values()), 1, 'each key described at most once');
+  }
+});
+
 test('a list nested inside itself is drawn once there, and no deeper than list-items.js reads', () => {
   /** @type {any} */ const value = list([]);
   value.items.push(item('self', [value]));
@@ -105,4 +128,22 @@ test('a replaced Array.prototype member changes no list', () => {
     Object.assign(arrays, saved);
   }
   equal(got, `<ol start="2">${li('one')}${li('two', `<ul>${li('three')}</ul>`)}</ol>`);
+});
+
+test('a replaced Number.isSafeInteger changes no task box, on the canvas or the live page', () => {
+  const saved = Number.isSafeInteger;
+  const value = list([item('open'), { text: 'done', checked: true, lists: [] }], { task: true });
+  /** @type {unknown[]} */ const got = [];
+  Number.isSafeInteger = () => { throw new Error('replaced'); };
+  try {
+    got.push(listHtml(/** @type {any} */ (value), { escape: (text) => /** @type {string} */ (text) }));
+    got.push(buildList(document, /** @type {any} */ (value)));
+  } catch (error) {
+    got.push(String(error));
+  } finally {
+    Number.isSafeInteger = saved;
+  }
+  const want = `<ul style="list-style: none;" role="list">${li('☐ open')}${li('☑ done')}</ul>`;
+  equal(got[0], want);
+  equal(got[1] instanceof document.defaultView.Element ? markup(/** @type {Element} */ (got[1])) : got[1], want);
 });

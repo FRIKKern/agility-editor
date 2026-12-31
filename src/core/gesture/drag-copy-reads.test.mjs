@@ -29,6 +29,20 @@ function run(moves, effects) {
 const ONE = { selection: { sid: 's1', bid: 'ac' }, calls: [['copy', 'a', '']] };
 const NONE = { selection: { sid: 's1', bid: undefined }, calls: [] };
 
+/** A proxy that counts its traps per key; get and has are counted too, so a plain read shows. */
+function counted(target) {
+  const counts = { describe: new Map(), get: 0 };
+  const proxy = new Proxy(target, {
+    getOwnPropertyDescriptor(t, key) {
+      counts.describe.set(key, (counts.describe.get(key) ?? 0) + 1);
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+    get(t, key, receiver) { counts.get++; return Reflect.get(t, key, receiver); },
+    has(t, key) { counts.get++; return Reflect.has(t, key); },
+  });
+  return { proxy, counts };
+}
+
 test('an inherited target is no target, and an inherited move is no move', () => {
   const holes = [{ id: 'a', target: null }];
   holes.length = 2;
@@ -73,6 +87,19 @@ test('a getter is never called and holds nothing, on a move or on the effects', 
 test('a move with no string id is no move, and the suffixes count the moves that are', () => {
   assert.deepEqual(run([{ id: 1, target: null }, { id: Symbol('a'), target: null }, null, 'a']), NONE);
   assert.deepEqual(run([{ id: 'a', target: null }, { target: null }]), ONE);
+});
+
+test('a move given twice is read once, and a list once, through getOwnPropertyDescriptor only', () => {
+  const move = counted({ id: 'a', target: [1, 1, 2, 2] });
+  const list = counted([move.proxy, move.proxy]);
+  const effects = counted(recorder().effects);
+  const { selection } = run(list.proxy, effects.proxy);
+  assert.deepEqual(selection, { sid: 's1', bid: 'a-0c', more: ['a-1c'] });
+  assert.equal(move.counts.describe.get('id'), 1);
+  assert.equal(move.counts.describe.get('target'), 1);
+  assert.equal(list.counts.describe.get('length'), 1);
+  assert.equal(effects.counts.describe.get('copy'), 1);
+  assert.equal(move.counts.get + list.counts.get + effects.counts.get, 0);
 });
 
 test('a stateful proxy gives one answer per call', () => {

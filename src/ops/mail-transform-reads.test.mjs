@@ -66,6 +66,16 @@ test('one reader per call: an object shared by section, doc and mail is read onc
   assert.deepEqual(mail, plain);
 });
 
+test('a context the section already holds is taken from what the call read, never touched again', () => {
+  /** @type {PropertyKey[]} */ const log = [];
+  const bound = watch(context(), log);
+  const mail = transformWebToMail(section({ meta: bound }), bound);
+  assert.deepEqual(log.filter((trap) => trap === 'ownKeys'), ['ownKeys']);
+  assert.equal(log.filter((trap) => trap === 'getOwnPropertyDescriptor').length, 2);
+  assert.deepEqual(log.filter((trap) => trap === 'get'), []);
+  assert.deepEqual(mail.chunks[0].nodes[0].boundFields.map(({ value }) => value), ['Bound news']);
+});
+
 test('a revoked proxy or a throwing trap is refused at its argument, and what a trap threw never escapes', () => {
   const { proxy, revoke } = Proxy.revocable({}, {});
   revoke();

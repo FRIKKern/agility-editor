@@ -32,6 +32,23 @@ test('a failed object stays failed: read once, refused again from the failure ca
   assert.equal(reads, 2);
 });
 
+test('each call has its own stop token, and the caller only ever sees a fresh TypeError', () => {
+  const one = auditReader(), two = auditReader();
+  assert.notEqual(one.stop, two.stop);
+  assert.ok(Object.isFrozen(one.stop) && Object.getPrototypeOf(one.stop) === null);
+  const seen = new Set();
+  for (let i = 0; i < 2; i++) {
+    try {
+      auditBindings(withDoc({ f() {} }));
+      assert.fail('a function was read');
+    } catch (error) {
+      assert.ok(unreadable(error));
+      assert.ok(!seen.has(error));
+      seen.add(error);
+    }
+  }
+});
+
 test('a list whose index keys reach its length, or whose length is no count, is refused before any item', () => {
   /** @param {(string | symbol)[]} keys @param {unknown} length */
   const lying = (keys, length) => {
@@ -150,6 +167,14 @@ test('each name a picker weighs is charged, so many pickers over a large schema 
   assert.ok(Date.now() - started < 10000);
   assert.doesNotThrow(() => auditBindings({ doc: {}, schema: { fields: fields.slice(0, 64) },
     surfaces: { web: { blocks: blocks.slice(0, 4) } } }));
+});
+
+test('the budget is per call: two calls each just under it both succeed', () => {
+  const big = Array.from({ length: Math.floor(MAX_STEPS / 3) }, (_, i) => i);
+  assert.deepEqual(auditBindings(withDoc({ a: 'Visit', big })), { ok: true, issues: [] });
+  assert.deepEqual(auditBindings(withDoc({ a: 'Visit', big })), { ok: true, issues: [] });
+  const over = Array.from({ length: MAX_STEPS }, (_, i) => i);
+  assert.throws(() => auditBindings(withDoc({ a: 'Visit', over })), unreadable);
 });
 
 test('every visit is charged, memo hits included: one leaf shared past the budget is refused', () => {

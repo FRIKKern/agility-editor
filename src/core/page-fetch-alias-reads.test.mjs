@@ -3,10 +3,10 @@
 // surrogate is U+FFFD) keep the first place and the last value. Synthetic settings and ids only; no network.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { configFindings, fetchPage, pageIds, pageQueryUrl, queryUrl, siteConfig } from './page-fetch.js';
 
 const ENV = { AGILITY_API_URL: ' https://barkpark.example/api/ ', AGILITY_DATASET: 'production',
   AGILITY_READ_TOKEN: ' t0k ', AGILITY_PAGE_IDS: ' home, about ,,home, ' };
-import { configFindings, fetchPage, pageIds, pageQueryUrl, queryUrl, siteConfig } from './page-fetch.js';
 const CONFIG = { apiUrl: 'https://barkpark.example/api/', dataset: 'production', apiVersion: '2025-02-19',
   perspective: 'published' };
 

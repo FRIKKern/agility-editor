@@ -178,6 +178,15 @@ test('symbol keys are refused, an accessor behind one never runs, and a symbol c
   assert.equal(ran, 0);
 });
 
+test('a list must be dense, exact and honest about its length', () => {
+  const extraKey = Object.assign(['a'], { more: 1 });
+  const lying = new Proxy(['a'], { getOwnPropertyDescriptor: (target, key) => key === 'length'
+    ? { value: 2 ** 40, writable: true, enumerable: false, configurable: false }
+    : Reflect.getOwnPropertyDescriptor(target, key) });
+  for (const extra of [[1, , 3], extraKey, lying, new Array(3)])
+    assert.throws(() => toPortableDoc(fixture(extra)), json('agility.extra', /dense list/));
+});
+
 test('getters, cycles and other prototypes are refused at their path without running', () => {
   let ran = 0;
   const getter = Object.defineProperty({}, 'x', { enumerable: true, get() { ran++; return 1; } });

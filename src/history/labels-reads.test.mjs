@@ -46,6 +46,23 @@ test('a replaced Object.hasOwn never lets Object.prototype.value name an accesso
   assert.equal(ran, 0);
 });
 
+test('a replaced descriptor reader never supplies a label', () => {
+  const real = Object.getOwnPropertyDescriptor;
+  const lure = (/** @type {object} */ target, /** @type {PropertyKey} */ key) =>
+    key === 'label' ? { value: 'Lure', enumerable: true, writable: true, configurable: true } : real(target, key);
+  const [top, list] = planted(Object, { getOwnPropertyDescriptor: data(lure) }, () =>
+    [labelOf([{}]), stepNames([{}, { label: 'Kept' }])]);
+  assert.equal(top, '');
+  assert.deepEqual(list, ['Kept', 'Edit']);
+});
+
+test('a replaced Number.isSafeInteger never admits a count that is no integer', () => {
+  const stack = [{ label: 'a' }, { label: 'b' }, { label: 'c' }];
+  const counts = planted(Number, { isSafeInteger: data(() => true) }, () =>
+    [stepNames(stack, 1.5), stepNames(stack, -1), stepNames(stack, 2)]);
+  assert.deepEqual(counts, [[], [], ['c', 'b']]);
+});
+
 test('an Array.prototype setter never intercepts a name, and a replaced Map method never steers the reads', () => {
   let ran = 0;
   const setter = { get: () => 'Lure', set: () => { ran++; } };
@@ -103,4 +120,13 @@ test('a stack longer than 65535 is never walked, and one of 65535 still is', () 
   long.length = 65535;
   assert.equal(labelOf(long), 'x');
   assert.deepEqual(stepNames(long, 2), ['x', 'x']);
+});
+
+test('a key that is a decimal, not an index, never fills a hole in a sparse stack', () => {
+  const stack = /** @type {any[]} */ ([, { label: 'Kept' }]);
+  /** @type {any} */ (stack)['0.5'] = true;
+  assert.deepEqual(stepNames(stack), []);
+  assert.deepEqual(stepNames(stack, 1), []);
+  /** @type {any} */ (stack)['1.0'] = true;
+  assert.deepEqual(stepNames(stack), []);
 });

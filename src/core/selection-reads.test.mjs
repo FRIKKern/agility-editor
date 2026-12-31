@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { groupBounds, planGroupAlign, planGroupMove, selectInRect, toggleSelection } from './selection.js';
 import { snapshot } from '../geometry/snapshot.js';
 
-const describe = Object.getOwnPropertyDescriptor, isArray = Array.isArray;
+const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty, isArray = Array.isArray;
 const SavedError = Error;
 /** @returns {any} */
 const section = () => ({

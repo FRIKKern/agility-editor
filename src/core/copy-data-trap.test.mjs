@@ -41,6 +41,13 @@ const section = { type: 'section', id: 's', blocks: [{ id: 'a', type: 'text' }],
   relations: [] } };
 const proposal = { actor: 'bot', docId: 'drafts.x', ops: [{ op: 'unrelate', index: 0 }] };
 
+test('the hostile values really do break instanceof or a read, so the readers are tested against the edge case', () => {
+  assert.throws(() => revoked() instanceof OpRefused, TypeError);
+  assert.equal(forged(OpRefused)() instanceof OpRefused, true);
+  assert.throws(() => forged(OpRefused)().findings, /read a forged refusal/);
+  assert.equal(cases().length, 24);
+});
+
 test('copyData throws a fresh TypeError for each, never the thrown value', () => {
   const invalid = () => { throw new RangeError('not data'); };
   for (const [name, value] of cases())

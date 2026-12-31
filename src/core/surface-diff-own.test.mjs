@@ -76,6 +76,15 @@ test('inherited visual evidence is no evidence: an own value against none is a d
   });
 });
 
+test('a snapshot that throws when read is an invalid snapshot, never a throw', () => {
+  for (const [name, make] of /** @type {[string, () => object][]} */ ([['hostile', hostile], ['revoked', revoked]])) {
+    const result = buildSurfaceDiff({ ...stage(), email: make() }, { ...stage(), tui: make() });
+    assert.deepEqual(decisions(result), ['checkpoint-unavailable', 'review-stage-2', 'checkpoint-unavailable',
+      'rollback-to-stage-1'], name);
+    assert.deepEqual(codes(result), ['invalid-snapshot', 'invalid-snapshot'], name);
+  }
+});
+
 test('a thrown undefined, a throwing getter and a hostile list length are invalid snapshots', () => {
   const thrower = new Proxy({}, { getPrototypeOf() { throw undefined; } });
   const getter = Object.defineProperty(capture(), 'blocks', { enumerable: true, get: trap });

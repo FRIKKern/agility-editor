@@ -154,6 +154,28 @@ test('refuses a callable proxy in a block slot no gesture uses, before any trap 
   assert.equal(log.traps, 0);
 });
 
+test('an empty slug never reads index 0 through a prototype', () => {
+  let fired = 0;
+  const proto = /** @type {Record<string, unknown>} */ (Object.prototype);
+  try {
+    Object.defineProperty(proto, '0', { configurable: true, get() { fired++; return '1'; } });
+    assert.equal(plan(fixture({}), { label: '✨' }).field.name, 'field');
+    assert.equal(plan(fixture({ heading: '✨✨' })).field.name, 'field');
+  } finally {
+    delete proto['0'];
+  }
+  assert.equal(fired, 0);
+});
+
+test('keeps an own undefined slot apart from a missing one', () => {
+  const state = fixture({ binding: undefined });
+  state.doc.title = undefined;
+  assert.equal(plan(state).field.name, 'title_2');
+  const absent = fixture({});
+  assert.equal(plan(absent).field.name, 'title');
+  assert.throws(() => plan(fixture({ binding: null })), { code: 'binding' });
+});
+
 test('reads null-prototype state, plans and applies on built-ins taken at load', () => {
   const state = fixture({});
   const bare = Object.assign(Object.create(null), {

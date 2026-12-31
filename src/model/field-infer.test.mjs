@@ -213,3 +213,8 @@ test('refuses prototype-polluting keys in structured values', () => {
   }
   assert.equal(Object.hasOwn(Object.prototype, 'fieldInferPolluted'), false);
 });
+
+test('refuses unknown field types and surfaces', () => {
+  refuses(() => Reflect.apply(coerceFieldValue, undefined, ['date', 'now']), 'field-type');
+  refuses(() => Reflect.apply(coerceFieldValue, undefined, ['text', 'now', 'mail']), 'field-surface');
+});

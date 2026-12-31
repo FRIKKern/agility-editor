@@ -128,3 +128,16 @@ test('a surface the projection returns never stops the check: a 2469 by 200 tabl
   assert.equal(verdict(lone({ rows: table(2469, 200) })), 'read-steps');
   assert.deepEqual(verdict(lone({ rows: table(2400, 200) })), [[], []]);
 });
+
+test('509 nested arrays in a block field stop the projection, as the surface nests them past MAX_DEPTH', () => {
+  // nested(n) is n + 1 lists.
+  assert.equal(verdict(lone({ deep: nested(508) })), 'read-depth');
+  assert.deepEqual(verdict(lone({ deep: nested(504) })), [[], []]);
+});
+
+test('the check reads the surface and checks it under a budget each, never pooled', () => {
+  const surface = transformWebToTui(lone({ rows: table(2400, 200) }));
+  assert.deepEqual(verifyTuiSurfaceIntegrity(surface), []);
+  surface.nodes[0].block.rows = table(2600, 200);
+  assert.equal(verifyTuiSurfaceIntegrity(surface)[0].code, 'read-steps');
+});

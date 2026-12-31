@@ -10,7 +10,7 @@ import { admitComposition } from './composition-admission.js';
 const MAX_DEPTH = 64, MAX_STEPS = 0x40000;
 
 const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty;
-const OBJECT = Object.prototype;
+const OBJECT = Object.prototype, ARRAY = Array.prototype, SET = Set.prototype;
 const pair = () => ({ id: 'pair', title: 'Pair', members: [
   { key: 'body', block: { type: 'paragraph', text: 'Words.' }, wide: [1, 1, 2, 13] },
   { key: 'side', block: { type: 'paragraph', text: 'More.' }, wide: [1, 13, 2, 25] }] });

@@ -1,4 +1,4 @@
-import { equal, throws } from 'node:assert/strict';
+import { deepEqual, equal, ok, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { ATTRIBUTE_REFERENCE, decode } from './mail-entities.js';
 
@@ -24,8 +24,6 @@ function planted(owner, keys, body) {
   }
 }
 
-// Taken before any test plants anything, so every planted member is put back with what was there.
-
 const CASES = [
   ['', ''], ['plain words', 'plain words'], ['&amp;', '&'], ['&AMP;&lt;b&gt;', '&<b>'],
   ['&ThickSpace;', '\u205f\u200a'], ['&#65;&#x42;&#X43;', 'ABC'], ['&#0000065;', 'A'],
@@ -38,6 +36,21 @@ test('valid references decode as before, and text around them is kept', () => {
   for (const [input, output] of CASES) equal(decode(input), output, input);
   equal(new RegExp(ATTRIBUTE_REFERENCE).test('&nbsp;'), true);
   equal(new RegExp(ATTRIBUTE_REFERENCE).test('&constructor;'), false);
+});
+
+test('a replaced String, RegExp, Number, Map or Array member changes no decoded reference', () => {
+  const thrower = () => { throw new Error('planted'); };
+  const owners = [
+    [String.prototype, { replace: thrower, replaceAll: thrower, slice: thrower, substring: thrower }],
+    [RegExp.prototype, { exec: thrower, [Symbol.replace]: thrower, test: thrower }],
+    [Number, { parseInt: thrower }], [String, { fromCodePoint: thrower }],
+    [Map.prototype, { get: thrower, has: thrower }], [Array.prototype, { join: thrower }],
+  ];
+  for (const [owner, keys] of owners) {
+    planted(owner, /** @type {Record<PropertyKey, unknown>} */ (keys), () => {
+      for (const [input, output] of CASES) equal(decode(input), output, input);
+    });
+  }
 });
 
 test('a name or index planted on a prototype never supplies a decoded reference', () => {
@@ -56,4 +69,24 @@ test('a value that is not a string is refused before any of it is read or coerce
   const values = [hostile, coerced, 5, null, undefined, true, Symbol('s'), ['&amp;'], { length: 1, 0: '&amp;' }];
   for (const value of values) throws(() => decode(/** @type {any} */ (value)), SavedTypeError);
   equal(ran, 0);
+});
+
+test('a replaced TypeError is not what a refusal throws', () => {
+  class Planted extends Error {}
+  const saved = describe(globalThis, 'TypeError');
+  try {
+    define(globalThis, 'TypeError', { value: Planted, writable: true, configurable: true });
+    /** @type {unknown} */ let caught;
+    try { decode(/** @type {any} */ (7)); } catch (error) { caught = error; }
+    ok(caught instanceof SavedTypeError);
+    ok(!(caught instanceof Planted));
+  } finally {
+    if (saved) define(globalThis, 'TypeError', saved);
+  }
+});
+
+test('a long run of references decodes in one pass, each reference once', () => {
+  const run = '&amp;'.repeat(10000) + 'tail';
+  equal(decode(run), '&'.repeat(10000) + 'tail');
+  deepEqual([decode('&lt;&lt;'), decode('&lt;&lt;')], ['<<', '<<']);
 });

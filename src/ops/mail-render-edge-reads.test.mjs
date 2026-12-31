@@ -6,6 +6,7 @@ const define = Object.defineProperty;
 /** The renderer as a caller with arbitrary data may call it. */
 const render = /** @type {(nodes: unknown, opts?: unknown) => string} */ (renderMailHtml);
 const UNREADABLE = { code: 'mail-unreadable', message: 'mail nodes and options must be plain readable data' };
+const quote = () => ({ id: 'said', type: 'quote', content: { text: 'Said once', attribution: 'Ada' } });
 const action = (href = '/next') => ({ id: 'next', type: 'button', sourceType: 'action',
   content: { href, label: 'Read more' } });
 
@@ -21,6 +22,14 @@ function watched(target, key, body) {
   }
   return seen.runs;
 }
+
+test('a first-row quote or callout never reads the row before it', () => {
+  const runs = watched(Array.prototype, -1, () => {
+    assert.match(render([quote(), { id: 'p', type: 'paragraph', content: { text: 'After' } }]), /Said once/);
+    assert.match(render([{ id: 'c', type: 'callout', content: { title: 'Note', text: 'First' } }]), /First/);
+  });
+  assert.equal(runs, 0);
+});
 
 test('a section id that is no string names no section and never throws a stray TypeError', () => {
   /** @param {unknown} opts */

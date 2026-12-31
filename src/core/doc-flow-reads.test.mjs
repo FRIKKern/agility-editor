@@ -130,6 +130,18 @@ test('a list whose keys lie about its length is refused before any item is descr
   assert.throws(() => projectCanvasToDocFlow(holes), { code: 'section' });
 });
 
+test('an own undefined is kept apart from a missing key', () => {
+  const doc = fixture();
+  doc.blocks[0].level = undefined;
+  doc.blocks[2].boundFieldRefs = [undefined];
+  const flow = projectCanvasToDocFlow(doc);
+  assert.equal(Object.hasOwn(flow.blocks[0], 'level'), true);
+  assert.equal(Object.hasOwn(/** @type {object} */ (flow.blocks[2].boundFieldRefs), 0), true);
+  const split = splitFlowBlockAt(flow, { blockId: 'intro', offset: 1 }, 'part');
+  assert.equal(Object.hasOwn(split.state.blocks[1], 'level'), false);
+  assert.deepEqual(clampFlowCursor(flow, { blockId: 'end', offset: 9 }), { blockId: 'end', offset: 1 });
+});
+
 test('planted prototype members supply nothing and never run', () => {
   const doc = fixture(), flow = projectCanvasToDocFlow(doc);
   const cursor = { blockId: 'title', offset: 2 };

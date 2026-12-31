@@ -3,6 +3,7 @@
 // without a raw TypeError, and replacing a built-in after load changes nothing it draws.
 import { deepEqual, equal, notEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { SITE_CSS } from './page-css.js';
 import { catalogHtml } from './page-render-catalog.js';
 
 /** @typedef {Record<string, unknown>} Data */
@@ -55,6 +56,45 @@ test('keys polluted onto Object.prototype or Array.prototype supply no words, pa
   equal(Object.getPrototypeOf(handed[0]), null, 'the figure handed on has no prototype');
   equal('attrs' in handed[0], false);
   deepEqual({ ...handed[0] }, { src: 'https://img.example/a.png', type: 'figure' });
+});
+
+/** A proxy over `target` counting each trap by key into its own map in `all`. @param {object} target
+ * @param {Map<string, number>[]} all */
+function counted(target, all) {
+  const reads = new Map();
+  all[all.length] = reads;
+  /** @param {string} name @param {PropertyKey} [key] */
+  const tick = (name, key) => {
+    const at = key === undefined ? name : `${name}:${String(key)}`;
+    reads.set(at, (reads.get(at) ?? 0) + 1);
+  };
+  return new Proxy(target, {
+    get(t, key, r) { tick('get', key); return Reflect.get(t, key, r); },
+    has(t, key) { tick('has', key); return Reflect.has(t, key); },
+    ownKeys(t) { tick('ownKeys'); return Reflect.ownKeys(t); },
+    getOwnPropertyDescriptor(t, key) { tick('describe', key); return Reflect.getOwnPropertyDescriptor(t, key); },
+    getPrototypeOf(t) { tick('proto'); return Reflect.getPrototypeOf(t); },
+  });
+}
+
+test('the block, each part, each list and the options are described once, met twice or not, and never got', () => {
+  /** @type {Map<string, number>[]} */ const all = [];
+  const step = counted({ title: 'one', blocks: counted([{ type: 'paragraph' }], all) }, all);
+  const block = counted({ type: 'steps', steps: counted([step, step], all) }, all);
+  const options = counted({ ...opts(), at: counted(['s', 'b'], all) }, all);
+  const html = draw(block, options);
+  equal(html, `<ol data-block="b" ${OL}>` + '<li><p dir="auto"><strong>[one]</strong></p><c 0.0 paragraph></li>'
+    + '<li><p dir="auto"><strong>[one]</strong></p><c 1.0 paragraph></li></ol>');
+  equal(all.length, 6);
+  for (const reads of all) {
+    equal(reads.get('ownKeys'), 1, 'one key list per object');
+    for (const [key, n] of reads) {
+      ok(!/^(get|has|proto)/.test(key), `${key} ran`);
+      equal(n, 1, `${key} read ${n} times`);
+    }
+  }
+  for (const [i, key] of [[0, 'describe:length'], [1, 'describe:blocks'], [3, 'describe:steps'],
+    [4, 'describe:1'], [5, 'describe:escape']]) ok(all[/** @type {number} */ (i)].has(String(key)), `${i} ${key}`);
 });
 
 test('a getter on the block, a part or the options never runs and supplies nothing', () => {
@@ -140,4 +180,9 @@ test('built-ins replaced after load change nothing drawn', () => {
     }
   }
   deepEqual(after, before);
+});
+
+test('catalog eyebrows inherit the page ink, including nested ones', () => {
+  ok(draw({ type: 'eyebrow', text: 'News' }).includes('data-slot="agility-eyebrow"'));
+  ok(SITE_CSS.includes('[data-agility-page] [data-slot=agility-eyebrow] { color: inherit !important; }'));
 });

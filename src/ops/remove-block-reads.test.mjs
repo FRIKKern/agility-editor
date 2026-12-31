@@ -4,13 +4,12 @@ import { OpRefused } from './place.js';
 import { applyRemoveBlock, restoreRemovedBlock } from './remove-block.js';
 import { MAX_DEPTH } from './remove-block-read.js';
 
-const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys;
-const remove = Reflect.deleteProperty, ProxyCtor = Proxy, hasOwn = Object.hasOwn;
-
 /** @typedef {import('./remove-block.js').RestoreOp} RestoreOp */
 /** @typedef {Record<string, unknown>} Data */
 /** @typedef {import('../model/types.js').Section} Section */
 
+const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys;
+const remove = Reflect.deleteProperty, ProxyCtor = Proxy, hasOwn = Object.hasOwn;
 const section = () => /** @type {Section} */ (/** @type {unknown} */ ({ type: 'section', id: 's1', blocks: [
   { id: 'a', type: 'heading', heading: 'Reading order' }, { id: 'b', type: 'divider' }, { id: 'c', type: 'divider' },
 ], layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' },

@@ -143,6 +143,20 @@ test('a revoked or throwing proxy is no options and no block, and its error is l
   equal(touched, 0);
 });
 
+test('a list whose length says 0 but holds index 0 draws no question, its length read once', () => {
+  const reads = new Map();
+  const lying = counted(new Proxy([{ prompt: 'Hidden' }], {
+    get: (t, key, r) => key === 'length' ? 0 : Reflect.get(t, key, r),
+    getOwnPropertyDescriptor: (t, key) => key === 'length'
+      ? { value: 0, writable: true, enumerable: false, configurable: false } : Reflect.getOwnPropertyDescriptor(t, key),
+  }), reads);
+  const html = live({ ...form(), questions: lying });
+  equal(html.includes('Hidden'), false);
+  equal(html.includes('<dl'), false);
+  equal(reads.get('describe:length') ?? 0, 1);
+  equal(reads.get('get:length') ?? 0, 0);
+});
+
 test('an escaper that throws or answers no string leaves those words out', () => {
   let thrown = 0;
   const boom = () => { thrown += 1; throw new Error('escaper'); };

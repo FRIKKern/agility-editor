@@ -221,6 +221,43 @@ test('a wrong setting is named, with what it should be and never what it was', a
   }
 });
 
+test('the console says once that the styles are missing, and nothing when it can’t tell or all is there', async t => {
+  const said = t.mock.method(window.console, 'warn', () => {});
+  const mount = async () => { t.after((await mountAgilityEditor(container(t), { section: whole() })).destroy); };
+  await mount();
+  assert.equal(said.mock.callCount(), 0, 'jsdom draws nothing, so nobody can tell');
+
+  // From here on the canvas is drawn, with the styles in `has`.
+  const has = { layout: true, colours: true }, look = window.getComputedStyle;
+  const rects = window.Element.prototype.getClientRects;
+  window.Element.prototype.getClientRects = () => [new window.DOMRect(0, 0, 100, 100)];
+  window.getComputedStyle = (node, ...more) => new Proxy(look.call(window, node, ...more), { get(style, key) {
+    const canvas = node.dataset?.slot === 'agility-canvas';
+    if (canvas && key === 'display') return has.layout ? 'grid' : 'block';
+    if (canvas && key === 'getPropertyValue')
+      return name => name === '--ui-background' && has.colours ? '#fff' : style.getPropertyValue(name);
+    return typeof style[key] === 'function' ? style[key].bind(style) : style[key];
+  } });
+  t.after(() => { window.getComputedStyle = look; window.Element.prototype.getClientRects = rects; });
+  await mount();
+  assert.equal(said.mock.callCount(), 0, 'all is there');
+
+  Object.assign(has, { layout: false, colours: false });
+  const link = document.createElement('link');
+  Object.assign(link, { rel: 'stylesheet', href: '/late.css' });
+  document.head.append(link);
+  t.after(() => link.remove());
+  await mount();
+  assert.equal(said.mock.callCount(), 0, 'a stylesheet is on its way');
+  Object.defineProperty(link, 'sheet', { value: {} });
+  link.dispatchEvent(new Event('load'));
+  assert.deepEqual(said.mock.calls.map(({ arguments: [words] }) => words), [
+    'Agility: this page lacks the layout styles (`@agility/editor/css`) and BarkUI’s styles, so the editor '
+      + 'looks wrong. Load them as docs/SDK.md says under “Mount a workspace”.']);
+  await mount();
+  assert.equal(said.mock.callCount(), 1, 'a second bare editor adds no line');
+});
+
 test('a page without the marker for styles and parts is refused by editorAssets().html()', () => {
   const { html } = editorAssets();
   for (const page of ['<!doctype html><head></head>', '<head><!--barkui--></head>'])

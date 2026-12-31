@@ -121,3 +121,16 @@ test('a page that replaces built-ins, iterators or prototype setters changes no 
   }
   assert.deepEqual(snapshot(raw), before);
 });
+
+test('a proxied copy of the input merges exactly as the plain input does', () => {
+  const wrap = (/** @type {unknown} */ value) => {
+    if (value === null || typeof value !== 'object') return value;
+    const copy = Array.isArray(value) ? value.map(wrap) : Object.fromEntries(Object.entries(value).map(([k, v]) =>
+      [k, wrap(v)]));
+    return new Proxy(copy, { get() { throw new Error('get trap ran'); } });
+  };
+  const { base, left, right } = scenario();
+  const plain = mergeBlockRevisions(base, left, right, ['media']);
+  const proxied = mergeBlockRevisions(wrap(base), wrap(left), wrap(right), /** @type {never} */ (wrap(['media'])));
+  assert.deepEqual(proxied, plain);
+});

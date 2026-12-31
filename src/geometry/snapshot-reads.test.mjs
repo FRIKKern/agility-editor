@@ -77,6 +77,39 @@ test('a field Object.prototype supplies is not the grid\'s', () => {
   });
 });
 
+test('a track or a gap that is no finite number is not measured', () => {
+  const words = snapshot({ left: 0, cols: [40, 40], rows: [20], columnGap: '5', rowGap: '8' });
+  assert.equal(words.cg, 0);
+  assert.equal(words.rg, 0);
+  assert.deepEqual(words.colStart, [0, 40]);
+  assert.equal(words.pitch, 20);
+  for (const bad of ['40', NaN, Infinity, null, {}]) {
+    const m = snapshot({ left: 0, cols: [40, bad], rows: [bad], columnGap: 10 });
+    assert.deepEqual(m.cols, [], String(bad));
+    assert.deepEqual(m.colStart, [], String(bad));
+    assert.deepEqual(m.rows, [], String(bad));
+    assert.equal(m.rowMin, Infinity, String(bad));
+  }
+  assert.deepEqual(snapshot({ left: Infinity, cols: [40], rows: [20] }).colStart, [0]);
+  const list = snapshot({ left: 0, cols: { 0: 40, length: 1 }, rows: [20] });
+  assert.deepEqual(list.colStart, []);
+});
+
+test('edges that overflow to Infinity give no columns', () => {
+  const max = Number.MAX_VALUE;
+  for (const grid of [
+    { left: 0, cols: [max, max], rows: [20] },
+    { left: max, cols: [max], rows: [20] },
+    { left: 0, cols: [max, 1], rows: [20], columnGap: max },
+  ]) {
+    const m = snapshot(grid);
+    assert.deepEqual(m.cols, []);
+    assert.deepEqual(m.colStart, []);
+    assert.deepEqual(m.colEnd, []);
+  }
+  assert.equal(snapshot({ left: 0, cols: [], rows: [max], rowGap: max }).pitch, Infinity);
+});
+
 test('a gap after the last column is never added, so it cannot overflow the edges', () => {
   const max = Number.MAX_VALUE;
   const m = snapshot({ left: 0, cols: [max], rows: [20], columnGap: max });
@@ -86,6 +119,14 @@ test('a gap after the last column is never added, so it cannot overflow the edge
   const two = snapshot({ left: 0, cols: [40, 40], rows: [20], columnGap: 10 });
   assert.deepEqual(two.colStart, [0, 50]);
   assert.deepEqual(two.colEnd, [40, 90]);
+});
+
+test('a long row list is measured without spreading it into a call', () => {
+  const rows = new Array(1_000_000).fill(30);
+  rows[500_000] = 12;
+  const m = snapshot({ left: 0, cols: [40], rows, columnGap: 0, rowGap: 4 });
+  assert.equal(m.rowMin, 12);
+  assert.equal(m.pitch, 16);
 });
 
 test('replaced Array.prototype members do not change what is measured', () => {
@@ -116,6 +157,25 @@ test('no grid, a throwing proxy or a revoked proxy reads as no grid instead of t
     const m = snapshot({ left: 0, cols: list, rows: list, columnGap: 10, rowGap: 8 });
     assert.deepEqual(m, { ...EMPTY, cg: 10, rg: 8 });
   }
+});
+
+test('one list given as both cols and rows is read once, and both see the same tracks', () => {
+  let lengths = 0, items = 0;
+  const list = new Proxy([40], {
+    getOwnPropertyDescriptor(t, k) {
+      const entry = Reflect.getOwnPropertyDescriptor(t, k);
+      if (k === 'length') lengths += 1;
+      if (k === '0' && entry) entry.value = ++items * 40;
+      return entry;
+    },
+  });
+  const m = snapshot({ left: 0, cols: list, rows: list, columnGap: 10, rowGap: 8 });
+  assert.equal(lengths, 1);
+  assert.equal(items, 1);
+  assert.deepEqual(m.cols, [40]);
+  assert.deepEqual(m.rows, [40]);
+  assert.notEqual(m.cols, m.rows);
+  assert.equal(m.pitch, 48);
 });
 
 test('a negative track or gap is not measured, and the row step is never 0 or below', () => {

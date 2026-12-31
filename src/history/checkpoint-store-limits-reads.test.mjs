@@ -212,3 +212,16 @@ test('only undefined takes a default, and a refused call leaves caller data unfr
   assert.throws(() => pinCheckpoint(raw, 'absent', /** @type {boolean} */ (/** @type {unknown} */ ('yes'))),
     /^TypeError: id: unknown checkpoint$/);
 });
+
+test('refusals keep main\'s order and words', () => {
+  const { store, id } = save(stageOne());
+  const raw = JSON.parse(JSON.stringify(store));
+  raw.entries[0].pinned = 1;
+  assert.throws(() => pruneCheckpoints(raw, -1), /^TypeError: store\.entries\[0\]: invalid checkpoint entry$/);
+  assert.throws(() => save({ ...stageOne(), stage: 3 }), /^TypeError: snapshot: expected a Stage 1 or Stage 2/);
+  assert.throws(() => save({ ...stageOne(), extra: 1 }), /^TypeError: snapshot: Stage 1 requires/);
+  assert.throws(() => save({ [Symbol('s')]: 1 }), /^TypeError: snapshot: expected string keys$/);
+  assert.throws(() => save(() => 1), /^TypeError: snapshot: expected acyclic JSON data$/);
+  assert.throws(() => save(new Date()), /^TypeError: snapshot: expected acyclic JSON data$/);
+  assert.equal(loadCheckpoint(JSON.parse(JSON.stringify(store)), id)?.stage, 1);
+});

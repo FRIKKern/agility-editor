@@ -56,3 +56,8 @@ test('a pinned mobile composition keeps its own rhythm even when wide becomes a 
   assert.deepEqual(page.layout.frames.compact, mobile);
   assert.deepEqual(before, ['calc(var(--bark-grid-row-m, var(--agility-row-m)) / 8)', '0px']);
 });
+
+test('the script-free starter heading keeps the same wrapping as its measured lines', () => {
+  const html = renderLive({ section: startPage() }, null);
+  assert.equal(/<script\b|text-wrap:\s*pretty/i.test(html), false);
+});

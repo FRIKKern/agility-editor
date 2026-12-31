@@ -138,3 +138,12 @@ test('Array.prototype fills no hole in a caption list', () => {
   });
   deepEqual(html, ['<p dir="auto"></p>', '<p dir="auto">\nB</p>']);
 });
+
+test('a chain built from shared links stops at the depth limit however the links are met', () => {
+  /** @type {any[]} */ const chain = [{ text: 'Bottom' }];
+  for (let i = 0; i < 200000; i += 1) chain.push({ content: chain[i] });
+  /** @type {any[]} */ const blocks = [];
+  for (let i = 0; i < chain.length; i += 60) blocks.push(chain[i]);
+  throws(() => mailImage({ src: '/media/a.png', alt: 'Harbour', caption: { blocks } }, /** @type {any} */ ({})),
+    (/** @type {unknown} */ error) => error instanceof MailRenderRefusal);
+});

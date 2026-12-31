@@ -22,6 +22,24 @@ const page = (/** @type {unknown[]} */ ...blocks) => ({ blocks });
 /** @param {Anchor} anchor */
 const ranges = (anchor) => anchor.spans.map(({ blockId, start, end, quote }) => [blockId, start, end, quote]);
 
+test('each comment is its own tree copy: a shared part is not shared out, and every place is held to the cap', () => {
+  const body = paragraph('body', 'text');
+  const anchor = createCommentAnchor(body);
+  const replies = [{ body: 'Synthetic note.' }];
+  const out = reanchorComments([{ id: 'a', anchor, replies }, { id: 'b', anchor, replies }], page(body), page(body));
+  /** @type {{ body: string }[]} */ (out[0].replies)[0].body = 'Changed';
+  assert.equal(/** @type {{ body: string }[]} */ (out[1].replies)[0].body, 'Synthetic note.');
+  assert.equal(replies[0].body, 'Synthetic note.');
+  assert.notEqual(out[0].anchor, out[1].anchor);
+
+  let chain = /** @type {unknown} */ ('leaf');
+  for (let i = 0; i < 300; i++) chain = [chain];
+  let outer = chain;
+  for (let i = 0; i < 300; i++) outer = [outer];
+  assert.throws(() => reanchorComments([{ id: 'd', anchor, first: chain, again: outer }], page(body), page(body)),
+    /Comment data nests deeper than 512 levels/);
+});
+
 test('a removed block is not found through an Array.prototype index getter', () => {
   const body = paragraph('body', 'text');
   const comments = [{ id: 'b', anchor: createCommentAnchor(body) }];
@@ -55,6 +73,13 @@ test('a span keeps its context only as strings: a proxy or missing prefix or suf
   assert.equal(ran, 0);
 });
 
+test('a list whose own keys come back in reverse order still reads as the same list', () => {
+  const body = paragraph('body', 'text');
+  const blocks = new Proxy([body], { ownKeys: (t) => Reflect.ownKeys(t).reverse() });
+  const [kept] = reanchorComments([{ id: 'b', anchor: createCommentAnchor(body) }], { blocks }, page(body));
+  assert.deepEqual(kept.anchor, { kind: 'block', blockId: 'body' });
+});
+
 test('the budget charges every caller key and visit to the exact step, and none of the module\'s own work', () => {
   const keys = Array.from({ length: STEPS }, (_, i) => `k${i}`);
   /** @param {number} n */
@@ -76,15 +101,4 @@ test('the budget charges every caller key and visit to the exact step, and none 
     assert.throws(() => call(STEPS - 64), over);
   }
   assert.equal(Array.prototype.length, 0);
-});
-
-test('each comment is its own tree copy: a shared part is not shared out', () => {
-  const body = paragraph('body', 'text');
-  const anchor = createCommentAnchor(body);
-  const replies = [{ body: 'Synthetic note.' }];
-  const out = reanchorComments([{ id: 'a', anchor, replies }, { id: 'b', anchor, replies }], page(body), page(body));
-  /** @type {{ body: string }[]} */ (out[0].replies)[0].body = 'Changed';
-  assert.equal(/** @type {{ body: string }[]} */ (out[1].replies)[0].body, 'Synthetic note.');
-  assert.equal(replies[0].body, 'Synthetic note.');
-  assert.notEqual(out[0].anchor, out[1].anchor);
 });

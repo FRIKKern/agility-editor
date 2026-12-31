@@ -56,6 +56,16 @@ test('an object met twice in one proposal is read once: one prototype, one key l
   assert.notEqual(third.area, fourth.area);
 });
 
+test('one object in both the proposal and the section is read once for the call', () => {
+  const area = counted([1, 2, 4, 12]);
+  const section = createM1Page();
+  const places = /** @type {Record<string, { area: unknown }>} */ (section.layout.frames.wide.places);
+  places.h1 = { area: area.proxy };
+  const gate = gateProposal(section, propose(place(area.proxy)));
+  assert.equal(gate.ok, true, JSON.stringify(gate));
+  onceEach(area.counts);
+});
+
 test('options are read once each, as own data: no getter runs and no prototype key is an option', () => {
   const options = counted({ rev: '0', docId: 'home' });
   const gate = gateProposal(createM1Page(), propose(patch({ text: 'Words.' })), /** @type {object} */ (options.proxy));
@@ -93,6 +103,24 @@ test('a label or a revision only Object.prototype holds is no part of the propos
   }
   const own = gateProposal(createM1Page(), { actor: AGENT, docId: 'drafts.home', ops: [patch({ text: 'Words.' })] });
   assert.equal(own.ok && own.review.label, 'Agent proposal');
+});
+
+test('an object met again is charged its keys again, so a shared record past the step budget is one finding', () => {
+  // 1,000 keys listed once and 600 places that hold the record: about 600,000 visits and 2,600 keys read. Only a
+  // memo hit's charge for its keys, about 600,000 more, takes the call past 1,000,000.
+  /** @type {Record<string, number>} */ const record = {};
+  for (let i = 0; i < 1000; i++) record[`k${i}`] = i;
+  const places = Array.from({ length: 600 }, () => record);
+  const found = findings(gateProposal(createM1Page(), { ...propose(patch({ text: 'Words.' })), extra: places }));
+  assert.equal(found.length, 1);
+  assert.equal(found[0].code, 'data');
+  assert.equal(found[0].path, 'proposal');
+  assert.match(found[0].message, /over \d+ reads/);
+  // Half as many places stay inside the budget, and the budget is the call's own: the next call starts afresh.
+  const inside = findings(gateProposal(createM1Page(), { ...propose(patch({ text: 'Words.' })),
+    extra: places.slice(0, 300) }));
+  assert.deepEqual(inside.map(({ code }) => code), ['proposal-field']);
+  assert.equal(gateProposal(createM1Page(), propose(patch({ text: 'Words.' }))).ok, true);
 });
 
 test('every key of a list is checked before an item is described: a stray key or a hole is refused unasked', () => {

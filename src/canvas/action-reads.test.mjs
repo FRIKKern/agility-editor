@@ -44,6 +44,18 @@ const stubbed = (block) => {
   return `${localName} ${href} ${dataset.slot} ${textContent} ${events}[${style.cssText}]`;
 };
 
+/** A proxy over `target` counting each trap by key. @param {object} target @param {Map<string, number>} reads */
+function counted(target, reads) {
+  /** @param {string} name @param {PropertyKey} key */
+  const tick = (name, key) => reads.set(`${name}:${String(key)}`, (reads.get(`${name}:${String(key)}`) ?? 0) + 1);
+  return new Proxy(target, {
+    get(t, key, r) { tick('get', key); return Reflect.get(t, key, r); },
+    has(t, key) { tick('has', key); return Reflect.has(t, key); },
+    ownKeys(t) { tick('ownKeys', ''); return Reflect.ownKeys(t); },
+    getOwnPropertyDescriptor(t, key) { tick('describe', key); return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
+}
+
 test('fields polluted onto Object.prototype, and setters on Array.prototype, reach no link, words or style', () => {
   const proto = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Object.prototype));
   const arrays = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (Array.prototype));
@@ -86,6 +98,21 @@ test('a getter on the block or its binding never runs and supplies nothing', () 
   equal(hint(block), 'No URL yet 1');
   equal(shape(bound), 'a null agility-action Label []', 'a binding whose field is a getter is none');
   equal(runs, 0);
+});
+
+test('each call lists the block and its binding once, describes each key once and runs no get', () => {
+  for (const call of [
+    (/** @type {unknown} */ b) => draw(b, 'L'),
+    (/** @type {unknown} */ b) => actionHref(asBlock(b)),
+    (/** @type {unknown} */ b) => hint(b),
+  ]) {
+    /** @type {Map<string, number>} */ const reads = new Map();
+    const binding = counted({ field: 'link', mode: 'link' }, reads);
+    call(counted({ type: 'action', text: 'Go', tone: 'lead', binding }, reads));
+    const seen = [...reads].map(([key, n]) => `${key}=${n}`).sort().join(' ');
+    equal(seen, 'describe:binding=1 describe:field=1 describe:mode=1 describe:text=1 describe:tone=1 '
+      + 'describe:type=1 ownKeys:=2');
+  }
 });
 
 test('a revoked or throwing proxy, as the block or its binding, throws nothing and draws an empty link', () => {

@@ -46,8 +46,6 @@ function accessors(owner, names, touched, body) {
   }
 }
 
-// Taken before any test plants anything, so every planted member is put back with what was there.
-
 const meta = '<meta name="color-scheme" content="light dark">';
 const ink = ['#', 'f3f3f3'].join(''), paper = ['#', '242424'].join('');
 const paint = 'color: var(--bark-ink); background-color: var(--ui-paper);';
@@ -184,4 +182,10 @@ test('whitespace, unclosed comments and escaped quotes in CSS are read in linear
     // The quadratic scans took about 0.5 s at 24,000 characters, so minutes here; linear work takes milliseconds.
     equal(performance.now() - started < 2000, true, html.slice(0, 40));
   }
+});
+
+test('CSS characters count against the step budget, so a huge sheet is unreadable', () => {
+  const html = `<${css}>${' '.repeat(MAX_STEPS)}a{width:auto}</${css}>${open}${table}${close}`;
+  deepEqual(codes(html), ['mail-html', 'gmail-clip']);
+  deepEqual(codes(good), []);
 });

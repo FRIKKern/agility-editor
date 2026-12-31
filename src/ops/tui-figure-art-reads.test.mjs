@@ -63,6 +63,13 @@ test('fg and bg accessors on Object.prototype never run while a row is read', ()
   equal(calls, 0);
 });
 
+test('a replaced Object.create changes no art and no row', () => {
+  let cells;
+  planted(Object, { create: value(trap) }, () => { cells = readArtRow(ROW); });
+  deepEqual(cells, CELLS);
+  deepEqual(artWith(Object, { create: value(trap) }), baseline);
+});
+
 test('replaced String.prototype methods change no art', () => {
   deepEqual(artWith(String.prototype,
     { split: value(trap), indexOf: value(trap), slice: value(trap), repeat: value(trap) }), baseline);
@@ -70,6 +77,18 @@ test('replaced String.prototype methods change no art', () => {
 
 test('a replaced Array.prototype.map changes no art', () => {
   deepEqual(artWith(Array.prototype, { map: value(() => []) }), baseline);
+});
+
+test('a replaced global Number never reads a colour code', () => {
+  const SavedNumber = Number;
+  const number = new Proxy(SavedNumber, {
+    apply(target, self, args) {
+      if (typeof args[0] === 'string') throw trapError;
+      return Reflect.apply(target, self, args);
+    },
+  });
+  deepEqual(artWith(globalThis, { Number: value(number) }), baseline);
+  equal(globalThis.Number, SavedNumber);
 });
 
 test('replaced RegExp.prototype test and exec never refuse an art source', () => {

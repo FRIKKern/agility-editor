@@ -105,6 +105,44 @@ test('requires a static substitute for a declared interactive widget', () => {
   assert.equal(evaluateMailMatrix({ html, blocks: [{ id: 'survey' }] }).ok, true);
 });
 
+test('Gmail accepts the exact clip limit and blocks one extra UTF-8 byte on both clients', () => {
+  assert.equal(GMAIL_CLIP_LIMIT_BYTES, 102_400);
+  const prefix = html.replace('News', '猫🐕');
+  const padded = prefix + ' '.repeat(GMAIL_CLIP_LIMIT_BYTES - Buffer.byteLength(prefix));
+  assert.ok(padded.length < GMAIL_CLIP_LIMIT_BYTES);
+  for (const delta of [-1, 0, 1]) {
+    const sample = delta < 0 ? padded.slice(0, -1) : padded + ' '.repeat(delta);
+    const result = evaluateMailMatrix({ html: sample });
+    assert.equal(result.ok, delta <= 0);
+    assert.deepEqual(result.gmail, {
+      bytes: GMAIL_CLIP_LIMIT_BYTES + delta, limitBytes: GMAIL_CLIP_LIMIT_BYTES,
+      remainingBytes: 0 - delta, clipped: delta > 0,
+    });
+    assert.deepEqual(diagnosticKeys(result.blockers),
+      delta > 0 ? gmailIds.map((client) => [client, 'gmail-clip', 'html']) : []);
+  }
+});
+
+test('blocks an out-of-range stack, unsafe cells and an invalid Outlook wrapper', () => {
+  assert.equal(MAIL_STACK_WIDTH_PX, 600);
+  const cap = `max-width: ${MAIL_STACK_WIDTH_PX}px`;
+  assert.equal(evaluateMailMatrix({ html: html.replace(cap, 'max-width: 540px') }).ok, true);
+  const wide = html.replace(cap, `max-width: ${MAIL_STACK_WIDTH_PX + 1}px`);
+  for (const sample of [wide, html.replace(cap, 'max-width: 100%'), html.replace('</td></tr></table>' + close,
+    '</td><td>Another cell</td></tr></table>' + close)]) {
+    const result = evaluateMailMatrix({ html: sample });
+    assert.equal(result.stackWidthLimitPx, MAIL_STACK_WIDTH_PX);
+    assert.equal(result.ok, false);
+    assert.deepEqual(diagnosticKeys(result.blockers), [['all', 'mail-safe-stack', 'html.body']]);
+    assert.match(result.blockers[0].recommendation, /600px/);
+  }
+  for (const sample of [stack, html.replace(`width="${MAIL_STACK_WIDTH_PX}"`, `width="${MAIL_STACK_WIDTH_PX + 1}"`)]) {
+    const result = evaluateMailMatrix({ html: sample });
+    assert.equal(result.ok, false);
+    assert.deepEqual(diagnosticKeys(result.blockers), [['outlook-desktop', 'outlook-mso-wrap', 'html.body']]);
+  }
+});
+
 test('rejects malformed checkpoints and undeclared feature names with source paths', () => {
   assert.deepEqual(diagnosticKeys(evaluateMailMatrix(null).blockers), [['all', 'mail-matrix-input', 'input']]);
   const badSurface = evaluateMailMatrix({ surface: 'web', html });

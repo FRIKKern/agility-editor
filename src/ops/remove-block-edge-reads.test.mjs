@@ -3,12 +3,14 @@ import { test } from 'node:test';
 import { isMainThread, parentPort, Worker } from 'node:worker_threads';
 import { OpRefused } from './place.js';
 import { applyRemoveBlock, closeEmptyRows, restoreRemovedBlock } from './remove-block.js';
+import { MAX_DEPTH } from './remove-block-read.js';
 
-const ProxyCtor = Proxy;
 /** @typedef {import('./remove-block.js').RestoreOp} RestoreOp */
 /** @typedef {import('../model/types.js').Section} Section */
 /** @typedef {Record<string, unknown>} Data */
 /** @typedef {import('../model/types.js').Place} Place */
+
+const ProxyCtor = Proxy;
 // The row test runs this file in a worker, which only closes the rows and posts them, so a hang can be cut off.
 const it = isMainThread ? test : () => {};
 if (!isMainThread) {
@@ -21,6 +23,7 @@ const section = () => /** @type {Section} */ (/** @type {unknown} */ ({ type: 's
 ], layout: { mode: 'place', grid: { row: 'token:row.m', gap: 'token:gap.m' },
   frames: { wide: { cols: 12, ref: true, places: { a: { area: [1, 1, 2, 3] } } } }, relations: [] } }));
 const op = (/** @type {object} */ more = {}) => ({ op: 'remove-block', id: 'b', ...more });
+const ids = (/** @type {{ section: Section }} */ r) => r.section.blocks.map((b) => b.id);
 
 /** `whole` with an object for its id. @param {Section} whole */
 const idless = (whole) => /** @type {Section} */ (/** @type {unknown} */ ({ ...whole, id: {} }));
@@ -31,6 +34,13 @@ function refusal(run) {
   try { run(); } catch (error) { caught = error; }
   ok(caught instanceof OpRefused, `expected an OpRefused, got ${caught}`);
   return /** @type {OpRefused} */ (caught).code;
+}
+
+/** `height` objects nested under `next`, ending at `end`. @param {number} height @param {unknown} end */
+function chain(height, end) {
+  /** @type {unknown} */ let node = end;
+  for (let i = 0; i < height; i++) node = { next: node };
+  return node;
 }
 
 /** A proxy over `target` that counts each trap it runs in `reads`. @param {object} target
@@ -45,6 +55,22 @@ function counted(target, reads) {
   }
   return new ProxyCtor(target, handler);
 }
+
+it('an op the section also holds is described once, and a shallow op\'s values are charged too', () => {
+  /** @type {Record<string, number>} */ const reads = {};
+  const shared = counted(op({ section: 's1' }), reads), held = section();
+  /** @type {Data} */ (held.blocks[2]).note = shared;
+  deepEqual(ids(applyRemoveBlock(held, shared)), ['a', 'c']);
+  equal(reads.ownKeys, 1);
+  equal(reads.getPrototypeOf, 1);
+  equal(reads.getOwnPropertyDescriptor, 3);
+  equal(reads.get, undefined);
+  /** @type {Data} */ const fenced = op();
+  for (let i = 0; i < 40000; i++) fenced[`f${i}`] = i;
+  equal(refusal(() => applyRemoveBlock(section(), fenced)), 'op');
+  for (let i = 0; i < 20000; i++) delete fenced[`f${i}`];
+  deepEqual(ids(applyRemoveBlock(section(), fenced)), ['a', 'c']);
+});
 
 it('a sparse list or one with a fractional length is refused as unreadable, not passed or thrown', () => {
   const holey = section();
@@ -83,6 +109,18 @@ it('a function or callable proxy as the op section is refused as a section, by r
   equal(refusal(() => restoreRemovedBlock(local.section, /** @type {RestoreOp} */ (/** @type {unknown} */ (aimed)))),
     'section');
   deepEqual(reads, {});
+});
+
+it('an empty object at the depth cap passes in either order, one with a value under it fails in either', () => {
+  for (const leaf of [() => ({}), () => ({ k: 1 })]) {
+    for (const order of [['deep', 'near'], ['near', 'deep']]) {
+      const end = leaf(), held = section(), holder = /** @type {Data} */ (held.blocks[2]);
+      for (const key of order) holder[key] = key === 'near' ? end : chain(MAX_DEPTH - 3, end);
+      const run = () => applyRemoveBlock(held, op());
+      if (Object.keys(end).length) equal(refusal(run), 'section', order.join(' then '));
+      else deepEqual(ids(run()), ['a', 'c'], order.join(' then '));
+    }
+  }
 });
 
 it('closing rows past 2^53 ends, and moves the block up by whole rows', async () => {

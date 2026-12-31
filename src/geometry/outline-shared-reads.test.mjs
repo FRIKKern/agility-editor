@@ -9,6 +9,27 @@ const heading = (id, level, text) => ({ type: 'heading', id, level, heading: tex
 /** @param {string} id @param {any[]} blocks @returns {any} */
 const section = (id, ...blocks) => ({ type: 'section', id, blocks });
 
+test('a list whose own keys are not exactly its indices and length is no list', () => {
+  const keyed = (/** @type {(string | symbol)[]} */ keys) => computeOutlineReadingOrder(
+    /** @type {any} */ ({ blocks: new Proxy([heading('b', 1, 'B')], { ownKeys: () => keys }) }));
+  assert.deepEqual(keyed(['0', 'length']), ['b']);
+  for (const bad of ['01', '-0', '0.5', '-1', '1', '+0', ' 0', '0x0', Symbol('0')]) {
+    assert.deepEqual(keyed([bad, 'length']), [], String(bad));
+  }
+});
+
+test('a length that is no whole count from 0 to 2^32 - 1 makes no list', () => {
+  for (const length of [-1, 1.5, NaN, Infinity, 2 ** 32, '1']) {
+    const list = new Proxy([], {
+      getOwnPropertyDescriptor: (t, key) => (key === 'length'
+        ? { value: length, writable: true, enumerable: false, configurable: false }
+        : Reflect.getOwnPropertyDescriptor(t, key)),
+      ownKeys: () => ['length'],
+    });
+    assert.deepEqual(computeOutlineReadingOrder(/** @type {any} */ ({ blocks: list })), [], String(length));
+  }
+});
+
 test('two headings bound to one field read it once, so a changing trap cannot split them', () => {
   let asked = 0, got = 0;
   const hero = new Proxy({ title: 'One' }, {

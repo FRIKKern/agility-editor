@@ -192,6 +192,20 @@ test('decodes scheme separators and fragment markers in mail attributes', () => 
   assert.deepEqual(codes(quoted), []);
 });
 
+test('applies HTML numeric reference replacements and decodes attributes once', () => {
+  const base = rawMail([heading('first', 'chapter'), next]);
+  const cases = [
+    ['&#0;', '\uFFFD'], ['&#xD800;', '\uFFFD'], ['&#x110000;', '\uFFFD'], ['&#999999999999999999999;', '\uFFFD'],
+    ['&#128;', '€'], ['&#x85;', '…'], ['&#x9F;', 'Ÿ'], ['&#x1F43E;', '🐾'], ['&#x10FFFF;', '\u{10FFFF}'],
+    ['&copy;', '©'], ['&amp;nbsp;', '&nbsp;'],
+  ];
+  for (const [entity, decoded] of cases) {
+    const linked = base.replace('href="/next"', `href="#${encodeURIComponent(decoded)}"`);
+    assert.deepEqual(codes(linked.replace('id="chapter"', `id="${entity}"`)), [], entity);
+  }
+  assert.deepEqual(codes(base.replace('href="/next"', 'href="/a&amp;nbsp;b"')), []);
+});
+
 test('retains markup errors for malformed references and rejects stray names as targets', () => {
   const base = rawMail([heading('first', 'chapter'), next]);
   for (const malformed of ['&unknown;', '&nbsp', '&#160', '&#;', '&#xG0;']) {

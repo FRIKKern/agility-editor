@@ -88,6 +88,29 @@ test('setters planted on Object.prototype and Array.prototype never run, and eve
   assert.deepEqual(got, [want, suggest(s, 'wide')]);
 });
 
+test('replaced Array, Map and Set members and a replaced structuredClone decide nothing', () => {
+  const s = section(places()), want = [repair(s, 'wide'), repair(s, 'compact', { derived: derived() }),
+    suggest(section(places(), []), 'wide')];
+  /** @type {[object, (string | symbol)[]][]} */
+  const swaps = [[Array.prototype, ['push', 'map', 'flatMap', 'sort', 'toSorted', 'some', 'every', 'includes',
+    'concat', 'slice', 'find', 'fill', 'entries', Symbol.iterator]], [Map.prototype, ['get', 'set', 'has', 'values']],
+  [Set.prototype, ['has', 'add', Symbol.iterator]], [globalThis, ['structuredClone']]];
+  /** @type {[object, string | symbol, PropertyDescriptor][]} */ const saved = [];
+  for (const [proto, keys] of swaps) {
+    for (const key of keys) saved.push([proto, key, Object.getOwnPropertyDescriptor(proto, key)]);
+  }
+  const value = () => { throw new Error('swapped'); }, n = saved.length;
+  /** @type {unknown} */ let got;
+  // Indexed loops only: destructuring would call the swapped iterator.
+  try {
+    for (let i = 0; i < n; i++) Reflect.defineProperty(saved[i][0], saved[i][1], { configurable: true, value });
+    got = [repair(s, 'wide'), repair(s, 'compact', { derived: derived() }), suggest(section(places(), []), 'wide')];
+  } finally {
+    for (let i = 0; i < n; i++) Reflect.defineProperty(saved[i][0], saved[i][1], saved[i][2]);
+  }
+  assert.deepEqual(got, want);
+});
+
 test('revoked and throwing proxies read as no object and never throw', () => {
   const { proxy: revoked, revoke } = Proxy.revocable({}, {});
   revoke();
@@ -103,6 +126,45 @@ test('revoked and throwing proxies read as no object and never throw', () => {
     assert.deepEqual(repair(s, 'wide'), []);
     assert.deepEqual(repair(section(places()), 'compact', { derived: bad }), []);
   }
+});
+
+test('each object is listed once and each key described once, with no get, across all arguments', () => {
+  /** @type {Map<object, number>} */ const lists = new Map();
+  /** @type {Map<string, number>} */ const describes = new Map();
+  let gets = 0, ids = 0;
+  /** @type {WeakMap<object, object>} */ const proxies = new WeakMap();
+  /** @param {unknown} value @returns {unknown} */
+  const wrap = (value) => {
+    if (value === null || typeof value !== 'object') return value;
+    if (proxies.has(value)) return proxies.get(value);
+    const id = ids++, proxy = new Proxy(value, {
+      ownKeys(t) { lists.set(t, (lists.get(t) ?? 0) + 1); return Reflect.ownKeys(t); },
+      getOwnPropertyDescriptor(t, k) {
+        const key = `${id}:${String(k)}`;
+        describes.set(key, (describes.get(key) ?? 0) + 1);
+        const entry = Reflect.getOwnPropertyDescriptor(t, k);
+        return entry && 'value' in entry && entry.configurable ? { ...entry, value: wrap(entry.value) } : entry;
+      },
+      get(t, k, r) { gets += 1; return Reflect.get(t, k, r); },
+    });
+    proxies.set(value, proxy);
+    return proxy;
+  };
+  const s = section(places()), want = repair(s, 'compact', { derived: derived() });
+  const shared = derived(), p = wrap(s);
+  const frames = /** @type {{ layout: { frames: { wide: unknown } } }} */ (/** @type {unknown} */ (s)).layout.frames;
+  /** Runs one call and checks its own counts: each object listed once, each key described once, no get.
+   * @param {() => unknown} call */
+  const once = (call) => {
+    lists.clear();
+    describes.clear();
+    gets = 0;
+    const out = call(), counts = [gets, ...lists.values(), ...describes.values()];
+    assert.ok(lists.size > 0 && counts[0] === 0 && counts.every((n, i) => i === 0 || n === 1), `${counts}`);
+    return out;
+  };
+  assert.deepEqual(once(() => repair(p, 'compact', wrap({ derived: shared }))), want);
+  assert.deepEqual(once(() => repair(p, wrap(frames.wide))), [OP]);
 });
 
 test('a list counts only when it holds exactly its own data indexes and length', () => {

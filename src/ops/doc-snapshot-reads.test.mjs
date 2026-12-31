@@ -3,6 +3,7 @@
 // would read more than STEPS values and keys is refused, memo hits included.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { decodeDocSnapshot, encodeDocSnapshot, migrateSnapshotVersion } from './doc-snapshot.js';
 
 const STEPS = 1000000;
 const REFUSAL = /^Invalid document snapshot: /;
@@ -62,6 +63,33 @@ test('refuses a callable before any of its traps fires', () => {
   assert.equal(fired, 0);
 });
 
+test('refuses a list whose own keys lie before describing any item', () => {
+  let described = 0;
+  /** @param {unknown[]} target @param {(string | symbol)[]} keys */
+  const lying = (target, keys) => new Proxy(target, {
+    ownKeys: () => keys,
+    getOwnPropertyDescriptor: (t, key) => {
+      if (key !== 'length') described++;
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+  });
+  const lists = [
+    lying(['a'], ['length', '5']), // an index past the length, the count still length + 1
+    lying(['a', 'b'], ['0', 'length', 'x']), // a stray key in place of index 1
+    lying(['a', 'b'], ['0', 'length', Symbol.iterator]),
+    lying(['a'], ['0', 'length', '01']), // not a canonical index
+  ];
+  for (let i = 0; i < lists.length; i++) {
+    assert.throws(() => migrateSnapshotVersion({ doc: { list: lists[i] }, version: 2 }), /dense JSON array/);
+  }
+  assert.equal(described, 0);
+  // A listed index with no descriptor refuses the list at that index.
+  const missing = new Proxy(['a', 'b'], {
+    getOwnPropertyDescriptor: (t, key) => (key === '1' ? undefined : Reflect.getOwnPropertyDescriptor(t, key)),
+  });
+  assert.throws(() => encodeDocSnapshot({ doc: { missing } }), /snapshot\.doc\.missing\[1\] needs enumerable data/);
+});
+
 /** What the reader charges for `value`, each object's cost counted once: a visit, its own keys, its members.
  * @param {unknown} value @param {Map<object, number>} [seen] @returns {number} */
 function cost(value, seen = new Map()) {
@@ -114,7 +142,6 @@ test('charges memo hits to one budget per call, and refuses one read past it', (
   // Each call has its own budget: the edge still passes after a refusal.
   assert.doesNotThrow(() => migrateSnapshotVersion(edge, 2));
 });
-import { decodeDocSnapshot, encodeDocSnapshot, migrateSnapshotVersion } from './doc-snapshot.js';
 
 test('names the same too-deep member when a subtree read shallow is reused deep', () => {
   /** @param {number} levels */

@@ -3,7 +3,7 @@
 // RangeError of the call's own instead of the stack's or after exponential work.
 import { equal, ok, throws } from 'node:assert/strict';
 import { test } from 'node:test';
-import { MAX_DEPTH, MAX_STEPS, charge, steps } from './mail-plain-read.js';
+import { MAX_DEPTH, MAX_STEPS, charge, snapshot, steps } from './mail-plain-read.js';
 import { plainText } from './mail-plain-text.js';
 
 const TOO = /too large or too deep/;
@@ -20,6 +20,25 @@ test('a document nested within the cap reads, one past it stops with the call\'s
   equal(plainText(nested(MAX_DEPTH / 2 - 2), {}), 'Deep down');
   throws(() => plainText(nested(MAX_DEPTH), {}), TOO);
   throws(() => plainText(nested(100000), {}), TOO);
+});
+
+test('one value shared at every level costs what walking it again would, so a doubling graph stops early', () => {
+  /** @type {unknown} */ let node = { type: 'paragraph', text: 'x' };
+  for (let i = 0; i < 40; i++) node = { type: 'section', blocks: [node, node] };
+  const start = Date.now();
+  throws(() => plainText({ blocks: [node] }, {}), TOO);
+  ok(Date.now() - start < 5000);
+  // A shallow shared value met only a few times still reads.
+  const shared = { type: 'paragraph', text: 'Same' };
+  equal(plainText({ blocks: [shared, shared, shared] }, {}), 'Same\n\nSame\n\nSame');
+});
+
+test('a memo hit holds the depth its first read reached, wherever it is met again', () => {
+  /** @type {Record<string, unknown>} */ let deep = { v: 1 };
+  for (let i = 0; i < MAX_DEPTH - 2; i++) deep = { n: deep };
+  const own = snapshot(steps());
+  ok(own(deep));
+  throws(() => own({ a: { b: { c: deep } } }), TOO);
 });
 
 test('a long flat list and a field graph that doubles each hop stop at the step budget', () => {

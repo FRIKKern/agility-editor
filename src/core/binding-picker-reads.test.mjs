@@ -108,6 +108,20 @@ test('a hole is refused even when Array.prototype plants the index', () => {
   assert.equal(Array.prototype.length, 0);
 });
 
+test("a list's shape is settled before any item is described", () => {
+  let items = 0;
+  const blocks = new Proxy([], {
+    ownKeys: () => ['0', 'length'],
+    getOwnPropertyDescriptor: (t, k) => {
+      if (k !== 'length') items++;
+      return k === 'length' ? Reflect.getOwnPropertyDescriptor(t, k)
+        : { value: target(), writable: true, enumerable: true, configurable: true };
+    },
+  });
+  assert.throws(() => reduce(stateOf(blocks), null, OPEN), /^TypeError: binding picker: /);
+  assert.equal(items, 0);
+});
+
 test('a cycle copies as no value where it comes back, and the result never aliases the caller', () => {
   /** @type {Record<string, unknown>} */ const doc = { old: 'Old', next: 'Next' };
   doc.self = doc;
@@ -136,6 +150,12 @@ test('a state past DEPTH is a RangeError, also when a reused copy lands deeper',
     section: { blocks: [{ ...target(), extra: { more: shared } }] } };
   assert.throws(() => reduce(state, null, OPEN), RangeError);
   assert.throws(() => plan(state, pick()), RangeError);
+});
+
+test('a primitive past DEPTH is a RangeError as much as a record', () => {
+  // state 0, doc 1, deep 2: chain(n) puts its leaf number at depth n + 2.
+  assert.ok(reduce(stateOf(undefined, undefined, { deep: chain(DEPTH - 2) }), null, OPEN));
+  assert.throws(() => reduce(stateOf(undefined, undefined, { deep: chain(DEPTH - 1) }), null, OPEN), RangeError);
 });
 
 test('a state past STEPS is a RangeError, and each call has its own budget', () => {

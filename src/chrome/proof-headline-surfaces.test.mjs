@@ -12,9 +12,25 @@ import { mountSurfaceParity } from './surface-parity.js';
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 const matches = { state: 'matches', differences: [] };
+const unchecked = { state: 'unchecked', differences: [] };
 const differs = (/** @type {number} */ count) =>
   ({ state: 'differs', differences: Array(count).fill({ message: 'x' }) });
 const clean = { status: 'pass', rev: '1', laws: [], diffs: [320, 1440].map((width) => ({ width, changed_px: 0 })) };
+
+test('the headline says clean once for every clean surface, then what differs elsewhere', () => {
+  equal(surfacesHeadline(CLEAN, { email: matches, tui: matches }), 'Clean on Web, Email and Terminal');
+  equal(surfacesHeadline(CLEAN, { email: differs(2), tui: differs(1) }),
+    'Clean on Web · Email: 2 differences from Web · Terminal: 1');
+  equal(surfacesHeadline(CLEAN, { email: matches, tui: differs(3) }),
+    'Clean on Web and Email · Terminal: 3 differences from Web');
+  equal(surfacesHeadline(CLEAN_WITH_GAPS, { email: differs(1), tui: matches }),
+    'Clean on Web and Terminal, with gaps · Email: 1 difference from Web');
+  equal(surfacesHeadline(CLEAN, { email: { ...differs(1), blocked: true }, tui: matches }),
+    'Clean on Web and Terminal · Email can’t be built');
+  equal(surfacesHeadline(CLEAN, { email: unchecked, tui: { state: 'failed', differences: [] } }),
+    'Clean on Web · Email and Terminal not checked');
+  equal(surfacesHeadline(CLEAN, undefined), CLEAN, 'no surface comparison: the Web headline alone');
+});
 
 test('a link to a missing link target is a problem on Web, so the headline never says Web is clean', () => {
   const dead = ['Action “Top” links to #gone, but no heading on this page has that link target.'];

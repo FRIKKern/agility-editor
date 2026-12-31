@@ -1,4 +1,7 @@
-// The surface parity audit ends on a page that holds itself, and reads shared parts once.
+// The surface parity audit reads the Web document, the projection and the options as own data, once per call, with
+// built-ins taken at load: a getter, a polluted prototype, a hostile or revoked proxy, a list with an extra key, a
+// cycle, a shared chain, a replaced built-in or a planted index setter cannot steer the audit or throw a raw TypeError.
+// Every fixture is synthetic, and every change is undone in finally.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { auditSurfaceParity } from './surface-parity.js';

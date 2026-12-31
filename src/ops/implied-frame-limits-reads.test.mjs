@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { storeImplied as store, takeOutImplied as takeOut } from './implied-frame.js';
-import { MAX_DEPTH, charge, read, reader } from './implied-frame-read.js';
+import { MAX_DEPTH, charge, copy, read, reader } from './implied-frame-read.js';
 
 /** Caller data past the declared types. @param {unknown} value @returns {never} */
 const as = (value) => /** @type {never} */ (value);
@@ -71,6 +71,19 @@ test('an object a trap makes unreadable is asked once per call, and a failed lis
   assert.throws(() => read(r, list, MAX_DEPTH), (e) => e === r.stop, 'its length is charged one level deeper');
 });
 
+test('memo hits are charged their keys and a list its length at one level deeper', () => {
+  const r = reader(), list = [1, 2], record = { a: 1, [Symbol('s')]: 2 };
+  read(r, list, 0);
+  read(r, record, 0);
+  const before = r.steps;
+  read(r, list, 0);
+  assert.equal(r.steps - before, 1 + 3 + 1, 'visit, 0, 1 and length keys, and the length step');
+  read(r, record, 0);
+  assert.equal(r.steps - before, 5 + 1 + 2, 'a symbol key is charged too');
+  assert.throws(() => read(r, list, MAX_DEPTH), (e) => e === r.stop);
+  assert.notEqual(reader().stop, r.stop, 'each reader has its own stop token');
+});
+
 test('built-ins replaced after load change no answer', () => {
   const saved = [[Reflect, 'ownKeys'], [Reflect, 'getOwnPropertyDescriptor'], [Reflect, 'defineProperty'],
     [Reflect, 'deleteProperty'], [Array, 'isArray'], [Object, 'hasOwn'], [WeakMap.prototype, 'get'],
@@ -89,6 +102,33 @@ test('built-ins replaced after load change no answer', () => {
   } finally {
     for (const put of saved) put();
   }
+});
+
+test('a list keeps trailing holes with a writable length, and is read in index order under reversed keys', () => {
+  const holes = [1, , ,];
+  const reversed = new Proxy([1, 2, 3], { ownKeys: (t) => Reflect.ownKeys(t).reverse() });
+  const out = takeOutImplied(section({ cols: 8, places: { holes, reversed } }), OP);
+  const places = /** @type {Record<string, unknown[]>} */ (out?.places);
+  assert.equal(places.holes.length, 3);
+  assert.deepEqual(Object.keys(places.holes), ['0']);
+  const length = Object.getOwnPropertyDescriptor(places.holes, 'length');
+  assert.equal(length?.writable, true);
+  assert.equal(length?.configurable, false);
+  assert.deepEqual(places.reversed, [1, 2, 3]);
+  const r = reader();
+  assert.deepEqual(copy(r, new Proxy([5, 6, 7, 8], { ownKeys: (t) => Reflect.ownKeys(t).reverse() }), 0),
+    [5, 6, 7, 8]);
+  assert.ok(r.steps > 4 + 6, 'sort comparisons are charged');
+});
+
+test('a list whose length is unreadable is left out of the copy, and cycles and functions are dropped', () => {
+  const lying = new Proxy([1], { getOwnPropertyDescriptor(t, k) {
+    if (k === 'length') throw new Error('trap');
+    return Reflect.getOwnPropertyDescriptor(t, k);
+  } });
+  /** @type {Record<string, unknown>} */ const places = { lying, f() {}, n: 1 };
+  places.self = places;
+  assert.deepEqual(takeOutImplied(section({ cols: 8, places }), OP)?.places, { n: 1 });
 });
 
 test('a shared DAG with 2^40 paths stops the call with its empty answer, and the next call starts fresh', () => {

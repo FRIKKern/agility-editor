@@ -110,6 +110,22 @@ test('a getter is never run: a line, a section part or a guide behind one is not
   assert.equal(runs, 0);
 });
 
+test('an area\'s length and each line are described once, and nothing is read through get', () => {
+  /** @type {string[]} */ const reads = [];
+  const area = new Proxy([1, 2, 3, 6], {
+    get(target, key, receiver) { reads.push(`get:${String(key)}`); return Reflect.get(target, key, receiver); },
+    getOwnPropertyDescriptor(target, key) {
+      reads.push(`describe:${String(key)}`);
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+  });
+  assert.deepEqual(snap(plain(), 'wide', 'active', area), TOP);
+  assert.deepEqual(reads.filter((read) => read.startsWith('get:')), []);
+  for (const key of ['length', '0', '1', '2', '3']) {
+    assert.equal(reads.filter((read) => read === `describe:${key}`).length, 1, key);
+  }
+});
+
 test('a hostile proxy reads as no data instead of throwing', () => {
   const hostile = [throwing({}), throwing([]), revoked()];
   for (let i = 0; i < hostile.length; i += 1) {

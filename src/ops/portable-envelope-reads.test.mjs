@@ -216,3 +216,11 @@ test('the copy is what is checked and written, so a trap cannot answer twice', (
   assert.equal(serialize(envelope), RAW);
   assert.equal(serialize(doc), BARE);
 });
+
+test('no test leaves a global changed', () => {
+  assert.equal(objectProto.title, undefined);
+  assert.equal(as(Array.prototype)[0], undefined);
+  assert.equal(Array.prototype.length, 0);
+  assert.equal(typeof JSON.stringify, 'function');
+  assert.equal(globalThis.TypeError, SavedTypeError);
+});

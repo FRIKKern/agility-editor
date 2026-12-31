@@ -62,6 +62,26 @@ test('a planted Array.prototype index and length change nothing, and are restore
   ok(!Object.hasOwn(Array.prototype, '0'));
 });
 
+test('replaced Array and String members are never called', () => {
+  const expected = clean();
+  /** @type {Record<string, unknown>} */ const A = /** @type {never} */ (Array.prototype);
+  /** @type {Record<string, unknown>} */ const S = /** @type {never} */ (String.prototype);
+  /** @type {Record<string, unknown>} */ const R = /** @type {never} */ (RegExp.prototype);
+  /** @type {[Record<string, unknown>, string][]} */ const members = [[A, 'filter'], [A, 'map'], [A, 'flatMap'],
+    [A, 'reduce'], [A, 'join'], [A, 'slice'], [A, 'at'], [S, 'slice'], [S, 'toLowerCase'], [S, 'toUpperCase'],
+    [R, 'test']];
+  const saved = members.map(([o, k]) => /** @type {const} */ ([o, k, o[k]]));
+  try {
+    for (const [o, k] of saved) o[k] = () => { throw new Error(`${k} called`); };
+    deepEqual(proofIssueList([fail('skipped-heading-level')], skipped(), blocks()), expected);
+    equal(proofIssueList([fail('empty-heading')], [{ law: 'empty-heading', widths: [] }], [])[0].text,
+      'A heading has no words. Screen readers announce an empty heading.');
+  } finally {
+    for (const [o, k, v] of saved) o[k] = v;
+  }
+  equal(Array.prototype.map, saved[1][2]);
+});
+
 test('own getters on laws, findings and blocks never run', () => {
   let ran = 0;
   const law = { id: 'skipped-heading-level', get status() { ran++; return 'fail'; }, measured: 1 };
@@ -156,6 +176,18 @@ test('a list with an index at or past its length is refused, not read with a hol
   });
   deepEqual(proofIssues(gapped), { failed: [], count: 0 });
   deepEqual(proofIssueList(gapped, [], []), []);
+});
+
+test('a nested binding is read once, and the helpers see only a copy', () => {
+  let reads = 0;
+  const binding = new Proxy({ field: 'title', mode: 'text' }, {
+    ownKeys(target) { reads++; return Reflect.ownKeys(target); },
+  });
+  const block = { id: 'b', type: 'heading', heading: 'Harbour notes', level: 3, binding };
+  const rows = proofIssueList([fail('skipped-heading-level')], skipped(), [block, block],
+    [{ name: 'title', title: 'Title' }]);
+  equal(rows.length, 1);
+  equal(reads, 1);
 });
 
 test('a revoked proxy among a block’s cards reads as no card, not a raw TypeError', () => {

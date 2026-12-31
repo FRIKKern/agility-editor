@@ -90,6 +90,20 @@ test('an accessor answers false and never runs', () => {
   assert.equal(runs.count, 0, 'no getter runs');
 });
 
+test('a value that is not a string is never turned into one', () => {
+  const runs = { count: 0 };
+  const swatch = { toString: () => (runs.count++, black) };
+  const dark = rules();
+  dark[1].styles[1][1] = swatch;
+  assert.equal(check([meta()], dark), false, 'an object token value');
+  const named = rules();
+  named[2].styles.push([Symbol('paint'), plain]);
+  assert.equal(check([meta()], named), true, 'a symbol name is no paint and throws nothing');
+  const head = [{ ...meta(), attrs: new Map([['name', 'color-scheme'], ['content', swatch]]) }];
+  assert.equal(check(head, rules()), false, 'an object scheme');
+  assert.equal(runs.count, 0, 'no toString runs');
+});
+
 test('a proxy is read once per field through its descriptors, and a trap that throws answers false', () => {
   /** @type {Map<object, Record<string, number>>} */ const described = new Map();
   let gets = 0;

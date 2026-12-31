@@ -219,3 +219,19 @@ test('refuses inherited, hidden, and accessor properties without reading them', 
   assert.throws(() => applyBlockPatch(start, raw('img', { alt: '' })), OpRefused);
   assert.equal(reads, 0);
 });
+
+test('refuses sparse arrays, including nested layout arrays with holes', () => {
+  const op = raw('p1', { text: 'Edit' });
+  const start = createM1Page();
+  const sparse = [...start.blocks];
+  delete sparse[0];
+  assert.throws(() => applyBlockPatch({ ...start, blocks: sparse }, op), OpRefused);
+  const prototype = Object.create(Array.prototype, { 0: { value: start.blocks[0] } });
+  Object.setPrototypeOf(sparse, prototype);
+  assert.throws(() => applyBlockPatch({ ...start, blocks: sparse }, op), OpRefused);
+  const area = start.layout.frames.wide.places.p1.area;
+  delete area[1];
+  Object.assign(area, { extra: 2 });
+  assert.throws(() => applyBlockPatch(start, op), OpRefused);
+  assert.throws(() => patchBlockOp(raw('p1', { text: Array(2 ** 32 - 1) })), OpRefused);
+});

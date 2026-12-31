@@ -12,6 +12,43 @@ const SavedRangeError = RangeError;
 /** @param {string} name @param {FieldSchema['type']} [type] @param {string} [title] @returns {FieldSchema} */
 const field = (name, type = 'string', title = name) => ({ name, type, title });
 
+/** A proxy over `target` that counts every trap by name and key. @param {object} target */
+function counted(target) {
+  /** @type {Map<string, number>} */ const counts = new Map();
+  const bump = (/** @type {string} */ name) => counts.set(name, (counts.get(name) ?? 0) + 1);
+  const proxy = new Proxy(target, {
+    getPrototypeOf: (t) => (bump('getPrototypeOf'), Reflect.getPrototypeOf(t)),
+    ownKeys: (t) => (bump('ownKeys'), Reflect.ownKeys(t)),
+    getOwnPropertyDescriptor: (t, key) => (bump(`describe:${String(key)}`), Reflect.getOwnPropertyDescriptor(t, key)),
+    get: (t, key, r) => (bump(`get:${String(key)}`), Reflect.get(t, key, r)),
+    has: (t, key) => (bump(`has:${String(key)}`), Reflect.has(t, key)),
+  });
+  return { proxy, counts };
+}
+
+/** @param {Map<string, number>} counts @param {string} what */
+function once(counts, what) {
+  for (const [name, count] of counts) assert.equal(count, 1, `${what}: ${name} read ${count} times`);
+  assert.equal([...counts.keys()].some((name) => name.startsWith('get:')), false, `${what}: no get trap runs`);
+}
+
+test('one plan reads the document, context, choice and each field once, however often it asks', () => {
+  const entry = counted(field('title'));
+  const list = counted([entry.proxy, field('photo', 'image')]);
+  const doc = counted({ type: 'page', fields: list.proxy });
+  const context = counted({ slot: 'heading', blockId: 'lead', query: 'doc.title', surface: 'web',
+    values: entry.proxy });
+  const [row] = rankFieldSuggestions({ fields: [field('title')] }, { slot: 'heading', query: 'doc.title' });
+  const choice = counted({ kind: row.kind, field: counted({ name: 'title', type: 'string' }).proxy });
+  const plan = planInlineFieldInsertion(/** @type {never} */ (doc.proxy), /** @type {never} */ (context.proxy),
+    /** @type {never} */ (choice.proxy));
+  assert.deepEqual(plan?.forward, [{ op: 'bind-field', id: 'lead', field: 'title', mode: 'text' }]);
+  for (const [what, { counts }] of Object.entries({ entry, list, doc, context, choice })) once(counts, what);
+  assert.equal(list.counts.get('describe:length'), 1);
+  assert.equal(doc.counts.get('describe:readOnly'), 1);
+  assert.equal(entry.counts.get('ownKeys'), 1, 'the entry, met again as the values, lists its keys once');
+});
+
 test('a revoked or throwing proxy anywhere is no value, never a throw', () => {
   const revoked = Proxy.revocable({}, {});
   revoked.revoke();

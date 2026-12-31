@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
+import { evaluateKinship, packBreakpoint, packBreakpoints } from './breakpoint-pack.js';
 
 const MAIL = Object.freeze({ surface: 'mail', width: 600 });
 
@@ -96,13 +97,22 @@ test('a get trap never supplies a list length or an id, and each key is asked on
   assert.ok(asked.size > 0);
   for (const [key, n] of asked) assert.equal(n, 1, String(key));
 });
-import { evaluateKinship, packBreakpoint, packBreakpoints } from './breakpoint-pack.js';
 
 test('a block called length keeps its place', () => {
   const page = createM1Page();
   const renamed = JSON.parse(JSON.stringify(page).replaceAll('"p1"', '"length"'));
   const want = JSON.parse(JSON.stringify(packBreakpoints(page)).replaceAll('"p1"', '"length"'));
   assert.deepEqual(packBreakpoints(renamed), want);
+});
+
+test('a list length no array can hold is ignored, never thrown', () => {
+  const page = createM1Page();
+  for (const length of [-1, 2 ** 32, 1.5]) {
+    const blocks = new Proxy(page.blocks.slice(), { getOwnPropertyDescriptor: (t, k) => (k === 'length'
+      ? { value: length, writable: true, enumerable: false, configurable: false }
+      : Reflect.getOwnPropertyDescriptor(t, k)) });
+    assert.deepEqual(packBreakpoints({ ...page, blocks }), packBreakpoints(page), String(length));
+  }
 });
 
 test('a hostile or revoked proxy is refused with this module\'s own error, never the trap\'s', () => {
@@ -139,6 +149,30 @@ test('packed frames given back are read as own data: an accessor box or a lying 
   Reflect.set(odd[1].viewport, 'id', {});
   const marked = evaluateKinship(odd);
   assert.equal(marked.length, 3, 'a list or record in a number field is no number, and nothing throws');
+});
+
+test('no page-replaceable member this module calls runs', () => {
+  const page = createM1Page();
+  const all = packBreakpoints(page), one = packBreakpoint(page, { ...MAIL, insets: { left: 4 } });
+  const kin = evaluateKinship(all.frames);
+  const members = /** @type {[object, PropertyKey][]} */ ([
+    ...['find', 'some', 'includes', 'flatMap', 'entries', 'push', 'sort', 'values'].map((k) => [Array.prototype, k]),
+    ...['get', 'set', 'has', 'values', 'keys'].map((k) => [Map.prototype, k]),
+    [Object, 'values'], [String.prototype, 'trim'], [Math, 'min'], [Math, 'round'], [Math, 'abs'],
+  ]);
+  for (const [target, key] of members) {
+    const got = planted(target, key, () => { throw new Error(`live ${String(key)}`); },
+      () => [packBreakpoints(page), packBreakpoint(page, { ...MAIL, insets: { left: 4 } }),
+        evaluateKinship(all.frames)]);
+    assert.deepEqual(got, [all, one, kin], String(key));
+  }
+  // A callable stand-in, since place.js still calls the live Number(); only its MAX_SAFE_INTEGER differs.
+  const real = Number;
+  const number = Object.setPrototypeOf((/** @type {unknown} */ value) => real(value), real);
+  Object.defineProperty(number, 'MAX_SAFE_INTEGER', { value: -1 });
+  const got = planted(globalThis, 'Number', number, () => [packBreakpoints(page),
+    packBreakpoint(page, { ...MAIL, insets: { left: 4 } }), evaluateKinship(all.frames)]);
+  assert.deepEqual(got, [all, one, kin], 'Number');
 });
 
 /** A list as long as an array can be, holding nothing. */

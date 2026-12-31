@@ -55,6 +55,17 @@ test('a page that replaces built-ins after load changes no fragment or count', (
   assert.deepEqual(counts(), COUNTS);
 });
 
+test('replaced error constructors still leave a real TypeError', () => {
+  /** @type {any[]} */ const caught = [];
+  planted([[globalThis, 'TypeError', Error]], () => {
+    for (const run of [() => linkFragment(/** @type {any} */ (1)), () => linkFragment('http://['),
+      () => anchorCount(TARGETS, /** @type {any} */ (1)), () => anchorCount(/** @type {any} */ (null), 'a')]) {
+      try { run(); } catch (error) { caught.push(error); }
+    }
+  });
+  assert.deepEqual(caught.map((error) => error.constructor), [TypeError, TypeError, TypeError, TypeError]);
+});
+
 test('Object.prototype supplies no get, and a Map is read by its own entries', () => {
   planted([[Object.prototype, 'get', () => 7], [Object.prototype, 'value', () => 7], [Object.prototype, 'fatal',
     true]], () => {

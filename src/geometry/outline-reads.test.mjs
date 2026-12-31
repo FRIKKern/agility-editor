@@ -2,7 +2,9 @@
 // built-in or proxy trap decides an order, a heading, a finding or a jump, and a section inside itself ends.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { computeOutlineReadingOrder, detectHeadingSkips, extractOutline, resolveOutlineAnchor } from './outline.js';
+import {
+  computeOutlineReadingOrder, detectHeadingSkips, extractOutline, resolveOutlineAnchor,
+} from './outline.js';
 
 /** @param {string} id @param {number} level @param {string} text @returns {any} */
 const heading = (id, level, text) => ({ type: 'heading', id, level, heading: text });

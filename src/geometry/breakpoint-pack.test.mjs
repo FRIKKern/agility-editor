@@ -10,7 +10,9 @@ function freeze(value) {
   }
   return value;
 }
-import { evaluateKinship, packBreakpoint, packBreakpoints } from './breakpoint-pack.js';
+import {
+  ASPECT_KINSHIP, evaluateKinship, packBreakpoint, packBreakpoints, TIER1_VIEWPORTS,
+} from './breakpoint-pack.js';
 
 test('wide kin retain the authored split while the sheet and compact kin stack in reading order', () => {
   const { frames, kinship } = packBreakpoints(createM1Page());
@@ -101,6 +103,23 @@ test('wide kin flag a changed split proportion after allowing for track rounding
   const [wide, sheet, compact] = evaluateKinship(frames);
   assert.deepEqual(wide.issues.map(({ code }) => code), ['kinship-divergence']);
   assert.ok(sheet.ok && compact.ok);
+});
+
+test('packs frozen inputs and detaches placements, viewports and kinship members', () => {
+  const section = freeze(createM1Page());
+  const before = structuredClone(section);
+  const viewport = freeze(/** @type {const} */ ({ surface: 'mail', width: 375, insets: { right: 10 } }));
+  const expected = packBreakpoint(section, viewport);
+  const result = packBreakpoints(section);
+  result.frames[0].boxes[2].focal[0] = 0;
+  result.frames[0].boxes[2].area[0] = 42;
+  result.frames[0].viewport.width = 1;
+  result.kinship[0].members.pop();
+  assert.deepEqual(section, before);
+  assert.deepEqual(result.frames[5].boxes[2].focal, [0.5, 0.4]);
+  assert.equal(TIER1_VIEWPORTS[0].width, 1280);
+  assert.deepEqual(ASPECT_KINSHIP.wide, ['web-1280', 'tui-160x48']);
+  assert.deepEqual(packBreakpoint(section, viewport), expected);
 });
 
 test('derives a stack and places previously unplaced ids without losing their order', () => {

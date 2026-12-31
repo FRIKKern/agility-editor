@@ -8,7 +8,7 @@ import { UNREADABLE, ownEntries, ownList, ownRecord, ownSelection } from './own-
 
 // Taken before any test plants anything, so putting things back never goes through what a test planted.
 const { defineProperty: define, getOwnPropertyDescriptor: describe } = Object;
-const ownKeys = Reflect.ownKeys;
+const ownKeys = Reflect.ownKeys, ARRAY_LENGTH = Array.prototype.length;
 
 /** A descriptor with no prototype, so a planted Object.prototype.get or set cannot spoil it. @param {object} fields
  * @returns {PropertyDescriptor} */
@@ -110,4 +110,20 @@ test('a getter or a get trap never runs, and a proxy is read only through its de
   assert.deepEqual(ownSelection(watched({ section: 's', ids: watched(['a']) })), { section: 's', ids: ['a'] });
   assert.equal(/** @type {unknown[]} */ (ownEntries(watched([watched({ ...ENTRY })]))).length, 1);
   assert.equal(seen.calls, 0);
+});
+
+test('only a canonical index below the length is an index', () => {
+  /** @param {(string | symbol)[]} keys */
+  const claims = (keys) => new Proxy(['x'], {
+    ownKeys: () => keys,
+    getOwnPropertyDescriptor: (target, key) => key === 'length' ? describe(target, key)
+      : { value: 'x', writable: true, enumerable: true, configurable: true },
+  });
+  for (const key of ['01', '+0', '1e0', ' 0', '0 ', '-0', '0.0', '1', '4294967295', '99999999999', ''])
+    assert.equal(ownList(claims([key, 'length'])), UNREADABLE, key);
+  assert.deepEqual(ownList(claims(['0', 'length'])), ['x']);
+  const huge = new Proxy([], { ownKeys: () => ['length'], getOwnPropertyDescriptor: (target, key) => key === 'length'
+    ? { value: 2 ** 53, writable: true, enumerable: false, configurable: false } : undefined });
+  assert.equal(ownList(huge), UNREADABLE);
+  assert.equal(ownKeys(/** @type {object} */ (ownRecord({ ['__proto__']: 1 }))).length, 1);
 });

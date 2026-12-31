@@ -86,6 +86,16 @@ test('generation permits absolute HTTP and HTTPS and mailto links, and rejects u
   assert.throws(() => wrapMsoContainer('Hero', { backgroundUrl: 'mailto:help@example.test' }), /Unsafe email URL/);
 });
 
+test('generation refuses invalid CSS dimensions, swatches and blank content', () => {
+  for (const extra of [{ width: '20;display:none' }, { height: 0 }, { radius: 30 }, { width: Infinity },
+    { fillColor: '" onload="code' }, { textColor: 'var(--bark-ink)' }]) {
+    assert.throws(() => buildMsoButton({ ...button, .../** @type {any} */ (extra) }));
+  }
+  assert.throws(() => wrapMsoContainer('Body', { height: -10 }), RangeError);
+  assert.throws(() => wrapMsoContainer('', { heading: ' ' }), TypeError);
+  assert.throws(() => buildMsoButton({ ...button, label: ' ' }), TypeError);
+});
+
 test('audit accepts common case variants, quoted XML and split Outlook backgrounds', () => {
   const variant = buildMsoButton(button).replace('[if mso]', '[IF GTE MSO 9]')
     .replace("[if !mso]><!-->", "[if !MSO]><!-- -->").replace('href="https://example.test/start"',

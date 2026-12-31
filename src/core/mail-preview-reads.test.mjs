@@ -66,6 +66,16 @@ test('the context and its doc and schema are each read once per call', () => {
   }
 });
 
+test('an object shared by the section and the context is read once across both', () => {
+  const log = [];
+  const shared = watched({ note: 'kept' }, log);
+  const preview = planMailPreview(section([{ ...body('Bring a pot.'), extra: shared, again: shared }]),
+    { doc: { shared }, schema });
+  assert.equal(preview.checkpoint.preheader.text, 'Bring a pot.');
+  assert.equal(count(log, 'ownKeys'), 1);
+  assert.equal(count(log, 'describe:note'), 1);
+});
+
 test('a list whose length lies is refused before an item is described', () => {
   const log = [];
   const items = [body('One.')];
@@ -165,6 +175,14 @@ test('a listed key with no descriptor is refused as hidden', () => {
   const seen = finding(() => planMailPreview(section([ghost])));
   assert.deepEqual({ code: seen.code, path: seen.path, message: seen.message },
     { code: 'mail-data', path: 'section.blocks.0', message: 'expected enumerable data properties' });
+});
+
+test('a context that is a list keeps its own doc and schema', () => {
+  const doc = { story: { copy: 'Words from the doc.' } };
+  const web = section([{ ...body('Fallback words.'), binding: { field: 'story.copy' } }]);
+  const listed = Object.assign([], { doc, schema });
+  assert.deepEqual(planMailPreview(web, listed), planMailPreview(web, { doc, schema }));
+  assert.equal(planMailPreview(web, listed).checkpoint.preheader.text, 'Words from the doc.');
 });
 
 test('a primitive at depth 65 stops the copy, and one at depth 64 does not', () => {

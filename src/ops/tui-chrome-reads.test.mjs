@@ -2,6 +2,7 @@
 // that plants prototype members or replaces built-ins later changes no glyph, width or row.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { measureCellWidth, renderTuiFrameChrome, selectBorderCharset } from './tui-chrome.js';
 
 // Taken before any test plants anything, so putting things back never goes through what a test planted.
 const { defineProperty: define, getOwnPropertyDescriptor: describe, getPrototypeOf: protoOf } = Object;
@@ -60,6 +61,18 @@ test('a page that replaces built-ins after load changes no glyph, width or row',
   assert.equal(draw(), FRAME);
 });
 
+test('replaced error constructors still leave a real TypeError and RangeError', () => {
+  /** @type {any[]} */ const caught = [];
+  planted([[globalThis, 'TypeError', Error], [globalThis, 'RangeError', Error]], () => {
+    for (const run of [() => renderTuiFrameChrome([], { cols: 2 }),
+      () => renderTuiFrameChrome(/** @type {any} */ ([1])),
+      () => measureCellWidth(/** @type {any} */ (1))]) {
+      try { run(); } catch (error) { caught.push(error); }
+    }
+  });
+  assert.deepEqual(caught.map((error) => error.constructor), [RangeError, TypeError, TypeError]);
+});
+
 test('Object.prototype and Array.prototype supply no option, line or descriptor field', () => {
   planted([[Object.prototype, 'cols', 40], [Object.prototype, 'status', 'planted'], [Object.prototype, 'unicode',
     false], [Object.prototype, 'focused', true], [Object.prototype, 'get', () => 'got'], [Object.prototype, 'set',
@@ -86,7 +99,6 @@ test('each option and line is described once, and no getter runs', () => {
   assert.deepEqual(opts, ['unicode', 'focused', 'cols', 'status']);
   assert.deepEqual(lines, ['length', '0', '1']);
 });
-import { measureCellWidth, renderTuiFrameChrome, selectBorderCharset } from './tui-chrome.js';
 
 test('hostile proxies are refused as data with fresh errors, and no coercion runs', () => {
   const trap = new Error('trap');

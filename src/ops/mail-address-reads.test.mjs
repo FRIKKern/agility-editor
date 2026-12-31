@@ -4,8 +4,6 @@ import { isMailbox } from './mail-address.js';
 
 // Taken before any test plants anything, so every planted member is put back with what was there.
 const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys;
-
-// Taken before any test plants anything, so every planted member is put back with what was there.
 const getPrototypeOf = Object.getPrototypeOf;
 const ArrayIterator = getPrototypeOf([][Symbol.iterator]());
 
@@ -93,4 +91,25 @@ test('an index or name planted on a prototype never supplies a part of an addres
     });
   });
   equal(touched, 0);
+});
+
+test('a value that is not a string is no mailbox, and none of it is read or coerced', () => {
+  let ran = 0;
+  const trap = () => { ran += 1; throw new Error('trap'); };
+  const hostile = new Proxy({}, {
+    get: trap, has: trap, ownKeys: trap, getOwnPropertyDescriptor: trap, getPrototypeOf: trap, apply: trap,
+  });
+  const coerced = { split: trap, length: 3, toString: trap, valueOf: trap, [Symbol.toPrimitive]: trap };
+  const getters = {};
+  for (const key of ['split', 'length', 'indexOf', 'slice']) define(getters, key, { get: trap });
+  const boxed = Object('a@example.com');
+  const values = [hostile, coerced, getters, boxed, ['a@example.com'], 5, null, undefined, true, Symbol('s'), 1n];
+  for (const value of values) equal(isMailbox(value), false);
+  equal(ran, 0);
+});
+
+test('an address far over the length cap is refused without being scanned', () => {
+  equal(isMailbox(`a@${'b'.repeat(100000)}.com`), false);
+  equal(isMailbox(`${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(61)}`), true);
+  equal(isMailbox(`${'a'.repeat(64)}@${'b'.repeat(63)}.${'c'.repeat(63)}.${'d'.repeat(62)}`), false);
 });

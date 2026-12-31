@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { planSurfaceBuild } from './surface-plan.js';
-import { field, MAX_DEPTH, MAX_STEPS } from './surface-plan-read.js';
+import { charge, copyOf, field, MAX_DEPTH, MAX_STEPS, newReads, own, sorted } from './surface-plan-read.js';
 
 /** @typedef {Parameters<typeof planSurfaceBuild>[1]} Options */
 /** @param {unknown} value */
@@ -59,10 +59,47 @@ test('a copy past the depth limit stops with read-depth; a cycle is cut to null'
     [['block-identity', 'doc.blocks[0].blocks[0]']]);
 });
 
+test('primitives, absent keys, keys that hold undefined and Symbol keys are all charged', () => {
+  const reads = newReads();
+  copyOf(reads, 5);
+  assert.equal(reads.steps, 1);
+  field(reads, undefined, 'x');
+  assert.equal(reads.steps, 2);
+  const record = { gone: undefined, [Symbol('s')]: 1 };
+  field(reads, record, 'missing');
+  assert.equal(reads.steps, 3 + 3);
+  field(reads, record, 'gone');
+  assert.equal(reads.steps, 7);
+  own(reads, null, 'x');
+  assert.equal(reads.steps, 8);
+  charge(reads, MAX_STEPS - 8);
+  assert.throws(() => charge(reads));
+  assert.equal(reads.stop, 'read-steps');
+});
+
+test('every sort comparison is charged, and the sort is stable and n log n', () => {
+  const reads = newReads();
+  const list = Array.from({ length: 64 }, (_, i) => (i * 37) % 64);
+  const out = sorted(reads, list, (a, b) => a < b);
+  assert.deepEqual(out, [...list].sort((a, b) => a - b));
+  assert.ok(reads.steps > 0 && reads.steps <= 64 * 6);
+  assert.deepEqual(list[0], 0);
+  const unexpected = Array.from({ length: 40 }, (_, i) => ({ blockId: 'body', field: `f${(i * 7) % 40}` }));
+  const plan = planSurfaceBuild(doc, asOptions({ surfaces: ['tui'], evidence: { tui: { checkpoint: {
+    fields: unexpected, parity: { ok: true } } } } }));
+  const fields = plan.builds[1].coverage.unexpected.map(({ field: name }) => name);
+  assert.deepEqual(fields, unexpected.map(({ field: name }) => name).sort());
+});
+
 test('a budget is per call: a plan after a stopped one reads in full', () => {
   const long = Array.from({ length: MAX_STEPS + 1 }, () => 'web');
   stop(planSurfaceBuild(doc, { surfaces: long }));
   assert.equal(planSurfaceBuild(doc, { surfaces: ['web'] }).ready, true);
+});
+
+test('a budget stop names the argument being read, not the last option copied', () => {
+  const plan = planSurfaceBuild(doc, { surfaces: Array.from({ length: 35000 }, () => 'web') });
+  assert.deepEqual(stop(plan), ['read-steps', 'surfaces', 'blocking']);
 });
 
 test('each binding check charges the schema scan it makes, so fields times blocks is bounded', () => {
@@ -75,4 +112,19 @@ test('each binding check charges the schema scan it makes, so fields times block
   assert.deepEqual(stop(planSurfaceBuild(bigDoc, asOptions(bigOptions))), ['read-steps', 'doc', 'blocking']);
   const [smallDoc, smallOptions] = input(40, 30);
   assert.equal(planSurfaceBuild(smallDoc, asOptions(smallOptions)).ready, true);
+});
+
+test('a wide field record is copied once, not once per bound block', () => {
+  /** @type {Record<string, unknown>[]} */ const fields = [];
+  for (let f = 0; f < 4; f++) {
+    /** @type {Record<string, unknown>} */ const wide = { name: `f${f}`, type: 'string', title: `F${f}` };
+    for (let k = 0; k < 5000; k++) wide[`x${k}`] = k;
+    fields.push(wide);
+  }
+  const blocks = Array.from({ length: 400 }, (_, i) => ({ type: 'heading', id: `b${i}`, binding: { field: 'f0' } }));
+  const started = performance.now();
+  const plan = planSurfaceBuild({ blocks }, asOptions({ surfaces: ['web'], values: { f0: 'Hi' },
+    schema: { type: 'page', fields } }));
+  assert.equal(plan.ready, true);
+  assert.ok(performance.now() - started < 1500, 'bounded by the copy, not by blocks times field width');
 });

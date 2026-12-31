@@ -8,7 +8,6 @@ const remove = Reflect.deleteProperty, assign = Object.assign, create = Object.c
 /** A descriptor with no prototype, so a planted `get` or `set` cannot join it. @param {PropertyDescriptor} fields
  * @returns {PropertyDescriptor} */
 const entry = (fields) => assign(create(null), fields);
-
 const LIST = { ordered: true, start: 9, items: ['Arrive & <sign>', { text: 'Leave', children: [
   { type: 'list', task: true, items: [{ text: 'Pack', checked: true }, 'Lock up'] }] }, 7] };
 const DRAWN = mailList(LIST) ?? '';
@@ -96,4 +95,19 @@ test('markup, places and levels that are not plain values run no trap and no con
   }
   throws(() => listBox(0, /** @type {any} */ ('disc')), TypeError);
   equal(seen.ran, 0, 'no trap, toString or valueOf ran');
+});
+
+test('replaced RegExp, String, Number and Array members change no reading and no style', () => {
+  const boom = () => { throw new Error('replaced'); };
+  const html = `${deep(3, '')}${DRAWN}`;
+  planted(RegExp.prototype, { exec: boom, test: boom, [Symbol.match]: boom }, () => planted(String.prototype,
+    { startsWith: boom, slice: boom, [Symbol.iterator]: boom }, () => planted(Number, { isSafeInteger: boom },
+    () => planted(Array.prototype, { at: boom, [Symbol.iterator]: boom }, () => {
+      equal(readList(DRAWN, 0), DRAWN.length);
+      equal(readList(html, 0), deep(3, '').length);
+      equal(readList(html, deep(3, '').length), html.length);
+      equal(readList(deep(8, ''), 0), -1);
+      equal(`${listBox(0)}|${listBox(1)}|${listBox(2, 'none')}|${listBox(5, 'decimal')}`, BOXES.join('|'));
+    }))));
+  equal(readList(DRAWN, 0), DRAWN.length, 'everything put back');
 });

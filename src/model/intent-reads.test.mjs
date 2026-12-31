@@ -109,6 +109,10 @@ const CLEAN = [[], [
 ] }, { name: 'IntentError', findings: [required] },
 { a: { y: [], z: true }, b: [1, 'two', { c: null }] }, true];
 
+test('an untouched page reads as it always has', () => {
+  assert.deepEqual(readAll(), CLEAN);
+});
+
 test('a page that replaces built-ins after load runs none of them and changes nothing read', () => {
   const seen = { calls: 0 };
   const got = planted([

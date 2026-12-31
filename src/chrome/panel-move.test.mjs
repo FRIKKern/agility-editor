@@ -125,6 +125,42 @@ test('numbers in Layout that are not applied are not taken either', async (t) =>
   ok((await i.said()).includes('Finish or cancel the edit that is open first.'));
 });
 
+test('the page follows the block, and the button stays under the hand', async (t) => {
+  const i = panelPage(t), win = /** @type {any} */ (i.doc.defaultView), { scrollTo } = win;
+  const proto = win.HTMLElement.prototype, into = proto.scrollIntoView;
+  let page = 0, brought = '';
+  /** How far the page can go before the button's row, which sticks to the window's edge, goes with it. */
+  let sticks = Infinity;
+  t.after(() => {
+    win.scrollTo = scrollTo;
+    proto.scrollIntoView = into;
+    delete win.scrollY;
+  });
+  Object.defineProperty(win, 'scrollY', { configurable: true, get: () => page });
+  win.scrollTo = (/** @type {{ top: number }} */ { top }) => { page = top; };
+  proto.scrollIntoView = function () { page += 260; brought = this.dataset.blockId; };
+  const row = /** @type {any} */ (i.doc.querySelector('[data-slot=agility-moves]'));
+  row.getBoundingClientRect = () => ({ top: 800 - Math.max(0, page - sticks) });
+  i.select('p1');
+  i.press('Move down');
+  await sleep(40);
+  deepEqual([brought, page], ['p1', 260]);
+  // Half a pixel is only how the browser rounds: the page still follows.
+  sticks = page + 259.5;
+  i.press('Move up');
+  await sleep(40);
+  equal(page, 520, 'half a pixel');
+  // It sticks part of the way: 200 px more at the page's end, 60 px under the header, or not at all.
+  for (const more of [200, 60, 0]) {
+    const was = page;
+    sticks = was + more;
+    const { top } = row.getBoundingClientRect();
+    i.press(more === 60 ? 'Move up' : 'Move down');
+    await sleep(40);
+    deepEqual([page, row.getBoundingClientRect().top], [was, top], `${more} px: the page is where it was`);
+  }
+});
+
 test('a locked page takes no press', async (t) => {
   const i = panelPage(t);
   i.select('p1');

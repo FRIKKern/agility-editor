@@ -3,13 +3,15 @@
 // attribution. Two ruled cells in a row get the gap a callout pair gets, so their rules stay apart.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { QUOTE_CELL } from './mail-cells.js';
+import { CALLOUT_GAP } from './mail-callout-gap.js';
+import { CALLOUT_CELL, QUOTE_CELL } from './mail-cells.js';
 import { renderMailPlainText } from './mail-envelope.js';
 import { DESCRIPTION_STYLE } from './mail-markup.js';
 import { renderMailHtml, validateMailHtml } from './mail-render.js';
 
 const quote = (id, attribution) => ({ id, type: 'quote', content: { text: 'Good tools stay out of the way.',
   ...(attribution === undefined ? {} : { attribution }) } });
+const paragraph = (id) => ({ id, type: 'paragraph', content: { text: 'Plain words.' } });
 const codes = (html, spec) => validateMailHtml(html, spec).findings.map(({ code }) => code);
 const spec = (...entries) => ({ entries: entries.map(([id, sourceType]) => ({ id, boundFieldRefs: [], sourceType })) });
 
@@ -18,6 +20,19 @@ test('a quote is a ruled, indented cell: its words slanted, then the attribution
   assert.ok(html.includes(`<td data-block-id="q"${QUOTE_CELL}><p${DESCRIPTION_STYLE} dir="auto">`
     + 'Good tools stay out of the way.</p><p dir="auto">— A designer</p></td>'), html);
   assert.deepEqual(codes(html, spec(['q', 'quote'])), []);
+});
+
+test('the grammar refuses a quote cell or a gap where they do not belong', () => {
+  const html = renderMailHtml([paragraph('p'), quote('q', 'One')]);
+  assert.deepEqual(codes(html, spec(['p', 'paragraph'], ['q', 'quote'])), []);
+  assert.deepEqual(codes(html, spec(['p', 'paragraph'], ['q', 'paragraph'])), ['mail-markup'],
+    'a paragraph has no rule');
+  assert.deepEqual(codes(html.replace(QUOTE_CELL, ''), spec(['p', 'paragraph'], ['q', 'quote'])), ['mail-markup'],
+    'a quote keeps its rule');
+  assert.deepEqual(codes(html.replace(QUOTE_CELL, CALLOUT_CELL), spec(['p', 'paragraph'], ['q', 'quote'])),
+    ['mail-markup'], 'a quote is not a callout');
+  assert.deepEqual(codes(html.replace('<tr><td data-block-id="q"', `${CALLOUT_GAP}<tr><td data-block-id="q"`)),
+    ['mail-markup'], 'no gap after a plain paragraph');
 });
 
 test('the plain-text part gives the attribution the same dash', () => {

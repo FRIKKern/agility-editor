@@ -80,3 +80,11 @@ test('the caret goes before the bar, and where neither edge is free of the bar i
   await pause(REST);
   assert.deepEqual([up(), edges()], [true, [TOP, 8]], 'the bar is at both edges');
 });
+
+test('not zoomed in, the bar’s buttons are never measured, and the line is where it was', async (t) => {
+  const { it, say, up, edges } = page(t, -300, 366);
+  let asked = 0;
+  Object.defineProperty(it, 'bar', { get: () => { asked += 1; return box(0, 44); } });
+  await say('Not saved: the server didn’t answer.');
+  assert.deepEqual([up(), edges(), asked], [true, [TOP, 8], 0]);
+});

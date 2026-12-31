@@ -108,6 +108,54 @@ test('a hostile or revoked proxy reads as no data, and nothing throws', () => {
   assert.equal(order[0], b, 'an item kept is the one given');
 });
 
+test('an area that is not four whole-number lines follows in block order, one row high', () => {
+  for (const bad of [[1, 1, Infinity, 25], [1, 1, 2.5, 25], [NaN, 1, 4, 25], [1, 1, 4], [1, 1, 4, 25, 0],
+    ['1', 1, 4, 25], [1, -Infinity, 4, 25], [2 ** 53, 1, 2 ** 53 + 4, 25]]) {
+    const got = suggestCompact(section('a', 'b'), wide({ a: { area: bad }, b: { area: [3, 1, 5, 25] } }));
+    assert.deepEqual(got, { b: stacked(1, 2), a: stacked(3) }, String(bad));
+  }
+});
+
+test('every derived line is a safe integer and no two areas overlap, however tall the wide areas are', () => {
+  const tall = { area: [1, 1, 2 ** 52 + 1, 25] };
+  const got = suggestCompact(section('a', 'b', 'c'), wide({ a: tall, b: { area: [1, 1, 2 ** 52 + 1, 25] }, c: tall }));
+  const lines = Object.values(got).map((p) => p.area);
+  for (const [r0, c0, r1, c1] of lines) {
+    assert.ok([r0, c0, r1, c1].every(Number.isSafeInteger), `${r0}..${r1}`);
+    assert.ok(r1 > r0 && c0 === 1 && c1 === 9);
+  }
+  for (let k = 1; k < lines.length; k++) assert.equal(lines[k][0], lines[k - 1][2]);
+  assert.equal(lines[0][2], 2 ** 52 + 1, 'the first height fits, so it is kept');
+});
+
+test('cols that is no whole number from 1 is 8', () => {
+  for (const cols of [NaN, Infinity, 0, -3, 1.5, '4', 2 ** 53, null]) {
+    assert.deepEqual(suggestCompact(section('a'), wide({}), /** @type {any} */ (cols)), { a: stacked(1) }, `${cols}`);
+  }
+  assert.deepEqual(suggestCompact(section('a'), wide({}), 3), { a: { area: [1, 1, 2, 4] } });
+});
+
+test('an id is placed once, and an id that is no string places nothing', () => {
+  assert.deepEqual(suggestCompact(section('a', 'a', 7, null, 'b'), wide({ b: { area: [1, 1, 3, 25] } })),
+    { b: stacked(1, 2), a: stacked(3) });
+});
+
+test('no page-replaceable Array or Set member runs', () => {
+  const names = ['map', 'filter', 'flatMap', 'sort', 'includes', 'push'];
+  const page = section('right', 'left');
+  const frame = wide({ right: { area: [1, 13, 4, 25] }, left: { area: [1, 1, 3, 13] },
+    extra: { area: [9, 1, 10, 25] } });
+  /** @type {[string, [number, number, number, number]][]} */
+  const placed = [['low', [3, 1, 4, 9]], ['high', [1, 9, 3, 17]]];
+  const run = () => [suggestCompact(page, frame), readingOrder(placed)];
+  const broken = () => { throw new Error('replaced'); };
+  /** @param {number} i @returns {unknown} */
+  const nest = (i) => (i === names.length ? polluted(Set.prototype, 'has', () => true, run)
+    : polluted(Array.prototype, names[i], broken, () => nest(i + 1)));
+  assert.deepEqual(nest(0), [{ left: stacked(1, 2), right: stacked(3, 3), extra: stacked(6) },
+    [['high', [1, 9, 3, 17]], ['low', [3, 1, 4, 9]]]]);
+});
+
 test('readingOrder never reads a line or an area from a hole or from Array.prototype', () => {
   const got = [
     polluted(Array.prototype, 2, 9, () => readingOrder(/** @type {any} */ ([['a', [1, 1]]]))),

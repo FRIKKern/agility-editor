@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { auditBindings as typed } from './binding-audit.js';
+import { auditReader } from './binding-audit-read.js';
 
 const auditBindings = /** @type {(input: unknown) => { ok: boolean, issues: Record<string, unknown>[] }} */ (
   /** @type {unknown} */ (typed));
@@ -11,6 +12,20 @@ const unreadable = (error) => error instanceof TypeError
   && /** @type {{ code?: unknown }} */ (/** @type {unknown} */ (error)).code === 'binding-audit-unreadable';
 /** @param {unknown[]} blocks @param {unknown[]} [fields] @param {unknown} [doc] */
 const page = (blocks, fields = [], doc = {}) => ({ doc, schema: { fields }, surfaces: { web: { blocks } } });
+
+test('a copied list keeps its length and every hole, trailing holes included', () => {
+  const copy = /** @type {unknown[]} */ (auditReader().copy([, 'a', , ,]));
+  assert.equal(copy.length, 4);
+  assert.deepEqual(Object.keys(copy), ['1']);
+  assert.equal(/** @type {unknown[]} */ (auditReader().copy(new Array(2))).length, 2);
+});
+
+test('sparse boundFieldRefs report each hole as a bad path, as before', () => {
+  const { issues } = auditBindings(page([{ id: 'r', type: 'paragraph', boundFieldRefs: new Array(2) }]));
+  assert.deepEqual(issues.map(({ code, path }) => [code, path]), [
+    ['binding-path', 'web.blocks[0].boundFieldRefs[0]'], ['binding-path', 'web.blocks[0].boundFieldRefs[1]'],
+  ]);
+});
 
 test('a sparse portable-doc value keeps its length, so it is not empty', () => {
   const rich = { name: 'rich', type: 'portableDoc', title: 'Rich' };

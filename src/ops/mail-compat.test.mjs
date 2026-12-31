@@ -64,6 +64,18 @@ test('Gmail measures the unchanged HTML at, below and above 102,400 bytes', () =
   }
 });
 
+test('Gmail counts UTF-8 bytes in content, links, and markup', () => {
+  const html = mail.replace('First row', '<a href="/résumé?tag=猫&amp;k=a">🐕</a>\r\n\ud800');
+  const result = analyzeMailCompatibility(html);
+  assert.equal(result.gmail.bytes, Buffer.byteLength(html, 'utf8'));
+  assert.ok(result.gmail.bytes > html.length);
+  const nearLimit = mail + ' '.repeat(GMAIL_CLIP_LIMIT_BYTES - mail.length - 1);
+  assert.equal(analyzeMailCompatibility(nearLimit + 'a').gmail.remainingBytes, 0);
+  assert.equal(analyzeMailCompatibility(nearLimit + '🐕').gmail.remainingBytes, -3);
+  const malformed = '<' + 'x'.repeat(GMAIL_CLIP_LIMIT_BYTES);
+  assert.deepEqual(codes(malformed), ['mail-html', 'gmail-clip']);
+});
+
 test('Outlook detects missing, non-MSO, misplaced, empty and invalid ghost wrappers', () => {
   const goodBody = open + table + close;
   for (const body of [table, table + close, open + table, table + open + close, close + table + open,

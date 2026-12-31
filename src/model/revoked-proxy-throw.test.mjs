@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { migrateSection, readStoredSection, StoredSectionError } from './migrate-section.js';
 import { readSite } from './site.js';
+import { auditSiteStyles } from './site-styles.js';
 
 const revoked = () => {
   const { proxy, revoke } = Proxy.revocable({}, {});
@@ -34,6 +35,14 @@ const cases = () => Object.entries(THROWN).flatMap(([name, thrown]) => hostile(t
     { type: 'section', id: 's', blocks: [proxy], layout: { mode: 'stack' } }]),
 ]));
 
+test('the hostile values really do break instanceof, so the readers below are tested against the edge case', () => {
+  assert.throws(() => revoked() instanceof StoredSectionError, TypeError);
+  assert.equal(forged() instanceof StoredSectionError, true);
+  assert.throws(() => forged().message, /read a forged refusal/);
+  assert.throws(() => foreign().message, /read a foreign refusal/);
+  assert.equal(cases().length, 12);
+});
+
 test('migrateSection refuses each with a stored-data finding, a fresh refusal and never the thrown value', () => {
   for (const [name, stored] of cases()) {
     /** @type {any} */ let caught;
@@ -62,6 +71,49 @@ test('readSite turns each into a site-data finding at the root, never a throw', 
       }
     }
   }
+});
+
+test('auditSiteStyles turns each into one invalid-site-styles finding, never a throw', () => {
+  for (const [name, thrown] of Object.entries(THROWN)) {
+    for (const proxy of hostile(thrown)) {
+      assert.deepEqual(auditSiteStyles({ skins: proxy }), { ok: false, pairs: 0, passed: 0, data: null, findings: [
+        { code: 'invalid-site-styles', path: 'site',
+          message: 'site styles are plain JSON data (cannot be read as JSON data)' }] }, name);
+    }
+  }
+  // At the root, and as a skins list that is an array proxy, the root and cap checks read it before the copy does.
+  const unreadable = { ok: false, pairs: 0, passed: 0, data: null, findings: [{ code: 'invalid-site-styles',
+    path: 'site', message: 'site styles are plain JSON data (cannot be read as JSON data)' }] };
+  // A throw is caught here, never inspected: the runner itself would read a thrown revoked proxy and fault.
+  const audit = (/** @type {unknown} */ value) => { try { return auditSiteStyles(value); } catch { return 'threw'; } };
+  /** @param {() => unknown} thrown */
+  const arrays = (thrown) => [
+    new Proxy([{ pairs: [] }], { getOwnPropertyDescriptor() { throw thrown(); } }),
+    new Proxy([{ pairs: [] }], { getOwnPropertyDescriptor: (t, k) => k === '0' ? (() => { throw thrown(); })()
+      : Reflect.getOwnPropertyDescriptor(t, k) }),
+  ];
+  for (const [name, thrown] of Object.entries(THROWN)) {
+    for (const proxy of [...hostile(thrown), revoked()]) {
+      assert.deepEqual(audit(proxy), unreadable, `${name} at the root`);
+    }
+    for (const skins of [...arrays(thrown), revoked()]) {
+      assert.deepEqual(audit({ skins }), unreadable, `${name} as an array proxy of skins`);
+    }
+  }
+  // Every read is by descriptor, so a get trap never runs: an empty list behind one is refused as empty, not thrown.
+  for (const thrown of Object.values(THROWN)) {
+    assert.deepEqual(auditSiteStyles({ skins: new Proxy([], { get() { throw thrown(); } }) }).findings,
+      [{ code: 'empty-list', path: 'skins', message: 'skins names at least one entry' }]);
+  }
+  // A list over the cap found before a later skin throws is refused whole too, with the one finding.
+  const long = Array.from({ length: 10_001 }, () => ({ kind: 'ui' }));
+  const later = new Proxy([{ pairs: long }, {}], { getOwnPropertyDescriptor: (t, k) => k === '1'
+    ? (() => { throw revoked(); })() : Reflect.getOwnPropertyDescriptor(t, k) });
+  assert.deepEqual(audit({ skins: later }), unreadable);
+  // The copy's own refusals still say what they refused.
+  const cyclic = { skins: [{ pairs: [] }] };
+  cyclic.skins[0].self = cyclic;
+  assert.match(auditSiteStyles(cyclic).findings[0].message, /^site styles are plain JSON data \(site\.skins.*acyclic/);
 });
 
 test('a refusal from an earlier read, changed by its caller and thrown again from a trap, is not trusted', () => {

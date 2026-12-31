@@ -195,3 +195,16 @@ test('integrity detects lost content and metadata, collisions, width overflow an
     assert.ok(verifyTuiSurfaceIntegrity(edited).some((finding) => finding.code === code), String(code));
   }
 });
+
+test('refuses unsupported widths and ambiguous ids, and accepts an empty section', () => {
+  const web = section();
+  for (const cols of [39, 40.5, NaN, Infinity]) assert.throws(() => transformWebToTui(web, { cols }), RangeError);
+  web.blocks[0].id = web.blocks[1].id;
+  assert.throws(() => transformWebToTui(web), TypeError);
+  web.blocks = [];
+  const surface = transformWebToTui(web);
+  assert.equal(surface.rows, 0);
+  assert.deepEqual(surface.nodes, []);
+  assert.deepEqual(surface.focusOrder, []);
+  assert.deepEqual(verifyTuiSurfaceIntegrity(surface), []);
+});

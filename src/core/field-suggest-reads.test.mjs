@@ -10,6 +10,7 @@ const suggest = (state, id = 'target') => suggestFieldBindings(as(state), id);
 /** @param {unknown} state */
 const promote = (state) => suggestFieldPromotions(as(state));
 /** @type {Record<PropertyKey, unknown>} */ const objectProto = as(Object.prototype);
+/** @type {Record<string, unknown>} */ const global = as(globalThis);
 
 // One own-data read per object per call: no getter, prototype member, lying list, trap or swapped built-in decides a
 // suggestion, and a state past the budget or depth is a RangeError.
@@ -23,6 +24,12 @@ const repeats = () => [{ id: 'a', type: 'paragraph', text: 'Join us' },
   { id: 'b', type: 'paragraph', text: 'Join us' }];
 const BINDINGS = suggest(stateOf([target()]));
 const PROMOTIONS = promote(stateOf(repeats()));
+
+test('the baseline proposes the matching field and a new one', () => {
+  assert.deepEqual(BINDINGS.map((row) => [row.kind, row.field.name]), [['field', 'press_title'],
+    ['field', 'other'], ['new', 'press_title_2']]);
+  assert.deepEqual(PROMOTIONS.map((row) => [row.blockIds, row.field.name]), [[['a', 'b'], 'join_us']]);
+});
 
 test('planted Object.prototype getters never run or supply a value', () => {
   const planted = ['readOnly', 'locked', 'binding', 'label', 'title', 'name', 'key', 'legacyModes', 'content',
@@ -207,4 +214,11 @@ test('a binding the copy cannot hold keeps a block out', () => {
   assert.deepEqual(suggest(stateOf([self])), []);
   assert.deepEqual(promote(stateOf([repeats()[0], cyclic])), []);
   assert.deepEqual(promote(stateOf([repeats()[0], { ...repeats()[1], binding: undefined }])), PROMOTIONS);
+});
+
+test('no test leaves a global changed', () => {
+  assert.equal(objectProto.readOnly, undefined);
+  assert.equal(typeof global.structuredClone, 'function');
+  assert.equal(Array.prototype.length, 0);
+  assert.equal(typeof String.prototype.normalize, 'function');
 });

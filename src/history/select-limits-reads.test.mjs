@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { copySel, selFor } from './select.js';
+import * as readModule from './select-read.js';
 import { DEPTH, STEPS, withReader } from './select-read.js';
 
 /** @typedef {import('./select.js').Selection} Selection */
@@ -47,6 +48,17 @@ test('built-ins replaced after load change no read', () => {
   } finally {
     for (const [owner, key, value] of saved) owner[key] = value;
   }
+});
+
+test('each key is described once and each key list listed once in a call, a shared value too', () => {
+  const ids = counted(['a', 'b']);
+  const sel = counted({ text: false, section: 's', ids: ids.proxy });
+  Object.defineProperty(sel.proxy, 'before', { value: sel.proxy, enumerable: true, configurable: true });
+  for (const key of Object.keys(sel.calls)) delete sel.calls[key];
+  assert.deepEqual(selFor('undo', asEntry(sel.proxy)), { section: 's', ids: ['a', 'b'] });
+  assert.deepEqual({ ...sel.calls }, { 'describe:text': 1, 'describe:before': 1, 'describe:section': 1,
+    'describe:ids': 1 });
+  assert.deepEqual({ ...ids.calls }, { 'describe:length': 1, ownKeys: 1, 'describe:0': 1, 'describe:1': 1 });
 });
 
 test('a function is refused before any key or trap of it is read', () => {
@@ -109,6 +121,21 @@ test('text is tested by truth alone: no coercion of an object, and an explicit n
   assert.equal(copySel(asSel({ section: 's', ids: null })), null);
 });
 
+test('the copy is a fresh dense list whose length is writable, not configurable, and no setter sees an id', () => {
+  let ran = 0;
+  Object.defineProperty(Array.prototype, 0, { set() { ran++; }, configurable: true });
+  try {
+    const copy = copySel({ section: 's', ids: ['a', 'b'] });
+    assert.equal(ran, 0);
+    const length = Object.getOwnPropertyDescriptor(copy?.ids ?? [], 'length');
+    assert.deepEqual(length, { value: 2, writable: true, enumerable: false, configurable: false });
+  } finally {
+    delete Array.prototype[0];
+    Array.prototype.length = 0;
+  }
+  assert.equal(Array.prototype.length, 0);
+});
+
 test('a list pays for its length a level down, fresh or met again, so an empty list past DEPTH is refused', () => {
   const at = (/** @type {number} */ depth) => withReader((read) => read.selection({ section: 's', ids: [] }, depth),
     /** @type {unknown} */ ('spent'));
@@ -124,4 +151,16 @@ test('a list pays for its length a level down, fresh or met again, so an empty l
   // The first selection costs 7 steps, the second 5, its cached list's length included.
   assert.deepEqual(twice(STEPS - 12), { section: 'b', ids: [] });
   assert.equal(twice(STEPS - 11), 'spent', 'the cached list still pays for its length');
+});
+
+test('no value a caller hands in reads as unreadable: the sentinel stays inside the reader', () => {
+  assert.equal(Object.hasOwn(readModule, 'UNREADABLE'), false);
+  const sel = { section: 's', ids: ['a'] };
+  for (const text of [Symbol('unreadable'), Symbol.for('unreadable'), Symbol.iterator]) {
+    assert.equal(selFor('undo', asEntry({ text, before: sel, after: null })), undefined, String(text));
+  }
+  assert.deepEqual(selFor('undo', asEntry({ text: undefined, before: sel, after: null })), sel);
+  const read = withReader((r) => r.own({ get x() { return 1; } }, 'x', 1), null);
+  assert.equal(Object.getPrototypeOf(read), null);
+  assert.deepEqual({ ...read }, { ok: false, value: undefined });
 });

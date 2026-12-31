@@ -1,8 +1,10 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { listOf } from '../model/list-items.js';
 import { listRows, paneList } from './tui-list.js';
 
 const LIST = { type: 'list', ordered: true, start: 9, items: [{ text: 'Arrive' }, { text: 'Leave' }] };
+const ROWS = ['9.  Arrive', '10. Leave'];
 const hostile = () => new Proxy({}, {
   get() { throw new Error('trap'); }, getOwnPropertyDescriptor() { throw new Error('trap'); },
   ownKeys() { throw new Error('trap'); }, has() { throw new Error('trap'); },
@@ -70,11 +72,35 @@ test('a hostile or revoked proxy is no data and throws nothing', () => {
   }
 });
 
+test('replaced Array, String and Map members change no row', () => {
+  const list = /** @type {any} */ (listOf(LIST));
+  /** @type {unknown} */ let rows, pane;
+  const lie = () => { throw new Error('replaced'); };
+  planted(Array.prototype, { map: () => [], flatMap: () => [], reduce: () => 99, [Symbol.iterator]: lie }, () => {
+    planted(String.prototype, { padEnd: () => 'X', repeat: () => 'Y', trimEnd: () => 'Z' }, () => {
+      planted(Map.prototype, { get: lie, set: lie, has: lie, delete: lie }, () => {
+        rows = listRows(list, 40);
+        pane = paneList({ block: LIST });
+      });
+    });
+  });
+  deepEqual(rows, ROWS);
+  deepEqual(listRows(/** @type {any} */ (pane), 40), ROWS);
+});
+
 test('a shared item, a shared list and every length are described once per call', () => {
   const counts = new Map(), item = counted({ text: 'Same', lists: [] }, counts);
   const nested = counted({ items: [{ text: 'Inner' }] }, counts);
   const items = counted([{ text: 'A', lists: [nested, nested] }, item, item], counts);
   deepEqual(listRows(/** @type {any} */ ({ items }), 40), ['• A', '  ◦ Inner', '  ◦ Inner', '• Same', '• Same']);
+  ok([...counts.values()].every((n) => n === 1), JSON.stringify([...counts].map(([k, n]) => [String(k), n])));
+});
+
+test('a pane that is its own block is described once, and the list is read from that one read', () => {
+  const counts = new Map(), target = { type: 'list', items: ['One', 'Two'] };
+  const pane = counted(target, counts);
+  Object.defineProperty(target, 'block', { value: pane, enumerable: true });
+  deepEqual(listRows(/** @type {any} */ (paneList(pane)), 40), ['• One', '• Two']);
   ok([...counts.values()].every((n) => n === 1), JSON.stringify([...counts].map(([k, n]) => [String(k), n])));
 });
 

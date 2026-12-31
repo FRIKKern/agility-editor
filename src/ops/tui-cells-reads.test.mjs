@@ -4,7 +4,7 @@ import { width, wrap } from './tui-cells.js';
 
 // Taken before any test plants anything, so putting things back never goes through what a test planted.
 const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, remove = Reflect.deleteProperty;
-const apply = Reflect.apply, ownKeys = Reflect.ownKeys;
+const apply = Reflect.apply, ownKeys = Reflect.ownKeys, prototypeOf = Object.getPrototypeOf;
 
 const TEXT = 'a well-formed label 東京　大阪 see 👩🏽‍💻 co­operate';
 const ROWS = wrap(TEXT, 9), CELLS = width(TEXT);

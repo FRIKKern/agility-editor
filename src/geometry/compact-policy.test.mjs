@@ -149,3 +149,15 @@ test('an unpinned frame uses its own width and a missing frame uses the fallback
   assert.deepEqual(resolveCompactPlaces(section, 4), { pinned: false, places: suggestCompact(section, wide, 4) });
   assert.deepEqual(resolveCompactPlaces(section), { pinned: false, places: suggestCompact(section, wide, 8) });
 });
+
+test('block ids that match object properties keep their places in both modes', () => {
+  const section = example();
+  section.blocks = ['constructor', '__proto__'].map((id) => ({ type: 'text', id }));
+  section.layout.relations = [];
+  section.layout.frames.wide.places = { ['__proto__']: { area: [1, 1, 3, 25] } };
+  const expected = { ['__proto__']: { area: [1, 1, 3, 9] }, constructor: { area: [3, 1, 4, 9] } };
+  assert.deepEqual(resolveCompactPlaces(section), { pinned: false, places: expected });
+  const initialized = initCompactFrame(section);
+  assert.deepEqual(validateSection(initialized.section), []);
+  assert.deepEqual(resolveCompactPlaces(initialized.section), { pinned: true, places: expected });
+});

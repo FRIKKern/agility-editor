@@ -1,10 +1,12 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import * as typed from './tui-form.js';
+import * as detail from './tui-detail.js';
 import * as words from '../model/form-words.js';
 
 // Hostile input is the point, so the declared types do not apply here.
 const { formDetail } = /** @type {any} */ (typed);
+const { paneDetail } = /** @type {any} */ (detail);
 const { FORM_INTRO_KEYS, FORM_LABEL_KEYS, formWords } = /** @type {any} */ (words);
 
 const OPEN = 'Open the page to see this form.';
@@ -73,6 +75,32 @@ test('a form pane keeps its intro, rows, submit and link', () => {
   deepEqual(formDetail({ ...join, submit: { label: 'Go', href: '/a\u200bb' } })?.at(-1), '[ Go ]');
 });
 
+test('replaced Array members change no row and no list', () => {
+  const got = planted(Array.prototype, {
+    filter() { return ['planted']; }, map() { return ['planted']; }, join() { return 'planted'; },
+    push() { return 0; }, [Symbol.iterator]: function* () { yield 'planted'; },
+  }, all);
+  deepEqual(got, WANT);
+});
+
+test('a replaced Array species makes no pane list of its own', () => {
+  class Planted { constructor() { return { planted: true }; } }
+  const got = planted(Array, { [Symbol.species]: Planted }, () => formDetail(join));
+  equal(Array.isArray(got), true);
+  equal(Object.getPrototypeOf(got), Array.prototype);
+  deepEqual(got, WANT[0]);
+});
+
+test('replaced RegExp members neither add nor drop a colon, nor show a hidden link', () => {
+  const plain = { type: 'form', questions: [{ label: 'Name' }, { label: 'Ready?' }] };
+  const want = ['Name: [ — ]\nReady? [ — ]', '[ Submit ]'];
+  deepEqual(formDetail(plain), want);
+  deepEqual(planted(RegExp.prototype, { test() { return true; } }, () => formDetail(plain)), want);
+  deepEqual(planted(RegExp.prototype, { test() { return false; } }, () => formDetail(plain)), want);
+  deepEqual(planted(RegExp.prototype, { exec() { return null; } }, () => formDetail(plain)), want);
+  deepEqual(planted(RegExp.prototype, { exec() { return ['']; } }, () => formDetail(plain)), want);
+});
+
 test('Object.prototype and Array.prototype members supply no words and catch no write', () => {
   let writes = 0;
   const trap = { set() { writes += 1; } };
@@ -98,6 +126,23 @@ test('rows past the character budget give the prompt, and are never built', () =
   deepEqual(formDetail(big), ['Big', OPEN]);
   const fits = { type: 'form', questions: [{ label: long }, { label: long }] };
   deepEqual(formDetail(fits), [`${long}: [ — ]\n${long}: [ — ]`, '[ Submit ]']);
+});
+
+test('a form with more than 65535 questions gives the prompt; 65535 still list', () => {
+  const many = (/** @type {number} */ count) => ({ type: 'form', questions: Array.from({ length: count }, () => ({
+    label: 'Q' })) });
+  deepEqual(formDetail(many(65536)), [OPEN]);
+  const most = formDetail(many(65535));
+  equal(most?.length, 2);
+  equal(most?.[0].length, 65535 * 'Q: [ — ]\n'.length - 1);
+});
+
+test('a Terminal pane of a form keeps its rows when Array members are replaced', () => {
+  const node = { block: join };
+  const want = paneDetail(node);
+  deepEqual(want, WANT[0]);
+  deepEqual(planted(Array.prototype, { filter() { return ['planted']; }, map() { return ['planted']; },
+    join() { return 'planted'; } }, () => paneDetail(node)), want);
 });
 
 /** The pane as it was made from formWords before it read forms itself, for parity on valid forms.
@@ -133,6 +178,35 @@ test('every valid form reads as it did through formWords', () => {
   for (const form of forms) deepEqual(formDetail(form), before(form), JSON.stringify(form));
 });
 
+test('replaced RegExp test or URL.canParse keep a valid link', () => {
+  const page = { type: 'form', questions: [{ label: 'Name' }], submit: { label: 'Join', href: '/thanks' } };
+  const web = { type: 'form', questions: [{ label: 'Name' }], href: 'https://example.com/join' };
+  const want = [['Name: [ — ]', '[ Join ] → /thanks'],
+    ['Name: [ — ]', '[ Submit ] → https://example.com/join']];
+  deepEqual([formDetail(page), formDetail(web)], want);
+  const both = () => [formDetail(page), formDetail(web)];
+  deepEqual(planted(RegExp.prototype, { test() { return false; } }, both), want);
+  deepEqual(planted(RegExp.prototype, { test() { return true; } }, both), want);
+  deepEqual(planted(URL, { canParse() { return false; } }, both), want);
+});
+
+test('an edited exported key list changes no label and no intro', () => {
+  const form = { type: 'form', text: 'Hello', questions: [{ prompt: 'Name', value: 'Ada' }] };
+  const want = ['Hello', 'Name: [ Ada ]', '[ Submit ]'];
+  deepEqual(formDetail(form), want);
+  const label = FORM_LABEL_KEYS[0], intro = FORM_INTRO_KEYS[0];
+  let got;
+  try {
+    FORM_LABEL_KEYS[0] = 'value';
+    FORM_INTRO_KEYS[0] = 'value';
+    got = attempt(() => formDetail(form));
+  } finally {
+    FORM_LABEL_KEYS[0] = label;
+    FORM_INTRO_KEYS[0] = intro;
+  }
+  deepEqual(got, want);
+});
+
 test('a list longer than 65535 is refused before any entry is read', () => {
   /** @param {any} list */
   const sparse = (list) => Object.assign(list, { 0: { label: 'Q' } });
@@ -140,4 +214,14 @@ test('a list longer than 65535 is refused before any entry is read', () => {
   const options = sparse(new Array(65536));
   deepEqual(formDetail({ type: 'form', intro: 'Hi', questions: [{ label: 'Size', options }] }), ['Hi', OPEN]);
   deepEqual(formDetail({ type: 'form', questions: sparse(new Array(65535)) }), ['Q: [ — ]', '[ Submit ]']);
+});
+
+test('the budget stops a form while it is read, before later questions are touched', () => {
+  /** @type {Record<string, number>} */ const counts = {};
+  const later = new Proxy({ label: 'Later' }, {
+    getOwnPropertyDescriptor(t, key) { counts[String(key)] = (counts[String(key)] ?? 0) + 1;
+      return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
+  deepEqual(formDetail({ type: 'form', questions: [{ label: 'x'.repeat(1_000_000) }, later] }), [OPEN]);
+  deepEqual(counts, {});
 });

@@ -5,12 +5,12 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { renderCanvas, resolvePlaces } from '../src/canvas/grid.js';
+import { availableFrames, effectiveFrame, renderCanvas, resolvePlaces } from '../src/canvas/grid.js';
 import { buildWebSnapshot } from '../src/core/web-snapshot.js';
 import { initCompactFrame } from '../src/geometry/compact-policy.js';
 import { runStressSuite } from '../src/geometry/stress.js';
 import { createM1Page } from '../src/model/m1-page.js';
-import { COMPACT_COLS, validateSection } from '../src/model/place.js';
+import { COMPACT_COLS, frameAt, frameNames, isImpliedFrame, validateSection } from '../src/model/place.js';
 import { applyOp } from '../src/ops/place.js';
 import { renderLiveCss } from '../scripts/lib/live-page.mjs';
 
@@ -71,6 +71,42 @@ function sweep(count = 40) {
   assert.ok(out.length >= 30, `the sweep keeps ${out.length} valid sections`);
   return out;
 }
+
+test('a section that stores only wide has a derived 8-column compact frame, and no other frame is implied', () => {
+  const section = wideOnly();
+  assert.deepEqual(validateSection(section), []);
+  assert.equal(isImpliedFrame(section, 'compact'), true);
+  assert.deepEqual(frameAt(section, 'compact'), { cols: 8 });
+  assert.deepEqual(frameNames(section), ['wide', 'compact']);
+  assert.deepEqual(availableFrames(section), ['wide', 'compact']);
+  assert.equal(effectiveFrame(section, 'compact'), 'compact');
+  // The implied frame is a new object each time, never stored.
+  /** @type {any} */ (frameAt(section, 'compact')).places = {};
+  assert.deepEqual(section, wideOnly());
+
+  // A stored compact frame is the stored one; only the compact name, next to a wide reference, is implied.
+  const stored = createM1Page();
+  assert.equal(isImpliedFrame(stored, 'compact'), false);
+  assert.equal(frameAt(stored, 'compact'), stored.layout.frames.compact);
+  for (const name of ['phone', 'tablet', 'page', 'mail', '__proto__', 'constructor', 'toString', 'Compact']) {
+    assert.equal(isImpliedFrame(section, name), false, name);
+    assert.equal(frameAt(section, name), undefined, name);
+    assert.equal(effectiveFrame(section, name), 'wide', name);
+    assert.deepEqual(resolvePlaces(section, name), section.layout.frames.wide.places, name);
+  }
+  // No wide reference, no implied compact frame.
+  const narrow = createM1Page();
+  delete narrow.layout.frames.wide;
+  narrow.layout.frames.compact.ref = true;
+  assert.equal(frameAt(narrow, 'wide'), undefined);
+  assert.equal(effectiveFrame(narrow, 'wide'), 'compact');
+  const unref = withCompact(section);
+  delete unref.layout.frames.compact;
+  delete unref.layout.frames.wide.ref;
+  assert.equal(isImpliedFrame(unref, 'compact'), false);
+  assert.deepEqual(frameNames(null), []);
+  assert.equal(frameAt({ layout: { frames: null } }, 'compact'), undefined);
+});
 
 test('every surface draws a wide-only section\'s compact frame as the frame the M0 default starts', () => {
   for (const section of [wideOnly(), ...sweep()]) {

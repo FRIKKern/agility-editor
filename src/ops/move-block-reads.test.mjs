@@ -6,7 +6,6 @@ import { OpRefused } from './place.js';
 
 const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys;
 const remove = Reflect.deleteProperty, assign = Object.assign, create = Object.create;
-
 const hasOwn = Object.hasOwn, ProxyCtor = Proxy;
 /** A descriptor with no prototype, so a planted `get` or `set` cannot join it. @param {PropertyDescriptor} fields
  * @returns {PropertyDescriptor} */

@@ -63,6 +63,22 @@ const trap = (hit, name, answer) => ({ configurable: true, writable: true,
 const accessor = (hit, name, answer) => ({ configurable: true,
   get() { hit(`get ${name}`); return answer; }, set() { hit(`set ${name}`); } });
 
+test('a replaced RegExp member, species or flag changes no id, and none of them runs', () => {
+  const { result, hits, names } = plantedCall((hit) => [
+    [RegExp.prototype, 'exec', trap(hit, 'exec', null)],
+    [RegExp.prototype, 'test', trap(hit, 'test', false)],
+    [RegExp.prototype, Symbol.matchAll, trap(hit, '@@matchAll', [][Symbol.iterator]())],
+    [RegExp.prototype, Symbol.replace, trap(hit, '@@replace', '')],
+    [RegExp.prototype, Symbol.split, trap(hit, '@@split', [''])],
+    [RegExp.prototype, 'flags', accessor(hit, 'flags', '')],
+    [RegExp.prototype, 'global', accessor(hit, 'global', false)],
+    [RegExp, Symbol.species, accessor(hit, '@@species', undefined)],
+  ], HTML);
+  deepEqual(result, WANT);
+  equal(names, '');
+  equal(hits, 0);
+});
+
 test('a replaced String or Number member, or a planted String splitter, changes no id', () => {
   const { result, hits, names } = plantedCall((hit) => [
     [String.prototype, 'matchAll', trap(hit, 'matchAll', [][Symbol.iterator]())],

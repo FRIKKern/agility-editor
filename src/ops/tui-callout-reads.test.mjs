@@ -50,6 +50,11 @@ test('a replaced String.prototype.trimEnd never changes the row between paragrap
   assert.deepEqual([RULE, QUOTE_RULE], ['▌ ', '▎ ']);
 });
 
+test('a replaced Reflect.apply or Reflect.defineProperty never steers a lead', () => {
+  const pairs = planted(Reflect, { apply: data(boom), defineProperty: data(boom) }, all);
+  assert.deepEqual(pairs, [CALLOUT, QUOTE, PLAIN, PLAIN]);
+});
+
 test('an Array.prototype setter never intercepts a lead, and each lead is own data', () => {
   let ran = 0;
   const setter = { get: () => 'Lure', set: () => { ran++; } };

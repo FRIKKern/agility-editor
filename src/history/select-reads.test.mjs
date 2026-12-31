@@ -103,6 +103,15 @@ test('no getter runs and no trap throws past the reader', () => {
   assert.deepEqual(copySel(new Proxy({ section: 's', ids: ['a'] }, { get: boom })), { section: 's', ids: ['a'] });
 });
 
+test('the own keys of ids must be length and each index below it, not just as many keys', () => {
+  const spoofed = new Proxy(['a'], { ownKeys: () => ['length', '4294967295'] });
+  assert.equal(copySel({ section: 's', ids: spoofed }), null);
+  for (const keys of [['length', '1'], ['length', '00'], ['length', '-0'], ['0', '0']]) {
+    assert.equal(copySel({ section: 's', ids: new Proxy(['a'], { ownKeys: () => keys }) }), null, String(keys));
+  }
+  assert.deepEqual(copySel({ section: 's', ids: new Proxy(['a', 'b'], {}) }), { section: 's', ids: ['a', 'b'] });
+});
+
 test('a throwing trap or an accessor on text, before or after is no selection, never a missing key', () => {
   const sel = { section: 's', ids: ['a'] };
   const throwsOn = (/** @type {string} */ name) => new Proxy({ text: false, before: sel, after: sel }, {

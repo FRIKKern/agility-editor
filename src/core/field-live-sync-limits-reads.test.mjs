@@ -64,6 +64,19 @@ test('the depth cap holds however a shared value is first met', () => {
   }
 });
 
+test('an equal primitive past the depth cap is refused, as an unequal one is', () => {
+  /** @param {number} n @returns {unknown} */
+  const chain = (n) => n === 0 ? 1 : { next: chain(n - 1) };
+  /** @param {number} n */
+  const at = (n) => {
+    const state = fixture();
+    state.doc.body = { blocks: [], next: chain(n) };
+    return () => applyBoundFieldEdit(state, { id: 'rich', value: { blocks: [], next: chain(n) } }, history());
+  };
+  assert.throws(at(MAX_DEPTH), refused('field-data', /too deeply/), 'the leaf sits at depth 65');
+  assert.ok(at(MAX_DEPTH - 1)().state, 'a leaf at depth 64 compares');
+});
+
 test('each comparison starts fresh: one shared slot value matches every equal copy', () => {
   const state = fixture(), shared = { blocks: [] };
   state.doc.body = { blocks: [] };

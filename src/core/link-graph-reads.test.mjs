@@ -81,6 +81,34 @@ test('Object.prototype supplies no field, and no Array.prototype setter sees an 
   });
 });
 
+test('replaced Map, Set, RegExp, String, Array, URL, JSON and clone members change no link, anchor or footnote', () => {
+  const tree = { type: 'section', id: 'intro', blocks: [
+    { type: 'action', href: '#intro' },
+    { type: 'cards', slots: { b: { type: 'link', href: 'https://example.invalid' }, 'a b': { id: 'x' } } },
+    { type: 'link', href: 'https://' }, { type: 'link', href: '#th%C3%A8me' }, { type: 'anchor', slug: 'thème' },
+  ] };
+  const run = () => {
+    const graph = extractLinkGraph(tree, { doc: { related: '//elsewhere' }, schema });
+    return { graph, findings: validateLinkGraph(graph), notes: lowerLinkFootnotes(graph) };
+  };
+  const want = run();
+  const no = () => false, none = () => undefined;
+  const got = planted([
+    [Map.prototype, 'get', { value: none }], [Map.prototype, 'has', { value: () => true }],
+    [Set.prototype, 'has', { value: () => true }], [Set.prototype, 'add', { value: none }],
+    [RegExp.prototype, 'test', { value: no }], [RegExp.prototype, 'exec', { value: () => null }],
+    [String.prototype, 'startsWith', { value: no }], [String.prototype, 'slice', { value: () => '' }],
+    [Array.prototype, 'sort', { value() { return this.reverse(); } }],
+    [Array.prototype, Symbol.iterator, { value: [][Symbol.iterator].bind([]) }],
+    [URL, 'canParse', { value: () => true }], [JSON, 'stringify', { value: () => '""' }],
+    [globalThis, 'structuredClone', { value: () => [] }], [globalThis, 'decodeURIComponent', { value: () => '' }],
+    [Object, 'getOwnPropertyDescriptor', { value: none }], [Reflect, 'ownKeys', { value: () => [] }],
+  ], () => outcome(run));
+  assert.deepEqual(got, want);
+  assert.deepEqual(want.findings.map(({ code, path }) => [code, path]),
+    [['unsafe-url', 'blocks[2].href'], ['unsafe-url', 'doc.related']]);
+});
+
 test('each (object, key) is read once per call, and no getter on a context, graph or link runs', () => {
   const block = counted({ type: 'heading', id: 'top', anchor: 'top', binding: { field: 'related' } });
   const shared = counted({ type: 'link', href: '#top' }), slots = counted({ a: shared.proxy });

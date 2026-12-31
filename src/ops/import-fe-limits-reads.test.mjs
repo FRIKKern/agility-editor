@@ -86,3 +86,11 @@ test('the memo is asked first: a proxy revoked after its read keeps its answer, 
   assert.equal(Object.getPrototypeOf(second), null);
   assert.throws(() => reader().read(proxy, 'v'), refused('v: expected plain, acyclic data'));
 });
+
+test('a cycle refuses at the value that ends it, and its refusal is kept for the call', () => {
+  const loop = { id: 'x' };
+  Object.assign(loop, { self: [loop] });
+  const read = reader();
+  assert.throws(() => read.read(loop, 'v'), refused('v.self.0: expected acyclic JSON data'));
+  assert.throws(() => read.read(loop, 'w'), refused('w.self.0: expected acyclic JSON data'));
+});

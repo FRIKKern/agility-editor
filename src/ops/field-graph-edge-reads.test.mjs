@@ -1,6 +1,7 @@
 import { deepEqual, equal, throws } from 'node:assert/strict';
 import test from 'node:test';
 import { buildFieldGraph, planFieldCascade } from './field-graph.js';
+import { MAX_STEPS } from './field-graph-read.js';
 
 const field = (name, type = 'string') => ({ name, type, title: name });
 const schema = (...fields) => ({ type: 'article', fields });
@@ -59,6 +60,13 @@ test('every sort comparison is charged', () => {
   throws(() => buildFieldGraph(schema(), { web: web(131072) }), stopped(/takes more than/));
 });
 
+test('each binding check is charged one step per schema field', () => {
+  const fields = schema(...Array.from({ length: 1024 }, (_, i) => field(`f${i}`)));
+  const web = (n) => section(...Array.from({ length: n }, (_, i) => bound(`b${i}`, `f${i % 1024}`)));
+  equal(buildFieldGraph(fields, { web: web(100) }).findings.length, 0);
+  throws(() => buildFieldGraph(fields, { web: web(1100) }), stopped(/takes more than/));
+});
+
 test('a shared list read once stays a list after a trap revokes it', () => {
   const once = Proxy.revocable([bound('hero', 'title')], {});
   const tui = new Proxy({ blocks: once.proxy }, {
@@ -79,11 +87,21 @@ test('a hidden block index is refused as main refused it', () => {
     stopped(/^web\.blocks: expected enumerable data properties$/));
 });
 
-test('the doc walk keeps the depth cap', () => {
+test('the doc walk keeps the depth cap and a replaced structuredClone is never called', () => {
   const graph = buildFieldGraph(schema(field('title')), { web: section(bound('hero', 'title')) });
   const path = Array.from({ length: 260 }, () => 'a');
   /** @type {Record<string, unknown>} */ let doc = {};
   for (let i = 0; i < 260; i++) doc = { a: doc };
   throws(() => planFieldCascade(graph, { kind: 'rename', field: 'title', to: path.join('.') }, doc),
     stopped(/nests deeper/));
+  const live = structuredClone;
+  try {
+    globalThis.structuredClone = () => { throw new Error('live structuredClone'); };
+    const plan = planFieldCascade(graph, { kind: 'rename', field: 'title', to: 'heading' });
+    equal(plan.schema?.fields[0].name, 'heading');
+    equal(buildFieldGraph(schema(field('title'))).schema.fields.length, 1);
+  } finally {
+    globalThis.structuredClone = live;
+  }
+  equal(MAX_STEPS > 0, true);
 });

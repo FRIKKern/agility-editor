@@ -124,6 +124,17 @@ test('+ Block keeps the focus as it moves, and its open menu closes first', (t) 
   equal(at(), '+ Block');
 });
 
+test('with too little room Alt text leaves the line, and the buttons stay', (t) => {
+  const { one, order, press } = page(t, { fields: picture });
+  const group = one('[data-block-type]'), alt = /** @type {Element} */ (one('[name=alt]').closest('ui-field'));
+  const line = ['+ Block', 'Choose image…', ...moves, 'Details', 'Layout', 'Delete block'];
+  deepEqual(order(), [...line.slice(0, 2), 'alt', ...line.slice(2)]);
+  Object.defineProperty(group, 'scrollWidth', { get: () => alt.hasAttribute('data-form') ? 0 : 1 });
+  press('Details');
+  press('Details');
+  deepEqual(order(), line);
+});
+
 test('a window that takes the field away from the caret opens the form', (t) => {
   const { one, inspector, narrower, at } = page(t);
   one('[name=level]').focus();

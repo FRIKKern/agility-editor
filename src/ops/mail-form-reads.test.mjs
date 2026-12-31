@@ -117,6 +117,19 @@ test('a getter, a hidden field or Object.prototype on the content supplies nothi
   equal(calls, 0);
 });
 
+test('each content field is described once, never got or listed, and the type is always form', () => {
+  /** @type {Record<string, number>} */ const counts = {};
+  const tally = (/** @type {string} */ name) => { counts[name] = (counts[name] ?? 0) + 1; };
+  const content = new Proxy({ type: 'quote', title: 'Hi', questions: [{ prompt: 'Name' }] }, {
+    get(t, key, r) { tally(`get ${String(key)}`); return Reflect.get(t, key, r); },
+    getOwnPropertyDescriptor(t, key) { tally(`own ${String(key)}`); return Reflect.getOwnPropertyDescriptor(t, key); },
+    ownKeys(t) { tally('keys'); return Reflect.ownKeys(t); },
+  });
+  equal(mailForm(content), `<h3 dir="auto">Hi</h3><p dir="auto">Name: —</p>${NOTE}`);
+  deepEqual(Object.keys(counts).filter((name) => !name.startsWith('own ') || counts[name] !== 1), []);
+  equal(counts['own type'], undefined);
+});
+
 test('a hostile or revoked proxy is no data, and its error never leaks', () => {
   const page = 'https://example.com/form';
   const link = `<a href="${page}" dir="auto">${FORM_NOTE}</a>`;
@@ -158,4 +171,48 @@ test('a list shared by many questions is refused past 1,000,000 characters with 
     globalThis.RangeError = SavedRangeError;
   }
   equal(mailForm(form(300)), oracle(form(300), undefined));
+});
+
+test('an object met twice, as its own submit or as two questions, is described once per key', () => {
+  /** @type {Record<string, number>} */ const counts = {};
+  /** @param {any} target @param {string} name */
+  const counted = (target, name) => new Proxy(target, {
+    get(t, key, r) { counts[`get ${name}`] = 1; return Reflect.get(t, key, r); },
+    getOwnPropertyDescriptor(t, key) {
+      counts[`${name}.${String(key)}`] = (counts[`${name}.${String(key)}`] ?? 0) + 1;
+      return Reflect.getOwnPropertyDescriptor(t, key);
+    },
+  });
+  const question = counted({ prompt: 'Q' }, 'q');
+  const target = /** @type {any} */ ({ questions: [question, question], href: 'https://example.com/f' });
+  const form = counted(target, 'form');
+  target.submit = form;
+  equal(mailForm(form), `<p dir="auto">Q: —</p><p dir="auto">Q: —</p><a href="https://example.com/f" dir="auto">${
+    FORM_NOTE}</a>`);
+  deepEqual(Object.keys(counts).filter((key) => counts[key] !== 1 || key.startsWith('get ')), []);
+});
+
+test('the 1,000,000 characters are counted exactly, and a shared list is refused as it is read', () => {
+  equal(mailForm({ title: 'x'.repeat(999931) }).length, 1_000_000);
+  ok(attempt(() => mailForm({ title: 'x'.repeat(999932) })).threw?.startsWith('RangeError'));
+  for (const option of ['Option', '']) {
+    const options = Array.from({ length: 1000 }, () => option);
+    let read = 0;
+    const questions = Array.from({ length: 2000 }, () => new Proxy({ prompt: 'Pick', options }, {
+      getOwnPropertyDescriptor(t, key) {
+        if (key === 'prompt') read += 1;
+        return Reflect.getOwnPropertyDescriptor(t, key);
+      },
+    }));
+    ok(attempt(() => mailFormWords({ questions })).threw?.startsWith('RangeError'));
+    ok(read < 1001, `${read} questions read`);
+  }
+});
+
+test('a list longer than 65535 is no list; one of 65535 is read', () => {
+  const long = Array(65536), most = Array(65535);
+  long[0] = { prompt: 'Q' };
+  most[65534] = { prompt: 'Q' };
+  deepEqual([mailFormWords({ questions: long }).fields, mailFormWords({ questions: most }).fields], [[], ['Q: —']]);
+  deepEqual(mailFormWords({ questions: [{ prompt: 'Q', options: long }] }).fields, ['Q: —']);
 });

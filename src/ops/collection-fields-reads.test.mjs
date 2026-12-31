@@ -86,6 +86,18 @@ test('a proxy list is read through own slots only, never through its get trap', 
   equal(gets, 0);
 });
 
+test('cyclic data is never the same and never overflows the stack', () => {
+  const a = { id: 'a' }, b = { id: 'a' };
+  a.self = a;
+  b.self = b;
+  refuses(() => sameData(a, b));
+  const left = [], right = [];
+  left.push(left);
+  right.push(right);
+  refuses(() => sameData({ list: left }, { list: right }));
+  refuses(() => items([{ text: 'Old', marks: [a] }], { type: 'list', items: [{ text: 'Old', marks: [b] }] }));
+});
+
 test('replaced Object, Reflect, Array, Set and Map members change no answer', () => {
   const answers = () => [
     sameData({ a: 1 }, { a: 2 }), sameData({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] }),
@@ -159,6 +171,16 @@ test('index accessors on Array.prototype never fire and a hole never reads throu
   equal(hits, 0);
 });
 
+test('the field checks are frozen tables with no prototype', () => {
+  for (const table of [COLLECTION_FIELDS, COLLECTION_FIELDS.list, COLLECTION_FIELDS.form]) {
+    equal(Object.getPrototypeOf(table), null);
+    equal(Object.isFrozen(table), true);
+  }
+  for (const key of ['ordered', 'start']) equal(Object.hasOwn(COLLECTION_FIELDS.list, key), true);
+  equal(COLLECTION_FIELDS.list.start(2 ** 60), false);
+  equal(COLLECTION_FIELDS.list.ordered('yes'), false);
+});
+
 test('review repros: live Boolean and String members, getters behind boundSlots, identity, holes, a bad length', () => {
   equal(swapped(globalThis, 'Boolean', () => true, () => submit('', {})), false);
   equal(swapped(String.prototype, 'replace', function () {
@@ -192,22 +214,4 @@ test('review repros: live Boolean and String members, getters behind boundSlots,
     refuses(() => items(liar(length), { items: [] }));
     refuses(() => sameData(liar(length), ['']));
   }
-});
-
-test('data is the same or not by its content, and items, questions and a submit keep what they had', () => {
-  const answers = [
-    sameData({ a: 1 }, { a: 2 }), sameData({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] }),
-    sameData([1, 2], [2, 1]), sameData({ __proto__: null, a: 1 }, { a: 1 }),
-    items(['One', 'Two'], LIST), items(MARKED(), LIST), items(MARKED(), { ...LIST, items: MARKED() }),
-    questions([{ label: 'Joining?' }], { questions: [{ label: 'Attending?' }] }),
-    questions([{ label: 'Joining?', id: 'x' }], { questions: [{ label: 'Attending?' }] }),
-    submit({ label: 'Save' }, { submit: { label: 'Send', href: '/a' } }),
-  ];
-  const expected = [false, true, false, false, true, false, true, true, false, false];
-  equal(JSON.stringify(answers), JSON.stringify(expected));
-});
-
-test('a list refuses a start too large to count from and an order that is no boolean', () => {
-  equal(COLLECTION_FIELDS.list.start(2 ** 60), false);
-  equal(COLLECTION_FIELDS.list.ordered('yes'), false);
 });

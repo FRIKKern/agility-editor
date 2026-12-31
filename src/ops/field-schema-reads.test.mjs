@@ -101,6 +101,34 @@ test('a bound or a child list Object.prototype holds never changes a diff or a m
   polluted('binding', { field: 'note' }, () => assert.deepEqual(run(scene()), plain));
 });
 
+/** @type {[object, string][]} */
+const PLACES = [
+  [Array.prototype, 'map'], [Array.prototype, 'entries'], [Array.prototype, 'sort'], [Array.prototype, 'some'],
+  [Array.prototype, 'slice'], [Array.prototype, 'pop'], [Array.prototype, 'find'], [Array.prototype, 'reduceRight'],
+  [Object, 'entries'], [Object, 'assign'], [Object, 'getPrototypeOf'], [Object, 'keys'], [Reflect, 'ownKeys'],
+  [Reflect, 'getOwnPropertyDescriptor'], [Set.prototype, 'has'], [Set.prototype, 'add'], [Map.prototype, 'set'],
+  [Map.prototype, 'has'], [Map.prototype, 'delete'], [WeakMap.prototype, 'get'], [WeakMap.prototype, 'set'],
+  [JSON, 'stringify'], [globalThis, 'structuredClone'], [Number, 'isFinite'], [Number, 'isSafeInteger'],
+  [String.prototype, 'trim'], [RegExp.prototype, 'test'], [URL, 'canParse'],
+];
+
+test('a page that replaces Array, Object, Reflect, Set, Map, WeakMap, JSON or Number members changes nothing', () => {
+  const plain = run(scene());
+  const saved = PLACES.map(([owner, key]) => Object.getOwnPropertyDescriptor(owner, key));
+  let calls = 0, result;
+  try {
+    for (let i = 0; i < PLACES.length; i++) {
+      Object.defineProperty(PLACES[i][0], PLACES[i][1], { configurable: true, writable: true,
+        value() { calls += 1; throw new Error('a replaced built-in ran'); } });
+    }
+    result = run(scene());
+  } finally {
+    for (let i = 0; i < PLACES.length; i++) Object.defineProperty(PLACES[i][0], PLACES[i][1], saved[i]);
+  }
+  assert.equal(calls, 0);
+  assert.deepEqual(result, plain);
+});
+
 test('a callable proxy is refused with its code before any of its traps fires', () => {
   let traps = 0;
   const count = () => { traps += 1; };

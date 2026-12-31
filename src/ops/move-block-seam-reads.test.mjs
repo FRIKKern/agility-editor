@@ -129,6 +129,36 @@ test('a cycle is left out as validateSection leaves it out, and a copy with a cu
   deepEqual(seamFindings(cyclic, IDS()), expected);
 });
 
+test('nesting past the depth a call can copy is the one unreadable finding, never a stack overflow', () => {
+  const s = section();
+  /** @type {Record<string, unknown>} */ let deep = {};
+  for (let i = 0; i < 200000; i += 1) deep = { deep };
+  /** @type {Record<string, unknown>} */ (s.layout.frames.wide).deep = deep;
+  deepEqual(seamFindings(s, IDS()), unreadable());
+});
+
+test('a list is one only when its own keys are exactly its length and every index below it', () => {
+  /** @type {[string, (area: number[]) => unknown][]} */
+  const cases = [
+    ['symbol key', (area) => define(area, Symbol('x'), { value: 1, enumerable: true })],
+    ['extra key', (area) => define(area, 'extra', { value: 1, enumerable: true })],
+    ['key with no descriptor', (area) => new ProxyCtor(area, { ownKeys: (t) => [...ownKeys(t), 'ghost'] })],
+    ['index past length', (area) => new ProxyCtor(area, { ownKeys: (t) => ['4', ...ownKeys(t)],
+      getOwnPropertyDescriptor: (t, k) => (k === '4' ? { value: 9, enumerable: true, writable: true,
+        configurable: true } : describe(t, k)) })],
+    ['accessor index', (area) => (define(area, '3', { get: () => 3, enumerable: true, configurable: true }), area)],
+    ['hidden index', (area) => (define(area, '3', { value: 3, enumerable: false }), area)],
+  ];
+  for (const [name, change] of cases) {
+    const s = section();
+    s.layout.frames.wide.places.a = { area: /** @type {number[]} */ (change([1, 1, 2, 3])) };
+    deepEqual(codes(seamFindings(s, IDS())), ['area'], name);
+  }
+  const s = section();
+  /** @type {Record<string, unknown>} */ (s.layout.frames.wide.places.a).length = 4;
+  deepEqual(seamFindings(s, IDS()), [], 'length is an ordinary key on a record');
+});
+
 test('the ids and the section are own data: a planted key or getter on Object.prototype answers for neither', () => {
   let ran = 0;
   planted(Object.prototype, {

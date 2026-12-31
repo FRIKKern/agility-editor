@@ -6,7 +6,6 @@ import assert from 'node:assert/strict';
 import { keepsShape, ratioOf, shapeRows } from './resize-ratio.js';
 
 const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty, isArray = Array.isArray;
-
 const colStart = Array.from({ length: 12 }, (_, i) => i * 50);
 const colEnd = Array.from({ length: 12 }, (_, i) => i * 50 + 40);
 const grid = () => ({ cols: [], rows: [], cg: 10, rg: 10, colStart, colEnd, rowMin: 20, pitch: 30 });
@@ -23,6 +22,18 @@ function patched(obj, key, value, fn) {
     if (length) define(obj, 'length', length);
   }
 }
+
+/** A proxy that counts every get and own-property read per key. */
+function counted(target) {
+  const n = Object.create(null);
+  const bump = (k) => { n[String(k)] = (n[String(k)] || 0) + 1; };
+  const proxy = new Proxy(target, {
+    get: (t, k, r) => (bump(k), Reflect.get(t, k, r)),
+    getOwnPropertyDescriptor: (t, k) => (bump(k), Reflect.getOwnPropertyDescriptor(t, k)),
+  });
+  return { proxy, n };
+}
+const once = (n) => Object.entries(n).filter(([, c]) => c > 1).map(([k]) => k);
 
 const thrower = () => new Proxy({}, {
   get() { throw new Error('get'); },
@@ -75,6 +86,34 @@ test('a throwing or revoked proxy reads as no value and never throws', () => {
   assert.deepEqual(shapeRows(grid(), 1, /** @type {any} */ (revoked()), 'se'), [NaN, NaN, NaN, NaN]);
   const m = { ...grid(), colEnd: revoked() };
   assert.deepEqual(shapeRows(/** @type {any} */ (m), 1, [2, 1, 3, 3], 'se'), [2, 1, 3, 3]);
+});
+
+test('ratioOf reads each side of the box once', () => {
+  const { proxy, n } = counted({ width: 100, height: 50 });
+  assert.equal(ratioOf(proxy), 2);
+  assert.deepEqual(once(n), []);
+  assert.equal(n.height, 1);
+});
+
+test('shapeRows reads a list shared as both track lists once per key', () => {
+  const { proxy, n } = counted(colEnd.slice());
+  const m = { ...grid(), colStart: proxy, colEnd: proxy };
+  // Columns 1 to 1 on one list: 0 px wide, so one row.
+  assert.deepEqual(shapeRows(/** @type {any} */ (m), 1, [2, 1, 3, 2], 'se'), [2, 1, 3, 2]);
+  assert.deepEqual(once(n), []);
+  assert.equal(n.length, 1);
+  assert.equal(n['0'], 1);
+});
+
+test('shapeRows reads an area that is also the start list once per key, 0 and "0" alike', () => {
+  const { proxy, n } = counted([2, 1, 3, 3]);
+  const { proxy: snap, n: sn } = counted({ ...grid(), colStart: proxy });
+  // Column 1 starts at the area's first line, 2: 88 px wide and 98 px with the gap is 3 rows.
+  assert.deepEqual(shapeRows(/** @type {any} */ (snap), 1, /** @type {any} */ (proxy), 'se'), [2, 1, 5, 3]);
+  assert.deepEqual(once(n), []);
+  assert.deepEqual(once(sn), []);
+  assert.equal(n.length, 1);
+  assert.equal(n['0'], 1);
 });
 
 test('a value of the wrong type is no value and never throws', () => {

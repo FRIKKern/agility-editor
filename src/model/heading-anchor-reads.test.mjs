@@ -170,3 +170,10 @@ test('a replaced Set.prototype.has never makes an unbound link bound or a bound 
   const got = planted(Set.prototype, { has: () => true }, () => deadAnchorLinks(links, 'prod').map((l) => l.blockId));
   deepEqual(got, ['odd']);
 });
+
+test('a binding shared by one action listed twice is read once', () => {
+  /** @type {Record<string, number>} */ const reads = {};
+  const action = { ...see('#gone'), binding: counted({ field: 'url' }, reads) };
+  deepEqual(deadAnchorLinks([action, action], 'prod'), []);
+  equal(reads.field, 1);
+});

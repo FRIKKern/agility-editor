@@ -121,6 +121,20 @@ test('a custom touch minimum is honored and explicit targets need a height measu
   assert.throws(() => solveMailWidths({ columns: [{ id: 'intro', slots: [{ type: 'cta' }] }] }), /heightPx/);
 });
 
+test('rejects unsafe values and malformed layouts without coercing sizes', () => {
+  for (const invalid of [
+    { columns: [] }, { columns: [{ id: 'intro' }, { id: 'intro' }] }, { columns: [{ id: ' ' }] },
+    { columns: [{ id: 'intro', span: 0 }] }, { columns: [{ id: 'intro', span: null }] },
+    { containerWidthPx: 601 }, { containerWidthPx: null }, { gutterPx: Infinity }, { gutterPx: '12' },
+    { paddingPx: { leftPx: -1 } }, { stackBelowPx: 601 }, { minColumnWidthPx: 0 },
+    { minTouchTargetPx: 43 }, { minTouchTargetPx: 44.5 }, { minTouchTargetPx: Number.MAX_SAFE_INTEGER + 1 },
+  ]) {
+    assert.throws(() => solveMailWidths({ columns: twoColumns, ...invalid }));
+  }
+  const value = { valueOf() { assert.fail('size coercion'); } };
+  assert.throws(() => solveMailWidths({ columns: twoColumns, gutterPx: value }), RangeError);
+});
+
 test('rejects own accessors on records and list entries without invoking them', () => {
   let calls = 0;
   const get = () => { calls++; };
@@ -175,4 +189,20 @@ test('accepts null-prototype data and ignores inherited properties on Object.pro
     Reflect.deleteProperty(Object.prototype, 'leftPx');
   }
   assert.equal(result.outlook.paddingPx.leftPx, 0);
+});
+
+test('geometry is deterministic and deeply frozen, including unsuccessful findings', () => {
+  const input = { columns: [{ id: 'intro', slots: [{ type: 'cta', widthPx: 30, heightPx: 30 }] }] };
+  const first = solveMailWidths(input);
+  assert.deepEqual(first, solveMailWidths(input));
+  assert.equal(first.ok, false);
+  const checkFrozen = (value) => {
+    if (value === null || typeof value !== 'object') return;
+    assert.ok(Object.isFrozen(value));
+    for (const child of Object.values(value)) checkFrozen(child);
+  };
+  checkFrozen(MAIL_VIEWPORT_WIDTHS);
+  checkFrozen(first);
+  input.columns[0].id = 'changed';
+  assert.equal(first.outlook.columns[0].id, 'intro');
 });

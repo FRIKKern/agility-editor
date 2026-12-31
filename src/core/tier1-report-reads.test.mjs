@@ -146,6 +146,20 @@ test('replaced built-ins and a planted Array.prototype.length change nothing', (
   assert.equal([1, 2].join('-'), '1-2');
 });
 
+test('an object met twice in one call is read once', () => {
+  const input = fixture();
+  let keys = 0, slots = 0;
+  const finding = new Proxy({ code: 'contrast', message: 'Low' }, {
+    ownKeys: (target) => { keys++; return Reflect.ownKeys(target); },
+    getOwnPropertyDescriptor: (target, key) => { slots++; return Reflect.getOwnPropertyDescriptor(target, key); },
+  });
+  input.surfaces.web.stage1.a11y = { surface: 'web', ok: false, issues: [finding, finding] };
+  input.surfaces.email.stage1.a11y = { surface: 'mail', ok: false, issues: [finding] };
+  const report = build(input);
+  assert.deepEqual([keys, slots], [1, 2]);
+  assert.deepEqual(codes(report), ['web/a11y/contrast', 'web/a11y/contrast', 'email/a11y/contrast']);
+});
+
 test('a getter planted on Object.prototype never runs when Web evidence is missing', () => {
   let calls = 0, report;
   Object.defineProperty(Object.prototype, 'stats', { configurable: true, get: () => { calls++; return true; } });

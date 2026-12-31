@@ -146,6 +146,26 @@ test('a prototype other than Object\'s or Array\'s is refused; a record with non
   assert.deepEqual(evaluateCopyStress(section([bare])), evaluateCopyStress(section([{ ...bare }])));
 });
 
+test('refusals and other errors keep their kinds, and each call refuses with its own fresh error', () => {
+  const getter = plain();
+  Object.defineProperty(getter, 'id', { enumerable: true, get: () => 's' });
+  /** @type {unknown[]} */ const errors = [];
+  for (let i = 0; i < 2; i++) {
+    try {
+      evaluateCopyStress(getter);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  assert.equal(errors.length, 2);
+  assert.notEqual(errors[0], errors[1]);
+  assert.ok(errors.every((error) => Object.getPrototypeOf(error) === TypeError.prototype));
+  assert.throws(() => evaluateCopyStress(plain(), { surfaces: ['web', 'nope'] }), RangeError);
+  assert.throws(() => evaluateCopyStress(plain(), null), TypeError);
+  refused(() => synthesizeCopyStressVariants(plain(), { doc: { at: Symbol('x') } }));
+  assert.throws(() => synthesizeCopyStressVariants(undefined), TypeError);
+});
+
 const bound = () => section([{ id: 'h', type: 'heading', binding: { field: 'a.title' } },
   { id: 'p', type: 'paragraph', binding: { field: 'a.body' } }, { id: 'l', type: 'link', binding: { field: 'a.href' } },
   { id: 'i', type: 'image', binding: { field: 'a.image' } }]);

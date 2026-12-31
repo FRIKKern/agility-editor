@@ -101,6 +101,36 @@ for (const [block, field, words, tag] of [
   });
 }
 
+test('the frame uses the last letter only and never reads the page or redraws the other block', t => {
+  const nested = { type: 'list', items: ['Tent'] };
+  const list = { type: 'list', ordered: true, start: 9, items: ['Here', { content: 'Pack', children: [nested] }] };
+  const { editor, frame, frames, enter, root, input, inspector, calls, window } = page(t, list, 'list-item', 1);
+  const row = root().querySelector('ol > li:nth-child(2) > div');
+  const other = editor.querySelector('[data-block-id=p1]');
+  const watch = new window.MutationObserver(() => {});
+  watch.observe(editor, { childList: true, characterData: true, subtree: true });
+  Object.defineProperty(editor, 'section', { get() { throw Error('read the whole page'); } });
+  enter('P');
+  enter('Pa');
+  enter('Pack this');
+  equal(frames.length, 1);
+  equal(row.textContent, 'Pack');
+  frame();
+  equal(row.textContent, 'Pack this');
+  equal(root().querySelector('ol').start, 9);
+  equal(root().querySelector('ul li').textContent, 'Tent');
+  equal(editor.querySelector('[data-block-id=p1]'), other);
+  const writes = watch.takeRecords();
+  equal(writes.length, 1);
+  equal(writes[0].target, row.firstChild);
+  enter('');
+  frame();
+  equal(input.hasAttribute('data-invalid'), true, 'a sublist requires its own words');
+  equal(row.textContent, 'Pack');
+  inspector.escape(input);
+  deepEqual([input.value, calls], ['Pack', []]);
+});
+
 test('an emptied required field shows the original. Escape restores it with no step', t => {
   const { root, frame, enter, input, calls, inspector } = page(t, { type: 'heading', heading: 'First' }, 'heading');
   const original = root().cloneNode(true);

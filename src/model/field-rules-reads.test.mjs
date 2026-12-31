@@ -146,6 +146,16 @@ test('a media value whose alt getter throws is read as missing alt, never as a t
   assert.equal(paths.includes('web:field-alt-required@values.photo.alt'), true);
 });
 
+test('an object met twice in one call is read once by descriptor', () => {
+  let descriptors = 0;
+  const shared = new Proxy({ type: 'post', fields: [] }, {
+    getOwnPropertyDescriptor: (target, key) => { descriptors++; return Reflect.getOwnPropertyDescriptor(target, key); },
+    ownKeys: Reflect.ownKeys, getPrototypeOf: () => Object.prototype,
+  });
+  validateFieldRules(shared, {});
+  assert.equal(descriptors > 0 && descriptors <= 4, true);
+});
+
 test('getPrototypeOf is read once per object per call for an alternating Proxy', () => {
   let protoCalls = 0;
   const flip = /** @type {Record<string, unknown>} */ ({ minLength: 1 });

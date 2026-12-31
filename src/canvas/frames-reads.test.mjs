@@ -3,9 +3,9 @@
 // read once per call even when frames are shared, and built-ins replaced after load change nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { availableFrames, effectiveFrame, placeOf, resolvePlaces, tokenVar } from './frames.js';
+import { availableFrames, effectiveFrame, frameAt, placeOf, resolvePlaces, tokenVar } from './frames.js';
 
-const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty;
+const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty, SavedError = Error;
 const keys = Object.keys, hasOwn = Object.hasOwn;
 
 /** A wide-only section: its compact frame is implied and drawn from the M0 suggestion. @returns {any} */
@@ -136,6 +136,16 @@ test('a throwing or revoked proxy holds nothing and throws nothing', () => {
   assert.deepEqual(results, ['wide', [], {}, 'wide', [], {}, 'wide', ['wide'], {}, 'wide', undefined, undefined]);
   const derived = resolvePlaces(section({ wide: { cols: 12, ref: true } }), 'wide');
   assert.deepEqual(resolvePlaces(pinnedRevoked, 'wide'), derived, 'revoked places were drawn as pinned');
+});
+
+test('a hidden frame is no frame, as frameAt reads it', () => {
+  const s = section({ compact: { cols: 8, places: PINNED } });
+  define(s.layout.frames, 'wide', { value: { cols: 12, ref: true, places: PINNED } });
+  assert.equal(frameAt(s, 'wide'), undefined);
+  assert.equal(effectiveFrame(s, 'wide'), 'compact');
+  assert.deepEqual(availableFrames(s), ['compact']);
+  assert.equal(resolvePlaces(s, 'wide'), s.layout.frames.compact.places);
+  assert.equal(placeOf(s.layout.frames.compact.places, 'b2'), undefined);
 });
 
 test('built-ins replaced after load change nothing', () => {

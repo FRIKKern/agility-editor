@@ -23,6 +23,11 @@ const chain = (n) => {
   return value;
 };
 
+test('the valid pair holds', () => {
+  const { source, candidate } = pair();
+  assert.deepEqual(evaluateTasteTranslation(source, candidate, 'mail'), OK);
+});
+
 test('a value at the depth limit reads; one level more is a read-limit violation', () => {
   // The source is depth 0, its blocks 1, the block 2 and its note 3.
   const { source, candidate } = pair();

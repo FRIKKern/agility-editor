@@ -41,6 +41,15 @@ function planted(plants, read) {
   }
 }
 
+/** A value whose every conversion and every trap is counted: none of them may run. */
+function hostile() {
+  const ran = { count: 0 };
+  const count = () => { ran.count += 1; return undefined; };
+  const object = { toString: () => { ran.count += 1; return 'x'; }, valueOf: () => { ran.count += 1; return 9; } };
+  const proxy = new Proxy([], { get: count, has: () => { ran.count += 1; return false; } });
+  return { ran, object, proxy };
+}
+
 const TITLES = [{ name: 'hero.title', title: '  Hero\n‮title  ' }, { name: 'long', title: 'w '.repeat(40) }];
 
 /** Every answer the rows give, one list per call. */
@@ -101,4 +110,26 @@ test('a throwing or revoked proxy reads as no rows and no titles, and its error 
   revoke();
   assert.deepEqual([headingRule(1, throwing), headingRule(1, revoked), fieldRows('k', 40, throwing),
     fieldRows('k', 40, revoked)], ['', '', ['[field:k]'], ['[field:k]']]);
+});
+
+test('a list that claims more than 65535 rows is no list, and its other entries are never asked for', () => {
+  let asked = 0;
+  const huge = new Proxy(['abc'], { getOwnPropertyDescriptor(target, key) {
+    asked += 1;
+    return key === 'length' ? { value: 2 ** 32 - 1, writable: true, enumerable: false, configurable: false }
+      : Reflect.getOwnPropertyDescriptor(target, key);
+  } });
+  assert.deepEqual([headingRule(1, huge), fieldRows('k', 40, huge)], ['', ['[field:k]']]);
+  assert.equal(asked, 2);
+  const most = Array.from({ length: 65535 }, () => 'a');
+  assert.equal(headingRule(1, most), '═');
+});
+
+test('a key, column count, lead or level that is not what it should be is never converted', () => {
+  const { ran, object, proxy } = hostile();
+  const got = [fieldRows(object, 40, TITLES), fieldRows(proxy, 40, TITLES), fieldRows('k', object, proxy),
+    hang('one two', object), hang('one two', 20, object), hang(object, 20), headingRule(object, proxy),
+    validCols(object), validId(object), validId(proxy)];
+  assert.deepEqual(got, [[], [], ['[field:k]'], ['one two'], ['one two'], [''], '', false, false, false]);
+  assert.equal(ran.count, 0);
 });

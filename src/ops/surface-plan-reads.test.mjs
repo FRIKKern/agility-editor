@@ -150,6 +150,19 @@ test('built-ins replaced after load and planted index setters change no plan', (
   assert.ok(Object.hasOwn(plan, 'ready') && Object.hasOwn(plan.builds[1], 'ready'));
 });
 
+test('a function is no record: its keys are never read, as options or as a block', () => {
+  let read = 0;
+  const callable = Object.assign(() => {}, { surfaces: ['web'] });
+  const watched = new Proxy(callable, { ownKeys: (t) => { read += 1; return Reflect.ownKeys(t); } });
+  assert.deepEqual(planSurfaceBuild(doc(), asOptions(watched)), planSurfaceBuild(doc(), undefined));
+  assert.equal(planSurfaceBuild(doc(), undefined).ready, false);
+  assert.equal(read, 0);
+  const block = Object.assign(function block() {}, { type: 'paragraph' });
+  Object.defineProperty(block, 'id', { value: 'body', enumerable: true });
+  const plan = planSurfaceBuild({ blocks: [block] }, { surfaces: ['web'] });
+  assert.deepEqual(blocking(plan), [['block-identity', 'doc.blocks[0]'], ['empty-web', 'doc.blocks']]);
+});
+
 test('a trap that throws what another call\'s charge threw is refused as any trap, never escaping the plan', () => {
   const spent = newReads();
   /** @type {unknown} */ let token;

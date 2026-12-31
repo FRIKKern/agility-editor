@@ -36,6 +36,14 @@ function sample() {
 }
 const expected = JSON.stringify(auditBindings(sample()));
 
+test('the sample reaches each kind of issue, so the cases below compare something', () => {
+  const codes = new Set(auditBindings(sample()).issues.map(({ code }) => code));
+  for (const code of ['binding-role-conflict', 'binding-missing', 'stale-schema', 'missing-schema',
+    'binding-empty', 'binding-path', 'overlay-binding-drop', 'overlay-binding-shadow']) {
+    assert.ok(codes.has(code), code);
+  }
+});
+
 test('a getter anywhere never runs and reads as an own undefined', () => {
   let runs = 0;
   const input = sample();

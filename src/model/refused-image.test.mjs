@@ -23,6 +23,14 @@ test('problems that are not a readable list give none', () => {
   }
 });
 
+test('problems are read as own items, so an iterator that throws is never asked', () => {
+  const iterator = new Proxy([b, a], { get(target, key) {
+    if (key === Symbol.iterator) throw revoked();
+    return Reflect.get(target, key);
+  } });
+  assert.deepEqual(inPageOrder(/** @type {any} */ (iterator), blocks), [a, b]);
+});
+
 test('an unreadable problem or block keeps the problems as they came', () => {
   const hostile = revoked();
   const kept = inPageOrder(/** @type {any} */ ([b, hostile]), blocks);

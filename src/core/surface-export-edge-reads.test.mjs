@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import * as surface from './surface-export.js';
 import { DEPTH, STEPS, exportReader } from './surface-export-read.js';
@@ -85,6 +86,14 @@ test('the label walk pays before each read and stops at the step and depth budge
   let near = /** @type {unknown} */ ('near');
   for (let i = 0; i < DEPTH; i++) near = [near];
   assert.equal(textReader()(near), 'near');
+});
+
+test('this module calls no live Boolean: a figure flag is a plain negation', () => {
+  // web-snapshot.js still calls the live Boolean (a delegated module), so a whole export can't pin this one.
+  for (const name of ['surface-export.js', 'surface-export-parts.js', 'surface-export-read.js']) {
+    const source = readFileSync(new URL(name, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /\bBoolean\s*\(/, name);
+  }
 });
 
 test('a parent whose child failed is kept as failed with the child reason, never as a cycle', () => {

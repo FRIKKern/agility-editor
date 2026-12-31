@@ -36,6 +36,21 @@ function counted(target) {
   return { proxy, calls };
 }
 
+test('an alias across the doc and the options is read once, by descriptor, and copied apart', () => {
+  const { proxy, calls } = counted(structuredClone(schema));
+  const one = fingerprintSurfaceSnapshot({ ...doc, fields: { ...doc.fields }, extra: proxy }, proxy);
+  assert.equal(calls.get('ownKeys'), 1);
+  assert.equal(calls.get('getPrototypeOf'), 1);
+  assert.equal(calls.get('describe:fields'), 1);
+  assert.equal(calls.get('get'), undefined);
+  assert.equal(one.sourceFingerprint, fingerprintSurfaceSnapshot({ ...doc, extra: schema }, schema).sourceFingerprint);
+  const { proxy: source, calls: seen } = counted(structuredClone(doc));
+  const manifest = buildSurfaceManifest(source, { schema, evidence: { web: { checkpoint: source } } });
+  assert.equal(seen.get('ownKeys'), 1);
+  assert.equal(seen.get('get'), undefined);
+  assert.equal(manifest.surfaces.web.blockers[0], 'artifact-invalid');
+});
+
 test('a getter never runs and a planted Object.prototype member never supplies a value', () => {
   let ran = 0;
   const input = { ...doc };

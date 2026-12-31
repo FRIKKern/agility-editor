@@ -40,6 +40,19 @@ function planted(proto, keys, body) {
   return result;
 }
 
+/** A proxy over `target` counting each read of each string key, through get and own descriptors.
+ * @param {object} target @param {Record<string, number>} counts */
+function counted(target, counts) {
+  const tally = (/** @type {string | symbol} */ key) => {
+    if (typeof key === 'string') counts[key] = (counts[key] ?? 0) + 1;
+  };
+  return new Proxy(target, {
+    get(t, key, receiver) { tally(key); return Reflect.get(t, key, receiver); },
+    getOwnPropertyDescriptor(t, key) { tally(key); return Reflect.getOwnPropertyDescriptor(t, key); },
+    ownKeys(t) { tally('[keys]'); return Reflect.ownKeys(t); },
+  });
+}
+
 const ORDINARY = ['b1', 'body', 'headline', 's1', 'title'];
 
 test('Object.prototype supplies no id, binding, field, name or state part', () => {
@@ -68,6 +81,22 @@ test('getters on the state, a block, a binding or a field never run', () => {
   const got = attempt(() => sorted(reservedNames(doc)));
   equal(calls, 0);
   deepEqual(got, ['b2', 'headline', 's1']);
+});
+
+test('one block, binding or list met twice is read once per key, length too', () => {
+  /** @type {Record<string, number>} */ const blockReads = {};
+  /** @type {Record<string, number>} */ const bindingReads = {};
+  /** @type {Record<string, number>} */ const listReads = {};
+  const binding = counted({ field: 'body.text' }, bindingReads);
+  const block = counted({ id: 'b1', binding, extra: binding }, blockReads);
+  const list = counted([block, block, { name: 'title' }], listReads);
+  const got = sorted(reservedNames({ section: { id: 's1', blocks: list }, schema: { fields: list }, doc: {} }));
+  equal(listReads.length, 1);
+  equal(blockReads.binding, 1);
+  for (const counts of [blockReads, bindingReads, listReads]) {
+    for (const key of Object.keys(counts)) equal(counts[key], 1, `${key} read ${counts[key]} times`);
+  }
+  deepEqual(got, ['b1', 'body', 's1', 'title']);
 });
 
 test('a hostile or revoked proxy reads as no data and never throws', () => {

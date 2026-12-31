@@ -70,6 +70,22 @@ test('tampered built-ins never change an email-composer binding palette or inten
   }
 });
 
+test('what could not be destructured on main still throws: a null row, trigger or context', () => {
+  const ctx = context({ id: 'hero', type: 'heading' });
+  assert.throws(() => checkShortcutConflicts([null]), /^TypeError: Expected a command row$/);
+  assert.throws(() => checkShortcutConflicts([{ id: 'a', enabled: true, shortcut: 'k' }, undefined]), TypeError);
+  assert.deepEqual(checkShortcutConflicts([7, 'row']), []);
+  for (const trigger of [null, undefined, 'bind-field', 7]) {
+    assert.throws(() => planShellCommand('page-builder', 'web', ctx, trigger),
+      /^TypeError: Expected a command trigger$/);
+  }
+  assert.throws(() => resolveShellCommands('page-builder', 'web', null), /^TypeError: Expected a shell context$/);
+  assert.throws(() => planShellCommand('page-builder', 'web', undefined, { id: 'x' }), TypeError);
+  assert.throws(() => planShellCommand('page-builder', 'web', null, { id: 'x' }), TypeError);
+  assert.equal(resolveShellCommands('page-builder', 'web').commands.length, 8);
+  assert.throws(() => resolveShellCommands('nope', 'web', null), RangeError);
+});
+
 test('a hidden schema.fields slot fits no binding, as bindingFinding reads only shown slots', () => {
   const block = { id: 'hero', type: 'heading' };
   const fields = [{ name: 'f0', type: 'string', title: 'F0' }, { name: 'f1', type: 'text', title: 'F1' }];

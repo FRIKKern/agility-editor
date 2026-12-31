@@ -61,6 +61,17 @@ function hostile(target) {
   return { proxy: new Proxy(target, handler), traps };
 }
 
+test('a plan reads each object and key once and matches the plain plan', () => {
+  const state = spy(fresh()), plan = instantiateTemplate('hero', state.proxy, { maxRows: 400 });
+  once(state);
+  assert.deepEqual(plain(plan.state), plain(expected.state));
+  assert.deepEqual(plan.blockIds, expected.blockIds);
+  assert.equal(plan.inverse, state.proxy);
+  const same = spy(fresh()), twice = instantiateTemplate('hero', same.proxy, same.proxy);
+  once(same);
+  assert.deepEqual(plain(twice.state), plain(expected.state));
+});
+
 test('an accessor is refused with its argument code and never runs', () => {
   let ran = 0;
   const getter = { enumerable: true, configurable: true, get: () => (ran++, 'wide') };
@@ -211,6 +222,13 @@ test('depth is capped, a reused copy brings its height, and order cannot slip pa
   cycle.self = cycle;
   state.doc = cycle;
   assert.throws(() => instantiateTemplate('hero', state), { code: 'template-state' });
+});
+
+test('an own undefined is kept apart from a missing key', () => {
+  const state = fresh();
+  state.doc = { note: undefined };
+  assert.ok(Object.hasOwn(instantiateTemplate('hero', state).state.doc, 'note'));
+  assert.deepEqual(instantiateTemplate('hero', fresh(), { maxRows: undefined }).blockIds, expected.blockIds);
 });
 
 test('the small readers read each block and place once and refuse accessors', () => {

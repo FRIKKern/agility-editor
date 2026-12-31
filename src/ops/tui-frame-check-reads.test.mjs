@@ -105,3 +105,48 @@ test('a hostile or revoked proxy anywhere in the spec is a spec finding and thro
     equal(expect({ id: 'p', block: bad }).level, undefined);
   }
 });
+
+test('a list whose length disagrees with its items is no list', () => {
+  const lie = (/** @type {unknown[]} */ target, /** @type {number} */ length) => new Proxy(target, {
+    getOwnPropertyDescriptor(t, key) {
+      return key === 'length' ? { value: length, writable: true, enumerable: false, configurable: false }
+        : Reflect.getOwnPropertyDescriptor(t, key);
+    },
+    get(t, key, r) { return key === 'length' ? length : Reflect.get(t, key, r); },
+  });
+  deepEqual(check({ blocks: lie(blocks(), 0) }), SPEC);
+  deepEqual(check({ blocks: lie(blocks(), 2) }), SPEC);
+});
+
+test('every key of the spec and its blocks is described once and read by no get', () => {
+  /** @type {Map<string, number>} */ const counts = new Map();
+  const bump = (/** @type {string} */ where, /** @type {PropertyKey} */ key) =>
+    counts.set(`${where}:${String(key)}`, (counts.get(`${where}:${String(key)}`) ?? 0) + 1);
+  const counted = (/** @type {object} */ target, /** @type {string} */ where) => new Proxy(target, {
+    get(t, key, r) { bump(`get ${where}`, key); return Reflect.get(t, key, r); },
+    getOwnPropertyDescriptor(t, key) { bump(where, key); return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
+  const list = blocks();
+  const watched = { blocks: counted(list.map((block, i) => counted(block, `block${i}`)), 'blocks') };
+  deepEqual(check(counted(watched, 'spec')), []);
+  ok(counts.size > 0);
+  for (const [key, count] of counts) {
+    ok(!key.startsWith('get '), `${key} was read by get`);
+    equal(count, 1, `${key} was described ${count} times`);
+  }
+});
+
+test('replaced Array, String, RegExp, Set and Math members change no finding', () => {
+  const lie = () => { throw new Error('replaced'); };
+  const stale = FRAME.replace('Words of p', 'Words of q');
+  /** @typedef {import('../model/types.js').Finding} Finding */
+  const found = /** @type {Finding[][]} */ (planted(Array.prototype, { map: lie, some: lie, every: lie,
+    forEach: lie, flatMap: lie, find: lie, join: lie, push: lie, [Symbol.iterator]: lie }, () =>
+    planted(String.prototype, { startsWith: lie, endsWith: lie, slice: lie, split: lie, trimEnd: lie,
+      [Symbol.split]: lie }, () =>
+      planted(RegExp.prototype, { test: lie }, () =>
+        planted(Math, { max: lie }, () => planted(globalThis, { Set: lie }, () =>
+          [check(spec()), validateTuiFrame(stale, 80, spec())]))))));
+  deepEqual(found, [[], validateTuiFrame(stale, 80, spec())]);
+  equal(found[1].length, 1);
+});

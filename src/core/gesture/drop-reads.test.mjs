@@ -177,6 +177,12 @@ test('a revoked or throwing proxy reads as nothing: a plain Error, null or NaN, 
   }
 });
 
+test('a symbol where a number goes gives NaN, never a throw', () => {
+  const box = boxOf({ ...grid(), pitch: Symbol('p'), rg: Symbol('g') }, [Symbol('r'), 1, 2, 2]);
+  assert.ok(Number.isNaN(box.y) && Number.isNaN(box.height));
+  assert.equal(box.x, 0);
+});
+
 test('derived boxes behind a proxy or with a __proto__ key are copied as own data', () => {
   const inner = { area: [1, 1, 2, 2] };
   const derived = new Proxy({ a: inner, b: inner }, {});

@@ -124,6 +124,31 @@ test('a visual regression restores the checkpoint for a real TUI projection', ()
   refuses(() => restoreTasteIteration(rolled, 'clipped'), 'iteration');
 });
 
+test('candidate and review snapshots are detached and deeply immutable', () => {
+  const candidate = variant();
+  const translation = { ok: true, violations: [] };
+  const comparison = { decision: 'use-stage-2', comparisons: [{ kin: 'sheet', issues: [] }] };
+  const journal = record(start(), 'reviewed', candidate, { translation, comparison });
+  candidate.presentation.flourish.length = 0;
+  candidate.chunks[0].nodes[0].boundFields.length = 0;
+  translation.ok = false;
+  comparison.comparisons[0].kin = 'compact';
+
+  const entry = journal.entries[0];
+  assert.ok(entry.kind === 'iteration');
+  assert.deepEqual(currentTaste(journal).ir, variant());
+  assert.deepEqual(entry.translation, { ok: true, violations: [] });
+  assert.deepEqual(entry.comparison.comparisons, [{ kin: 'sheet', issues: [] }]);
+  assert.ok(Object.isFrozen(entry));
+  assert.ok(Object.isFrozen(entry.translation.violations));
+  assert.ok(Array.isArray(entry.comparison.comparisons));
+  assert.ok(Object.isFrozen(entry.comparison.comparisons[0]));
+  const presentation = /** @type {ReturnType<typeof variant>['presentation']} */ (entry.candidate.presentation);
+  assert.ok(Object.isFrozen(presentation.flourish));
+  assert.ok(Array.isArray(journal.checkpoint.chunks));
+  assert.ok(Object.isFrozen(journal.checkpoint.chunks[0]));
+});
+
 test('reviews are fenced by the exact head, including after rollback, restore, and divergent edits', () => {
   const initial = start();
   const a = record(initial, 'a');

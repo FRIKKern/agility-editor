@@ -168,6 +168,15 @@ test('memo hits are charged: a shared feature list costs its whole read each tim
   assert.equal(counts.get('ownKeys'), 3);
 });
 
+test('one list met as the message features, a block list and a block\'s features is read once', () => {
+  const counts = new Map();
+  const list = counted([], counts);
+  const result = evaluateMailMatrix({ features: list, blocks: list, html: undefined });
+  assert.deepEqual(result, evaluateMailMatrix({ features: [], blocks: [] }));
+  assert.equal(counts.get('ownKeys'), 1);
+  assert.equal(counts.get('describe:length'), 1);
+});
+
 test('built-ins replaced after load change nothing', () => {
   const expected = evaluateMailMatrix(checkpoint());
   const broken = () => { throw new Error('a replaced built-in ran'); };

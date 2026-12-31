@@ -121,6 +121,20 @@ test('the current taste reads its journal and entry as own data, never from a pr
   assert.equal(stage(getter), 1);
 });
 
+test('the active index is a safe integer inside the entries list\'s own length', () => {
+  assert.equal(stage({ entries: Object.assign([], { '-1': iteration }), active: -1 }), 1);
+  assert.equal(stage({ entries: Object.assign([iteration], { '1.5': iteration }), active: 1.5 }), 1);
+  const short = new Proxy([0, 0, 0, iteration], {
+    get: (t, k) => (k === 'length' ? 1 : Reflect.get(t, k)),
+    getOwnPropertyDescriptor: (t, k) => (k === 'length' ? { value: 1, writable: true, enumerable: false,
+      configurable: false } : Reflect.getOwnPropertyDescriptor(t, k)),
+  });
+  assert.equal(stage({ entries: short, active: 3 }), 1);
+  assert.equal(stage({ entries: [iteration], active: 0 }), 2);
+  assert.equal(stage({ entries: [iteration], active: 1 }), 1);
+  assert.equal(stage({ entries: [iteration], active: '0' }), 1);
+});
+
 test('a hostile journal or index is Stage 1, never a throw', () => {
   const poison = { [Symbol.toPrimitive]: trap, valueOf: trap, toString: trap };
   assert.equal(stage({ entries: [iteration], active: poison }), 1);
@@ -135,6 +149,20 @@ test('restore never takes an inherited entry for an iteration it cannot find', (
   polluted({ '-1': { kind: 'iteration', decision: 'use-stage-2' } }, () => {
     refuses(() => restoreTasteIteration(journal, 'missing'), 'iteration');
   });
+});
+
+test('an entries length that is no safe integer gives no entry, and never throws', () => {
+  /** @param {unknown} value */
+  const lying = (value) => new Proxy([0, iteration], { getOwnPropertyDescriptor: (t, k) => (k === 'length'
+    ? { value, writable: true, enumerable: false, configurable: false } : Reflect.getOwnPropertyDescriptor(t, k)) });
+  const poison = { [Symbol.toPrimitive]: trap, valueOf: trap, toString: trap };
+  for (const length of [poison, '2', 1.5, -1, 2 ** 53]) assert.equal(stage({ entries: lying(length), active: 1 }), 1);
+});
+
+test('restore refuses a failed lookup before it reads an entry', () => {
+  const approved = { kind: 'iteration', id: 'x', decision: 'use-stage-2' };
+  const journal = { ...start(), entries: Object.assign([], { '-1': approved }) };
+  refuses(() => restoreTasteIteration(/** @type {any} */ (journal), 'missing'), 'iteration');
 });
 
 test('record, rollback and restore read a journal as own data, and refuse one that is not', () => {

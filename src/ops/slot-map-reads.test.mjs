@@ -34,6 +34,11 @@ function block() {
 const doc = () => ({ story: { title: 'A day out', note: 'n' } });
 const WANT = SURFACES.map((surface) => map(block(), surface, { doc: doc(), cols: 10 }));
 
+test('a fair block keeps its mapping', () => {
+  assert.equal(WANT[0].slots.title?.text, 'A day out');
+  assert.deepEqual(WANT[0].fieldRefs, ['story.note', 'story.title']);
+});
+
 test('getters on any own key, hidden or Symbol, never run and refuse as copyData did', () => {
   let ran = 0;
   const getter = (/** @type {boolean} */ enumerable) => ({ enumerable, configurable: true, get() { ran += 1; } });
@@ -72,6 +77,37 @@ test('keys planted on Object.prototype, Array.prototype and String.prototype sup
   }
   assert.deepEqual(runs, []);
   assert.deepEqual(got, WANT);
+});
+
+/** Wraps every object below `value` in one proxy each that tallies its traps. */
+function counted(/** @type {unknown} */ value, /** @type {Map<object, Record<string, number>>} */ tallies,
+  /** @type {Map<object, object>} */ made) {
+  if (value === null || typeof value !== 'object') return value;
+  const target = /** @type {Record<string, unknown>} */ (value), known = made.get(target);
+  if (known) return known;
+  for (const key of Object.keys(target)) target[key] = counted(target[key], tallies, made);
+  const tally = { ownKeys: 0, describe: 0, proto: 0, get: 0 };
+  tallies.set(target, tally);
+  const proxy = new Proxy(target, {
+    ownKeys(t) { tally.ownKeys += 1; return Reflect.ownKeys(t); },
+    getOwnPropertyDescriptor(t, k) { tally.describe += 1; return Reflect.getOwnPropertyDescriptor(t, k); },
+    getPrototypeOf(t) { tally.proto += 1; return Reflect.getPrototypeOf(t); },
+    get(t, k, r) { tally.get += 1; return Reflect.get(t, k, r); },
+  });
+  made.set(target, proxy);
+  return proxy;
+}
+
+test('each object, shared or not, is read once: one key listing, one description per key, no get', () => {
+  /** @type {Map<object, Record<string, number>>} */ const tallies = new Map();
+  const made = new Map(), source = block(), given = doc();
+  // The doc and the block share an object, so one reader meets it twice.
+  /** @type {Record<string, unknown>} */ (given).shared = source.slots.media;
+  const got = map(counted(source, tallies, made), 'web', counted({ doc: given, cols: 10 }, tallies, made));
+  assert.deepEqual(got, WANT[0]);
+  for (const [object, tally] of tallies) {
+    assert.deepEqual(tally, { ownKeys: 1, describe: Reflect.ownKeys(object).length, proto: 1, get: 0 });
+  }
 });
 
 test('one reader meets the same throwing proxy twice and its trap runs once', () => {

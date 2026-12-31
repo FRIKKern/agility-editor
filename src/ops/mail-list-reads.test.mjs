@@ -139,6 +139,12 @@ function refused(content, drawn) {
   ok(count.drawn <= drawn, `refused before more is drawn: ${count.drawn} texts drawn`);
 }
 
+test('the counting copy sees what a list keeps and draws', () => {
+  count.kept = count.drawn = 0;
+  equal(countingList(LIST), DRAWN);
+  ok(count.kept > 0 && count.drawn === 2);
+});
+
 test('shared content past 1,000,000 values draws as an empty list, at once', () => {
   const leaf = { type: 'list', items: Array(100).fill('w') };
   const middle = { type: 'list', items: Array(100).fill({ text: 'm', children: [leaf] }) };
@@ -172,6 +178,12 @@ test('replaced String, RegExp, Map and Set members change no words, spacing, esc
   equal(after[0], before[0]);
   equal(after[1], undefined, 'a bound list is still left to the caller');
   ok(before[0]?.includes('☑ Pack the &lt;bag&gt;') && before[0].includes('☐ Leave early') && before[0].includes('☐ 7'));
+});
+
+test('a list inside itself ten times over draws the empty list, at once, before 1,111,111 items expand', () => {
+  /** @type {any} */ const item = { text: 'Loop' };
+  item.children = Array(10).fill({ type: 'list', items: [item] });
+  refused({ items: [item] }, 0);
 });
 
 test('a list is read by index, so a proxy that lists its 65,535 keys backwards is neither sorted nor slow', () => {

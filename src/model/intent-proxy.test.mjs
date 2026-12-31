@@ -34,6 +34,11 @@ const REF_CASES = [
   } }), 'intent.boundFieldRefs[0]', REF],
 ];
 
+test('the hostile values really do break instanceof, so the validator is tested against the edge case', () => {
+  assert.throws(() => revoked() instanceof IntentError, TypeError);
+  assert.throws(() => Array.isArray(revoked()), TypeError);
+});
+
 test('references a proxy makes unreadable are a finding from validateIntent and an IntentError, never a throw', () => {
   for (const [name, refs, path, message] of REF_CASES) {
     const finding = { code: path.endsWith(']') ? 'intent-ref' : 'intent-refs', path, message };

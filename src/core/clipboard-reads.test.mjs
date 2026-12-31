@@ -93,6 +93,35 @@ test('swapped built-ins change no copy, parse or paste', () => {
   assert.deepEqual(found, expected);
 });
 
+/** A proxy over `target` that counts each trap by key. @param {object} target @param {Record<string, number>} seen
+ * @param {string} name */
+function counted(target, seen, name) {
+  const tick = (/** @type {string} */ key) => { seen[`${name}:${key}`] = (seen[`${name}:${key}`] ?? 0) + 1; };
+  return new Proxy(target, {
+    getPrototypeOf(t) { tick('proto'); return Reflect.getPrototypeOf(t); },
+    ownKeys(t) { tick('keys'); return Reflect.ownKeys(t); },
+    getOwnPropertyDescriptor(t, key) { tick(String(key)); return Reflect.getOwnPropertyDescriptor(t, key); },
+    get(t, key, receiver) { tick(`get ${String(key)}`); return Reflect.get(t, key, receiver); },
+  });
+}
+
+test('an object met twice in one call, across payload and options, is read once', () => {
+  /** @type {Record<string, number>} */ const seen = {};
+  const shared = counted({ nodes: ['a'] }, seen, 'content');
+  serializeClipboard([{ ...note, content: shared }, { ...note, id: 'again', content: shared }]);
+  const areas = counted({ note: [1, 1, 2, 2], 'page.title': 'page.title' }, seen, 'areas');
+  const pasted = normalizePaste(wire, { web: { cols: 4, areas }, fieldMap: areas });
+  assert.equal(pasted.blocks[0].binding.field, 'page.title');
+  assert.deepEqual(Object.values(pasted.places), [{ area: [1, 1, 2, 2] }]);
+  // One proxy as both a block's content in the payload and the field map in the options.
+  const both = counted({ 'page.title': 'page.title' }, seen, 'both');
+  const envelope = { kind: 'agility-clipboard', version: 1, blocks: [title, { ...note, content: both }] };
+  assert.deepEqual(normalizePaste(envelope, { fieldMap: both }).blocks[1].content, { 'page.title': 'page.title' });
+  const twice = Object.entries(seen).filter(([, count]) => count !== 1);
+  assert.deepEqual(twice, []);
+  assert.equal(Object.keys(seen).some((key) => key.includes(':get ')), false);
+});
+
 test('revoked and throwing proxies are refused as the clipboard’s own TypeError', () => {
   const revocable = Proxy.revocable({}, {});
   revocable.revoke();
@@ -131,4 +160,25 @@ test('a Web area is read exactly: no hole filled from Array.prototype, no stray 
   assert.equal(Object.hasOwn(Array.prototype, 3), false);
   for (const error of found) assert.match(String(/** @type {Error} */ (error)?.message), /four integer Web grid/);
   assert.equal(Array.prototype.length, 0);
+});
+
+test('existing ids are read without the live list or Set iterators', () => {
+  const source = serializeClipboard([{ ...note, id: 'a' }]);
+  const saved = { array: Array.prototype[Symbol.iterator], set: Set.prototype[Symbol.iterator] };
+  const list = ['paste-1'], set = new Set(['paste-1', 'paste-2']);
+  /** @type {unknown} */ let found;
+  try {
+    const empty = function* () {};
+    Array.prototype[Symbol.iterator] = empty;
+    Set.prototype[Symbol.iterator] = empty;
+    found = outcome(() => [
+      normalizePaste(source, { existingIds: list }).blocks[0].id,
+      normalizePaste(source, { existingIds: set }).blocks[0].id,
+    ]);
+  } finally {
+    Array.prototype[Symbol.iterator] = saved.array;
+    Set.prototype[Symbol.iterator] = saved.set;
+  }
+  assert.equal(Array.prototype[Symbol.iterator], saved.array);
+  assert.deepEqual(found, ['paste-2', 'paste-3']);
 });

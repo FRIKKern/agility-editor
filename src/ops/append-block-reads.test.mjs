@@ -1,12 +1,12 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { setFlagsFromString } from 'node:v8';
 import { applyAppendBlock } from './append-block.js';
 import { OpRefused } from './place.js';
 
 const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, ownKeys = Reflect.ownKeys;
 const remove = Reflect.deleteProperty, assign = Object.assign, create = Object.create;
-
-const hasOwn = Object.hasOwn;
+const hasOwn = Object.hasOwn, ProxyCtor = Proxy;
 /** A descriptor with no prototype, so a planted `get` or `set` cannot join it. @param {PropertyDescriptor} fields
  * @returns {PropertyDescriptor} */
 const entry = (fields) => assign(create(null), fields);
@@ -138,4 +138,17 @@ test('a section the op names that cannot become text is still shown in the refus
     { code: 'section', message: 'the op is for section an object, not s1' });
   deepEqual(refusal(() => applyAppendBlock({ ...section(), id: () => 's1' }, { ...op(), section: 's1' })),
     { code: 'section', message: 'the op is for section s1, not a function' });
+});
+
+test('an object whose typeof is undefined, like a browser\'s legacy all-collection, is shown as an object', () => {
+  setFlagsFromString('--allow-natives-syntax');
+  /** @type {any} */ const all = new Function('return %GetUndetectable()')();
+  equal(typeof all, 'undefined');
+  let calls = 0;
+  define(all, Symbol.toPrimitive, { get() { calls += 1; throw new Error('toPrimitive ran'); } });
+  deepEqual(refusal(() => applyAppendBlock(section(), { ...op(), section: all })),
+    { code: 'section', message: 'the op is for section an object, not s1' });
+  deepEqual(refusal(() => applyAppendBlock({ ...section(), id: all }, { ...op(), section: 's1' })),
+    { code: 'section', message: 'the op is for section s1, not an object' });
+  equal(calls, 0);
 });

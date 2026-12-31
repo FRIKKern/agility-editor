@@ -165,3 +165,20 @@ test('ignores inherited data and safely rejects accessor-backed, duplicate, and 
   assert.equal(planInlineFieldInsertion(doc, context, Object.defineProperty({ ...row }, 'field', getter)), null);
   assert.equal(reads, 0);
 });
+
+test('freezes detached results without freezing or mutating caller-owned data', () => {
+  const source = { ...field('title'), required: true };
+  const doc = schema(source);
+  const context = { slot: /** @type {const} */ ('heading'), blockId: 'lead' };
+  const filtered = filterCompatibleFields(doc, 'heading');
+  const ranked = rankFieldSuggestions(doc, context);
+  const plan = planInlineFieldInsertion(doc, context, ranked[1]);
+  for (const output of [filtered, ...filtered, ranked, ...ranked, ...ranked.map((row) => row.field),
+    plan, plan.suggestion, plan.suggestion.field, plan.forward, ...plan.forward]) assert(Object.isFrozen(output));
+  assert.notEqual(filtered[0], source);
+  assert.equal(filtered[0].required, true);
+  assert.equal(source.title, 'title');
+  source.title = 'Edited';
+  assert.equal(ranked[0].field.title, 'title');
+  assert.deepEqual(doc.fields, [source]);
+});

@@ -226,3 +226,27 @@ test('nothing a page stores escapes into markup or the stylesheet', async () => 
   styled.sections[0].layout.grid.gap = 'x;}</style><script>';
   assert.deepEqual(renderPageShape(styled).findings.map(({ code }) => code), ['grid-token'], 'a grid value is refused');
 });
+
+test('a value that breaks the shape is refused with findings, never drawn and never thrown', async () => {
+  assert.deepEqual(renderPageShape(null), { status: 404, findings: [] });
+  const good = await answer([createM1Page()]);
+  const broken = structuredClone(good);
+  broken.readingOrder.reverse();
+  assert.deepEqual(renderPageShape(broken), { status: 422, findings: pageShapeFindings(broken) });
+  let ran = false;
+  const trap = { ...good };
+  Object.defineProperty(trap, 'rev', { enumerable: true, get() { ran = true; return 'r1'; } });
+  const got = renderPageShape(trap);
+  assert.deepEqual([got.status, got.findings[0].code, ran], [422, 'data', false]);
+  for (const value of [undefined, 5, 'home', [], {}, { ...good, sections: [null] }, new Proxy({}, {
+    ownKeys() { throw new Error('trap'); },
+  })]) {
+    const result = renderPageShape(value);
+    assert.equal(result.status, 422);
+    assert.ok(result.findings.length > 0);
+    assert.equal(Object.hasOwn(result, 'html'), false);
+  }
+  assert.equal(refusalMessage(renderPageShape(broken)),
+    'Agility page not drawn (422): readingOrder: readingOrder is every block id in section and block order.');
+  assert.equal(refusalMessage({ status: 404, findings: [] }), 'Agility page not drawn (404).');
+});

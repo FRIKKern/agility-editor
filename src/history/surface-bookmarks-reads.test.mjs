@@ -126,6 +126,22 @@ test('a journal is read once: a proxy that answers again later never picks the S
   assert.equal(reads, 1);
 });
 
+test('a sparse journal, or one with a key past its length, is no checkpoint, even for a named candidate', () => {
+  const iteration = { kind: 'iteration', id: 'stage-two' };
+  const head = { sourceRev: at.id, surface: 'web' };
+  const past = new Proxy([iteration], { ownKeys: () => ['0', '5', 'length'],
+    getOwnPropertyDescriptor: (object, key) => key === '5'
+      ? { value: iteration, enumerable: true, writable: true, configurable: true }
+      : Reflect.getOwnPropertyDescriptor(object, key) });
+  for (const entries of [[iteration, ,], [, iteration], past]) {
+    const journal = { head, checkpoint: { blocks: [] }, entries, active: 0 };
+    for (const pin of [{ stage2Id: 'stage-two' }, {}]) {
+      assert.throws(() => add(bookmark({ ...pin, surface: 'web', checkpointId: 'web' }),
+        new Map([['web', journal]])), refused(/missing Stage 1 checkpoint/));
+    }
+  }
+});
+
 test('only a registry made here is read: a forged, proxied or inherited one is refused', () => {
   const pin = { surface: 'web', checkpointId: 'web' };
   const forged = { bookmarks: [{ slug: 'lure', revision: at, pins: [{ candidates: { stage1Id: 'lure' } }] }] };

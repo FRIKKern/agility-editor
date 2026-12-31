@@ -18,7 +18,6 @@ test('a clean layout reads clean only while readers keep the page\'s main headin
   equal(cleanHeadline(fallback, TITLE, 0), CLEAN, 'a fallback fills the heading');
   const blank = blocks.map((block) => block.id === 'h1' ? { ...block, heading: '  ' } : block);
   equal(cleanHeadline(blank, [], 1), CLEAN_WITH_GAPS, 'a heading with no words');
-  equal(cleanHeadline([{ type: 'paragraph', id: 'p', text: ' ' }], [], 1), CLEAN_WITH_GAPS);
 });
 
 test('the main heading is the draft\'s top heading level; any heading left there keeps it', () => {
@@ -31,6 +30,22 @@ test('the main heading is the draft\'s top heading level; any heading left there
     losesMainHeading([{ type: 'paragraph', id: 'p', text: 'Words' }], []),
     losesMainHeading([], []),
   ], [false, true, true, false, false, false]);
+});
+
+test('other gaps stay in the layout line, and an empty page is clean with gaps', () => {
+  const blocks = [heading('a', 1), { type: 'figure', id: 'img' }, { type: 'video', id: 'v' }];
+  equal(cleanHeadline(blocks, [], 2), CLEAN, 'an image with no picture and a video keep the heading');
+  equal(cleanHeadline([{ type: 'paragraph', id: 'p', text: ' ' }], [], 1), CLEAN_WITH_GAPS);
+  equal(cleanHeadline([], [], 0), CLEAN);
+});
+
+test('the layout line parses at every count', () => {
+  deepEqual([0, 1, 2].map((count) => layoutLine(count)), [
+    'The live page matches the canvas at all 5 widths.',
+    'The live page matches the canvas at all 5 widths. 1 block is left out until it is filled, so it wasn’t measured.',
+    'The live page matches the canvas at all 5 widths. '
+      + '2 blocks are left out until they are filled, so they weren’t measured.',
+  ]);
 });
 
 test('a blocked proof says what it measured in plain words, never "parity", and never that the layout holds', () => {
@@ -68,6 +83,11 @@ test('with problems on Web, starter words or gaps, the publish note counts them 
     doesNotMatch(note, /passed|ready/);
   }
   equal(publishNote(0, {}), publishNote());
+});
+
+test('the Proof words use curly apostrophes only, never a straight one beside a curly one', () => {
+  const words = [layoutLine(1), layoutLine(2), publishNote(), publishNote(1), publishNote(2)];
+  deepEqual(words.filter((text) => text.includes("'")), []);
 });
 
 test('a block filled from a field the document no longer has reads with gaps, and the layout line names it', () => {

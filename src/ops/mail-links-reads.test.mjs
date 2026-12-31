@@ -204,3 +204,13 @@ test('a revoked note is no note, and never throws', () => {
   assert.equal(rowAnchor({ anchor: 'a' }, { targets: new Map([['a', 2]]), note }), '');
   assert.equal(anchorFallback('#a', 'A', { targets: new Map([['a', 2]]), note }), true);
 });
+
+test('a count that is no number is no count, and never throws', () => {
+  /** @type {unknown[]} */ const notes = [];
+  for (const count of [revoked({}), '2', { valueOf: () => 2 }]) {
+    const targets = new Map([['a', count]]);
+    assert.equal(rowAnchor({ anchor: 'a' }, row(notes, targets)), ' id="a"');
+    assert.equal(anchorFallback('#a', 'A', row(notes, targets)), true);
+  }
+  assert.deepEqual(notes, Array(3).fill({ kind: 'broken-anchor', href: '#a', label: 'A' }));
+});

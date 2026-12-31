@@ -31,6 +31,20 @@ test('a lying list too large to read stops with read-steps, not a quiet empty ba
   assert.throws(() => suggestRelations(section(relations), 'wide'), steps);
 });
 
+test('a record with more keys than the cap stops with read-steps, named by the argument that holds it', () => {
+  /** @type {Record<string, number>} */ const wide = {};
+  for (let i = 0; i <= MAX_STEPS; i++) wide[`k${i}`] = i;
+  assert.throws(() => suggestRelations(section([], wide), 'wide'), (error) => stopped(error, 'read-steps', 'section'));
+  const options = asOptions({ ...wide, derived: derived() });
+  assert.throws(() => suggestRelations(section([]), 'compact', options),
+    (error) => stopped(error, 'read-steps', 'options'));
+});
+
+test('a small lying list is still no list, and reads within the cap', () => {
+  assert.deepEqual(planRelationRepair(section(lying(1000)), 'wide'), []);
+  assert.deepEqual(suggestRelations(section(lying(1000)), 'wide').length > 0, true);
+});
+
 test('a chain deeper than MAX_DEPTH stops with a RelationsReadError', () => {
   /** @type {Record<string, unknown>} */ let node = { leaf: 1 };
   for (let i = 0; i < MAX_DEPTH + 4; i++) node = { next: node };

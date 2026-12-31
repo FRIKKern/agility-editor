@@ -4,7 +4,7 @@ import { createTasteJournal, recordTasteIteration } from '../history/taste-journ
 import { transformWebToMail } from '../ops/mail-transform.js';
 import { transformWebToTui } from '../ops/tui-transform.js';
 import { getShellProfile, planShellSwitch } from './shell-profile.js';
-import { planSurfaceSwitch } from './surface-switcher.js';
+import { planPreviewStage, planSurfaceSwitch } from './surface-switcher.js';
 import { evaluateTasteTranslation } from './taste-translate.js';
 
 const sourceRev = 'rev-7';
@@ -101,6 +101,14 @@ const candidate = freeze({ ...web, surface: 'mail', adaptations: [], presentatio
 const translation = evaluateTasteTranslation(web, candidate, 'mail');
 const accepted = recordTasteIteration(journal, {
   basedOn: journal.head, id: 'roomy', candidate, translation, comparison: { decision: 'use-stage-2' },
+});
+
+test('selecting Stage 1 uses the existing checkpoint without reading the taste artifact', () => {
+  const preview = planPreviewStage('mail', 1, {
+    sourceRev, checkpoint: mail,
+    get taste() { return assert.fail('Stage 1 read the taste artifact'); },
+  });
+  assert.deepEqual(preview, { stage: 1, ir: mail, reason: null });
 });
 
 test('a stale revision uses the newly supplied checkpoint and preserves focus', () => {

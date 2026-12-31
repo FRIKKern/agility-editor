@@ -71,3 +71,29 @@ test('the other arguments are visited on the same budget: a callable text or mar
   assert.throws(() => wrapMsoContainer(object), /Expected XML-compatible text/);
   assert.equal(traps, 0);
 });
+
+const GLOBALS = ['Boolean', 'Number', 'String', 'Array', 'Object', 'Map', 'WeakMap', 'RegExp', 'URL', 'Reflect',
+  'Math', 'JSON', 'Symbol', 'parseInt', 'TypeError', 'RangeError', 'Error'];
+
+test('replaced global constructors and functions decide nothing', () => {
+  const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, stringify = JSON.stringify;
+  const html = buildMsoButton(button) + wrapMsoContainer('Lead', { kind: 'hero', heading: 'A' });
+  const expected = [html, stringify(auditVmlFallback(html)), stringify(auditVmlFallback(`${html}<v:x>`))];
+  /** @type {(PropertyDescriptor | undefined)[]} */ const saved = [];
+  for (let i = 0; i < GLOBALS.length; i++) saved[i] = describe(globalThis, GLOBALS[i]);
+  let calls = 0;
+  /** @type {string[]} */ let got = [];
+  try {
+    for (let i = 0; i < GLOBALS.length; i++) {
+      define(globalThis, GLOBALS[i], { value: () => { calls++; return true; }, configurable: true, writable: true });
+    }
+    const built = buildMsoButton(button) + wrapMsoContainer('Lead', { kind: 'hero', heading: 'A' });
+    got = [built, stringify(auditVmlFallback(built)), stringify(auditVmlFallback(`${built}<v:x>`))];
+  } finally {
+    for (let i = 0; i < GLOBALS.length; i++) {
+      define(globalThis, GLOBALS[i], /** @type {PropertyDescriptor} */ (saved[i]));
+    }
+  }
+  assert.deepEqual(got, expected);
+  assert.equal(calls, 0);
+});

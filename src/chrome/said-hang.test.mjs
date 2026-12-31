@@ -74,3 +74,17 @@ test('a panel that writes what already stands there, as in every frame of a scro
     assert.equal(said.dataset.hang, 'offers', 'a button that comes is seen');
   }
 });
+
+test('the same words hang when they come to stand, in larger letters', async () => {
+  const { said, box, p, say } = place();
+  // 13 px as an answer, 14 px as what stands (writing-page.css).
+  Object.defineProperty(p, 'scrollWidth', { get: () => (box.dataset.kind === 'stands' ? 210 : 195) });
+  box.dataset.kind = 'answer';
+  assert.equal(await say('Uploading the photo.'), undefined);
+  box.dataset.kind = 'stands';
+  await soon();
+  assert.equal(said.dataset.hang, '');
+  box.dataset.kind = 'answer';
+  await soon();
+  assert.equal(said.dataset.hang, undefined);
+});

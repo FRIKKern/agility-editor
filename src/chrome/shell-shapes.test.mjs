@@ -11,6 +11,17 @@ test('each panel ID resolves to its chrome mounting module', async () => {
   }
 });
 
+test('the table, shape entries and their lists are frozen', () => {
+  assert.ok(Object.isFrozen(SHELL_SHAPES));
+  assert.ok(Object.isFrozen(panelModules));
+  for (const shape of Object.values(SHELL_SHAPES)) {
+    assert.ok(Object.isFrozen(shape));
+    assert.ok(Object.isFrozen(shape.surfaces));
+    assert.ok(Object.isFrozen(shape.panels));
+    assert.ok(Object.isFrozen('cols' in shape ? shape.cols : shape.frames));
+  }
+});
+
 test('shapeFromSearch resolves a single known shape', () => {
   for (const [id, shape] of Object.entries(SHELL_SHAPES)) {
     assert.equal(shapeFromSearch(`?other=1&shape=${id}`), shape);

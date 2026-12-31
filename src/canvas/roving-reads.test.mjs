@@ -127,6 +127,18 @@ test('the document, the note box and each note are looked up once per call', () 
   assert.deepEqual([...made[0].keys()].sort(), ['append', 'childNodes', 'parentNode', 'setAttribute']);
 });
 
+test('a block that cannot be read changes nothing on the page, not even the blocks read before it', () => {
+  const { canvas, blocks, main } = canvasOf(PAGE);
+  /** @param {string | symbol} key */
+  const check = (key) => { if (key === 'hasAttribute') throw new Error('trap'); };
+  canvas.childNodes[1] = new Proxy(blocks.b, {
+    get(t, key, r) { check(key); return Reflect.get(t, key, r); },
+    getOwnPropertyDescriptor(t, key) { check(key); return Reflect.getOwnPropertyDescriptor(t, key); },
+  });
+  assert.doesNotThrow(() => sync(canvas));
+  assert.deepEqual([attr(blocks.a, 'tabindex'), attr(blocks.b, 'tabindex'), main.childNodes.length], [null, null, 1]);
+});
+
 test('article flow walks the page order, a free grid the drawn order, and a long list sorts stably', () => {
   const { canvas, blocks, main } = canvasOf({ a: [3, 1, 4, 5], b: [1, 1, 2, 5], c: [1, 1, 2, 5] });
   const place = (/** @type {Fake} */ block) => {

@@ -3,7 +3,7 @@
 // more is read. Defaults stand in for undefined only, and what main accepted reads the same.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createStack, PERSON } from './stack.js';
+import { createStack, HistoryError, PERSON } from './stack.js';
 import { createTypingBatcher } from './typing-batch.js';
 
 /** @typedef {import('./typing-batch.js').Options} Options */
@@ -96,6 +96,23 @@ test('each key is described once in a call, a shared or cyclic value too, and no
     'describe:field', 'describe:before', 'describe:after', 'describe:section']);
 });
 
+test('keys are described in the order the record lists them, reversed too, and the batch matches main', () => {
+  const reverse = (/** @type {(string | symbol)[]} */ keys) => keys.slice().reverse();
+  const edit = counted({ ...EDIT }, reverse);
+  const stack = createStack({ apply });
+  const options = counted({ windowMs: 50, maxChars: 8, splitOnNewline: true, apply, stack }, reverse);
+  const typing = createTypingBatcher(asOptions(options.proxy));
+  assert.deepEqual(options.log.slice(2), ['describe:stack', 'describe:apply', 'describe:splitOnNewline',
+    'describe:maxChars', 'describe:windowMs']);
+  assert.equal(typing.update(DOC, asEdit(edit.proxy), 0).title, 'Draft a');
+  assert.deepEqual(edit.log.slice(2), ['describe:after', 'describe:before', 'describe:field', 'describe:blockId',
+    'describe:sectionId']);
+  typing.update({ title: 'Draft a' }, { ...EDIT, before: 'Draft a', after: 'Draft ab' }, 10);
+  typing.update({ title: 'Draft ab' }, { ...EDIT, before: 'Draft ab', after: 'Draft ab\n' }, 20);
+  assert.deepEqual(stack.steps().map((step) => step.label), ['Typed', 'Typed']);
+  assert.equal(stack.steps()[1].actor, PERSON);
+});
+
 test('getters are refused unrun: in options, a stack method, an edit and an apply result', () => {
   let runs = 0;
   const getter = () => { runs++; return 'x'; };
@@ -173,4 +190,16 @@ test('defaults stand in for undefined only, never for an explicit null', () => {
   assert.throws(() => createTypingBatcher(asOptions({ apply, stack, splitOnNewline: null })), TypeError);
   assert.throws(() => typing.update(DOC, asEdit({ ...EDIT, actor: null }), 0), /names its section/);
   assert.throws(() => createTypingBatcher(asOptions({ apply, stack: { ...stack, commit: null } })), /history stack/);
+});
+
+test('stack methods are read once, when the batcher is made', () => {
+  const stack = createStack({ apply });
+  const own = { ...stack };
+  const typing = createTypingBatcher({ apply, stack: own });
+  own.begin = () => { throw new Error('replaced'); };
+  own.isOpen = () => true;
+  typing.update(DOC, EDIT, 0);
+  assert.equal(/** @type {{ label: string }} */ (typing.flush()).label, 'Typed');
+  stack.begin('open', {});
+  assert.throws(() => createTypingBatcher({ apply, stack }).update(DOC, EDIT, 0), HistoryError);
 });

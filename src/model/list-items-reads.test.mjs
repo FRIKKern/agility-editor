@@ -1,6 +1,6 @@
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
-import { listItem, listItemKey, listLines, listName, listOf } from './list-items.js';
+import { listItem, listItemKey, listLines, listMarker, listName, listOf } from './list-items.js';
 
 const lines = (/** @type {any} */ block) => {
   const list = listOf(block), out = [];
@@ -102,6 +102,21 @@ test('numbering never runs past a safe integer, so no two items share a number',
   deepEqual(lines({ id: 'l', type: 'list', ordered: true, start: -3, items: ['A'] }), ['0|-3.|A']);
 });
 
+test('a marker is always a string: an index past the items, or a level that is no whole number, reads as 0', () => {
+  const done = { text: 'A', checked: true };
+  const task = /** @type {any} */ (listOf({ id: 'l', type: 'list', task: true, items: [done] }));
+  equal(listMarker(task, 0, 0), '☑');
+  equal(listMarker(task, 5, 0), '☐');
+  const bullets = /** @type {any} */ (listOf({ id: 'l', type: 'list', items: ['A'] }));
+  equal(listMarker(bullets, 0, -1), '•');
+  equal(listMarker(bullets, 0, NaN), '•');
+  equal(listMarker(bullets, 0, 4), '◦');
+  const ordered = /** @type {any} */ (listOf({ id: 'l', type: 'list', ordered: true, items: ['A'] }));
+  equal(listMarker(ordered, -1, 0), '1.');
+  equal(listMarker(ordered, 1.5, 0), '1.');
+  planted(Object.prototype, { '-1': 'Planted' }, () => equal(listMarker(bullets, 0, -1), '•'));
+});
+
 test('a list length is read once: a trap that throws on a second read loses no item', () => {
   let reads = 0;
   const items = new Proxy(['A'], {
@@ -112,6 +127,23 @@ test('a list length is read once: a trap that throws on a second read loses no i
   });
   deepEqual(lines({ id: 'l', type: 'list', items }), ['0|•|A']);
   equal(reads, 1);
+});
+
+test('a task marker comes from the one read of its item, and a hidden index is no item', () => {
+  let reads = 0;
+  const item = new Proxy({ text: 'A', checked: true }, {
+    getOwnPropertyDescriptor(target, key) {
+      const entry = Reflect.getOwnPropertyDescriptor(target, key);
+      if (key === 'checked' && entry && (reads += 1) > 1) entry.value = false;
+      return entry;
+    },
+  });
+  const all = listLines(/** @type {any} */ ({ task: true, items: [item] }));
+  deepEqual([all[0].marker, all[0].text], ['☑', 'A']);
+  equal(reads, 1);
+  const hidden = /** @type {any[]} */ ([]);
+  Object.defineProperty(hidden, 0, { value: { text: 'A', checked: true }, enumerable: false });
+  equal(listMarker(/** @type {any} */ ({ task: true, items: hidden }), 0, 0), '☐');
 });
 
 test('inline runs are read once as own data, with no Array.prototype or Set.prototype member', () => {

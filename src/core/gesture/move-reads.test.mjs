@@ -4,11 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startMove, updateMove, endMove } from './move.js';
+import { dragAxis } from './drag-axis.js';
 import { snapshot } from '../../geometry/snapshot.js';
 
 const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty, isArray = Array.isArray;
 const SavedError = Error, isNaN = Number.isNaN;
-
 const m = snapshot({ left: 0, cols: Array(8).fill(100), rows: Array(6).fill(40), columnGap: 20, rowGap: 10 });
 /** @returns {any} */
 const section = () => ({
@@ -160,4 +160,14 @@ test('built-ins replaced after load change nothing', () => {
   });
   assert.deepEqual(got, want);
   assert.deepEqual(want.slice(0, 2), [[2, 5, 4, 7], 'rows']);
+});
+
+test('dragAxis runs no valueOf, never throws on a symbol, and keeps Math.abs from load', () => {
+  let runs = 0;
+  const ten = /** @type {any} */ ({ valueOf() { runs++; return 10; } });
+  assert.equal(dragAxis(ten, 0, true), null);
+  assert.equal(dragAxis(/** @type {any} */ (Symbol('dx')), 1, true), null);
+  assert.equal(patched([[Math, 'abs', (/** @type {number} */ v) => -v]], () => dragAxis(10, 3, true)), 'rows');
+  assert.equal(dragAxis(10, 3, true), 'rows');
+  assert.equal(runs, 0);
 });

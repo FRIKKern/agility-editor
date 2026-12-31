@@ -28,6 +28,15 @@ function edited() {
 }
 const EXPECTED = diffDocs(draft(), edited());
 
+test('keys are counted before one is described, against one budget per call', () => {
+  let described = 0;
+  const keys = Array.from({ length: MAX_STEPS + 1 }, (_, i) => `k${i}`);
+  const wide = new Proxy({}, { ownKeys: () => keys, getOwnPropertyDescriptor() { described++; return undefined; } });
+  assert.throws(() => diffDocs(draft(), wide), (error) => error instanceof RangeError
+    && error.message === `after takes more than ${MAX_STEPS} reads`);
+  assert.equal(described, 0);
+});
+
 /** A list of `count` references to one list of 1000 references to one empty object. @param {number} count */
 function shared(count) {
   const empty = {};
@@ -77,4 +86,21 @@ test('a cycle is a RangeError naming the snapshot', () => {
   as(next.section.blocks[0]).blocks = next.section.blocks;
   assert.throws(() => compare(draft(), draft(), next), (error) => error instanceof RangeError
     && error.message === 'right nests inside itself');
+});
+
+test('every hole of a list counts on every visit, a shared sparse list too', () => {
+  const huge = draft();
+  as(huge.section.blocks[0]).items = new Array(2 ** 32 - 1);
+  assert.throws(() => diffDocs(draft(), huge), (error) => error instanceof RangeError
+    && error.message === `after takes more than ${MAX_STEPS} reads`);
+  /** @param {number} count */
+  const holes = (count) => Array.from({ length: count }, () => new Array(1000));
+  const next = draft(), again = draft();
+  as(next.section.blocks[0]).items = holes(1500);
+  assert.throws(() => compare(next, draft(), draft()), (error) => error instanceof RangeError
+    && error.message === `base takes more than ${MAX_STEPS} reads`);
+  const items = holes(1)[0];
+  as(next.section.blocks[0]).items = Array.from({ length: 400 }, () => items);
+  as(again.section.blocks[0]).items = Array.from({ length: 400 }, () => items);
+  assert.deepEqual(diffDocs(next, again), []);
 });

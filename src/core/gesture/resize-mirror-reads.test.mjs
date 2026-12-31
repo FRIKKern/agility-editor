@@ -82,6 +82,21 @@ test('symbols, throwing and revoked proxies are no data and never throw', () => 
   assert.ok(all(mirrorArea('se', revoked(), revoked(), 1, 25)));
 });
 
+test('an area given as press and snap is read once: each line and its length one descriptor, no get', () => {
+  /** @type {Map<PropertyKey, number>} */ const described = new Map();
+  let gets = 0;
+  const area = new Proxy([2, 5, 4, 9], {
+    getOwnPropertyDescriptor(target, key) {
+      described.set(key, (described.get(key) ?? 0) + 1);
+      return Reflect.getOwnPropertyDescriptor(target, key);
+    },
+    get(target, key, receiver) { gets += 1; return Reflect.get(target, key, receiver); },
+  });
+  assert.deepEqual(mirrorArea('se', area, area, 1, 25), [2, 5, 4, 9]);
+  assert.deepEqual([...described].sort(), [['0', 1], ['1', 1], ['2', 1], ['3', 1], ['length', 1]]);
+  assert.equal(gets, 0, 'no get trap, iterator or prototype read');
+});
+
 test('built-ins replaced after load change no mirror', () => {
   const want = [2, 3, 6, 11];
   const run = () => mirrorArea('se', [3, 5, 5, 9], [3, 5, 6, 11], 1, 25);

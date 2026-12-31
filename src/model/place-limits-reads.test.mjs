@@ -59,6 +59,14 @@ test('an object a trap makes unreadable is read once: met again by the same call
   assert.equal(calls, 2);
 });
 
+test('an own key whose value is undefined is a value, apart from a key the section lacks', () => {
+  const s = valid();
+  assert.deepEqual(codes({ ...s, variant: undefined }), ['variant']);
+  assert.deepEqual(codes(s), []);
+  s.layout.relations[1].blocks = [undefined, 'h1'];
+  assert.deepEqual(validateSection(s).map((f) => f.path), ['layout.relations.1.blocks.0']);
+});
+
 test('memo hits alone push a call over its budget, and the next call has a budget of its own', () => {
   /** @type {unknown} */ let node = 1;
   for (let i = 0; i < 20; i++) node = [node, node];

@@ -111,6 +111,18 @@ test('when the item moves and the note says the same, its Show stays, and leads 
   deepEqual(i.land(show), ['Item 3', 'Second point']);
 });
 
+test('a blank row the author has opened in the panel is not counted', (t) => {
+  const i = open(t, [MINE, 'Second point', LAST]);
+  i.select(i.list);
+  i.press('Details');
+  i.key(i.rows()[0], 'Enter');
+  const rows = [MINE, '', 'Second point', LAST];
+  deepEqual(i.words(), rows, 'Enter opens a row under the first');
+  i.everyShow(LIST, ['Item 2', 'Second point']);
+  deepEqual(i.words(), rows, 'and the row is still there');
+  equal(i.steps.length, 0, 'nothing has gone into the page');
+});
+
 const FIRST = 'List “First point” still says its starter words.';
 
 test('an item removed and written again in a new row is found there', (t) => {
@@ -140,6 +152,20 @@ test('a row that was emptied, and stays while the focus is in it, is not counted
   deepEqual(i.words(), ['', 'Second point', LAST], 'and its row is left');
   i.save();
   i.everyShow('List “Second point” still says its starter words.', ['Item 1', 'Second point']);
+});
+
+test('a row that was opened, written and applied is an item like the others, also under a blank row', (t) => {
+  const i = open(t, [MINE, LAST]);
+  i.select(i.list);
+  i.press('Details');
+  i.key(i.rows()[1], 'Enter');
+  i.put(2, 'Third point');
+  i.key(i.rows()[2], 'Enter');
+  deepEqual(i.block(i.list).items, [MINE, LAST, 'Third point']);
+  i.key(i.rows()[0], 'Enter');
+  deepEqual(i.words().slice(0, 4), [MINE, '', LAST, 'Third point']);
+  i.save();
+  i.everyShow(LIST, ['Item 3', 'Third point']);
 });
 
 test('changes that can’t go into the page yet: Show finds the item where it stands in the panel', (t) => {

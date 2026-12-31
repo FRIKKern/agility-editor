@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { actionUrlIssue, canParseHttp, isContactUrl, safeActionUrl, safeContactUrl, safePageUrl } from './page-url.js';
 
-const OriginalURL = URL;
+const OriginalURL = URL, OriginalReferenceError = ReferenceError;
 const ARRAY_LENGTH = Object.getOwnPropertyDescriptor(Array.prototype, 'length');
 
 /** A data field with no prototype, so a planted Object.prototype.get cannot make it an accessor.
@@ -107,3 +107,25 @@ test('a value that is not a string is no link: no toString, valueOf or proxy tra
   assert.equal(safePageUrl('/a.png', /** @type {any} */ (image)), '/a.png', 'image is read for truth alone');
   assert.equal(runs, 0);
 });
+
+test('loaded where URL is missing, the rules throw the ReferenceError taken at load and canParseHttp falls back',
+  async () => {
+    /** @type {any} */ let rules;
+    const before = Object.getOwnPropertyDescriptor(globalThis, 'URL');
+    try {
+      Object.defineProperty(globalThis, 'URL', field(undefined));
+      // @ts-expect-error: the query gives a second instance of the module, which tsc does not resolve.
+      rules = await import('./page-url.js?without-url');
+    } finally {
+      Object.defineProperty(globalThis, 'URL', before);
+      Object.defineProperty(Array.prototype, 'length', ARRAY_LENGTH);
+    }
+    class Planted extends Error {}
+    const error = planted(globalThis, 'ReferenceError', field(Planted), () => thrown(() => rules.safePageUrl('/a')));
+    assert.ok(error instanceof OriginalReferenceError && !(error instanceof Planted));
+    assert.equal(error.message, 'URL is not defined');
+    const http = [rules.canParseHttp('https://example.test/'), rules.canParseHttp('http://1.2.3.4')];
+    assert.deepEqual(http, [true, false]);
+    assert.deepEqual([rules.safeActionUrl('/guide'), rules.safeContactUrl('tel:112')], ['/guide', 'tel:112']);
+    assert.equal(globalThis.ReferenceError, OriginalReferenceError);
+  });

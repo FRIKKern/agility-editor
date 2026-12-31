@@ -51,6 +51,14 @@ test('a proxy is read once: one key list and one descriptor per key, and no get 
   assert.equal(traps.total, 5);
 });
 
+test('an object reached twice in one call is read once', () => {
+  const { proxy, traps } = counted({ a: 1 });
+  assert.throws(() => buildMsoButton({ ...button, fillColor: proxy, textColor: proxy }), /six-digit theme swatch/);
+  assert.equal(traps.ownKeys, 1);
+  assert.equal(traps.getOwnPropertyDescriptor, 1);
+  assert.equal(traps.total, 2);
+});
+
 test('a callable proxy, as options or inside them, is refused before any trap runs', () => {
   const { proxy, traps } = counted(function options() {});
   assert.throws(() => buildMsoButton(proxy), unreadable);

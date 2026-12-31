@@ -72,6 +72,18 @@ test('a function, a callable proxy included, is never read: no trap of it runs',
   assert.equal(runs, 0);
 });
 
+test('list items keep index order whatever order ownKeys gives them', () => {
+  /** @param {unknown[]} target */
+  const reversed = (target) => new Proxy(target, { ownKeys: (t) => Reflect.ownKeys(t).reverse() });
+  const blocks = reversed([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+  assert.deepEqual(Object.keys(suggest({ blocks }, wide({}))), ['a', 'b', 'c']);
+  const area = reversed([2, 1, 4, 25]);
+  assert.deepEqual(suggest(section('x', 'y'), wide({ x: { area }, y: { area: [1, 1, 2, 25] } })),
+    { y: stacked(1), x: stacked(2, 2) });
+  const a = ['a', [1, 1, 2, 9]], b = ['b', [1, 9, 2, 17]];
+  assert.deepEqual(order(reversed([a, b])), [a, b]);
+});
+
 test('a trailing hole, a non-enumerable item or a symbol key is no line', () => {
   const trailing = [1, 1, 3];
   trailing.length = 4;

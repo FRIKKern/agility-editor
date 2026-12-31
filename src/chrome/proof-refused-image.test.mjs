@@ -5,7 +5,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { refusedImagesIn } from '../model/refused-image.js';
-import { CLEAN, SURFACES_EVENT, surfacesHeadline } from './proof-headline.js';
+import { CLEAN, CLEAN_WITH_GAPS, SURFACES_EVENT, surfacesHeadline } from './proof-headline.js';
 import { mountSurfaceParity } from './surface-parity.js';
 import { createSurfaceParity } from './surface-parity-checks.js';
 import { proofNoteText } from './surface-parity-words.js';
@@ -14,6 +14,7 @@ const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
 const REFUSED = 'Image “A trail map” has an address the web page can’t use. Readers won’t see the picture.';
 const UNNAMED = 'An image has an address the web page can’t use. Readers won’t see the picture.';
+const matches = { state: 'matches', differences: [] };
 
 /** @param {string} src */
 const page = (src) => ({ id: 's', type: 'section', blocks: [
@@ -38,6 +39,15 @@ test('an image address the web page refuses is a problem on Web, with the Image 
   deepEqual(parity.refusedImages, [{ blockId: 'map', message: REFUSED, fix: 'src' }]);
   equal(proofNoteText(parity, 80).split('\n')[0], REFUSED, 'the note says it in a sentence of its own');
   deepEqual(createSurfaceParity(page('https://example.test/map.png'))(80).refusedImages, []);
+});
+
+test('the headline counts each refused image as a problem on Web, with the dead links', () => {
+  const refused = [{ blockId: 'map', message: REFUSED, fix: 'src' }];
+  const both = { email: matches, tui: matches };
+  equal(surfacesHeadline(CLEAN, { ...both, refused }), '1 problem on Web · Clean on Email and Terminal');
+  equal(surfacesHeadline(CLEAN_WITH_GAPS, { ...both, refused, deadLinks: ['Action “Top” links to #gone.'] }),
+    '2 problems on Web, with gaps · Clean on Email and Terminal');
+  equal(surfacesHeadline(CLEAN, { email: matches, tui: matches, refused: [] }), 'Clean on Web, Email and Terminal');
 });
 
 test('the Proof note gives a refused image Show, which leads to its Image URL field and back to that Show',

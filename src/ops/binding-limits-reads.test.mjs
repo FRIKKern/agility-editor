@@ -45,6 +45,34 @@ test('the budget is the call\'s own: an op over STEPS is refused, and the next o
   assert.deepEqual(done.state.doc.body, { blocks: [] });
 });
 
+test('every visit is charged: nullish, undefined and primitive visits alone reach the stop', () => {
+  for (const value of [undefined, null, 0, 'x']) {
+    const r = reader();
+    assert.throws(() => {
+      for (let i = 0; i <= STEPS; i++) r.own('op', value, 'k');
+    }, (error) => error === r.stop);
+  }
+});
+
+test('memo hits are charged: rereading one object\'s keys and slots goes over with few fresh reads', () => {
+  let keyReads = 0, slotReads = 0;
+  const target = Object.fromEntries(Array.from({ length: 1000 }, (_, i) => [`k${i}`, i]));
+  const proxy = new Proxy(target, {
+    ownKeys: (t) => (keyReads++, Reflect.ownKeys(t)),
+    getOwnPropertyDescriptor: (t, key) => (slotReads++, Reflect.getOwnPropertyDescriptor(t, key)),
+  });
+  const keys = reader();
+  assert.throws(() => {
+    for (let i = 0; i < 200; i++) keys.keys('state', proxy);
+  }, (error) => error === keys.stop);
+  assert.equal(keyReads, 1);
+  const slots = reader();
+  assert.throws(() => {
+    for (let i = 0; i <= STEPS; i++) slots.slot('state', proxy, 'k0');
+  }, (error) => error === slots.stop);
+  assert.equal(slotReads, 1);
+});
+
 test('a failed read is remembered: the same reader asks a throwing trap once', () => {
   for (const name of ['own', 'keys', 'proto']) {
     let asked = 0;
@@ -60,6 +88,17 @@ test('a failed read is remembered: the same reader asks a throwing trap once', (
     assert.throws(read, { code: 'state' });
     assert.equal(asked, 1, name);
   }
+});
+
+test('an op\'s own keys are charged before any of its descriptors is read', () => {
+  let described = 0;
+  const op = { op: 'unbind-field', id: 'h' };
+  for (let i = 0; i < STEPS; i++) op[`k${i}`] = i;
+  const proxy = new Proxy(op, {
+    getOwnPropertyDescriptor: (t, key) => (described++, Reflect.getOwnPropertyDescriptor(t, key)),
+  });
+  assert.throws(() => run(fixture(), proxy), { code: 'budget' });
+  assert.equal(described, 0);
 });
 
 test('a field path deeper than DEPTH is refused before the doc is walked, in an op and an inverse', () => {

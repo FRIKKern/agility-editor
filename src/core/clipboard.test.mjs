@@ -146,4 +146,43 @@ function checkFreshIds(paste) {
   assert.deepEqual(first.blocks[1].content, note.content);
 }
 
+/** @param {Paste} paste */
+function checkWebBounds(paste) {
+  const result = paste(wire, { web: { cols: 8, areas: { title: [-4, 12, 0, 25] } } });
+  assert.deepEqual(result.places, { [result.blocks[0].id]: { area: [1, 8, 2, 9] } });
+  const span = paste(wire, { web: { cols: 8, areas: { note: [4, -2, 200, 25] } } });
+  assert.deepEqual(span.places, { [span.blocks[1].id]: { area: [4, 1, 200, 9] } });
+}
+
 test('paste regenerates ids for each pasted block and descendant', () => checkFreshIds(normalizePaste));
+test('paste returns clamped Web areas under their fresh ids', () => checkWebBounds(normalizePaste));
+
+test('planted paste faults fail the collision, Web bounds and detachment assertions', () => {
+  /** @type {Paste} */
+  const ignoresOccupiedIds = (payload, options) => normalizePaste(payload, { ...options, existingIds: [] });
+  /** @type {Paste} */
+  const passesThroughArea = (payload, options) => {
+    const result = normalizePaste(payload, options);
+    result.places[result.blocks[0].id].area = options.web.areas.title;
+    return result;
+  };
+  /** @type {Paste} */
+  const keepsMissingBinding = (payload, options) => {
+    if (!options.detachMissing || !options.schema) return normalizePaste(payload, options);
+    return normalizePaste(payload, { ...options, detachMissing: false, schema: undefined });
+  };
+  assert.throws(() => checkDetach(keepsMissingBinding), { name: 'AssertionError' });
+  assert.throws(() => checkFreshIds(ignoresOccupiedIds), { name: 'AssertionError' });
+  assert.throws(() => checkWebBounds(passesThroughArea), { name: 'AssertionError' });
+});
+
+/** @param {(text: string) => unknown} parse */
+function checkDuplicateKeys(parse) {
+  const duplicate = rawBlocks('{"id":"note","type":"paragraph","content":{"id":1,"id":2}}');
+  assert.throws(() => parse(duplicate), /duplicate JSON key/);
+}
+
+test('a planted parser that accepts duplicate members fails the ambiguity assertion', () => {
+  checkDuplicateKeys(parseClipboard);
+  assert.throws(() => checkDuplicateKeys(JSON.parse), { name: 'AssertionError' });
+});
