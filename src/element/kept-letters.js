@@ -1,10 +1,10 @@
-// What is typed or pasted while a click waits for its text to open (one-click.js). The letters are kept with the last
-// click, and go into its text as it opens. A key that can do nothing before that is said to have done nothing.
+// What is typed or pasted while a click or + Block waits for its text to open.
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock } from '../canvas/grid.js';
 import { waitsFor } from '../canvas/refused-text.js';
 import { putBack } from './back-to-text.js';
+import { putLeft, toTell } from './clicks-left.js';
 import { sayKey } from './key-note.js';
-import { KEY_WAITS, WRITE_AGAIN } from './one-click-said.js';
+import { KEY_WAITS, notWritten, WRITE_AGAIN } from './one-click-said.js';
 import { pasteWords } from './paste-words.js';
 import { noText } from './say-letters.js';
 
@@ -30,9 +30,14 @@ export function keepLetters(canvas, ctrl, waits) {
   };
 
   waitsFor(canvas, (id, letters) => waits().waiting.some((each) => each.id === id && (!letters || !!each.letters)));
+  listen(canvas, canvas, () => waits().waiting, elsewhere);
+}
 
-  canvas.addEventListener('keydown', (ev) => {
-    const { waiting } = waits(), press = waiting.at(-1);
+/** @param {HTMLElement} canvas @param {HTMLElement} at @param {() => Press[]} pending
+ * @param {(ev: Event) => boolean} elsewhere */
+function listen(canvas, at, pending, elsewhere) {
+  const key = (/** @type {KeyboardEvent} */ ev) => {
+    const waiting = pending(), press = waiting.at(-1);
     if (!press || elsewhere(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
     if (ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key)) {
       press.gone = true;
@@ -49,17 +54,51 @@ export function keepLetters(canvas, ctrl, waits) {
     if (letter) press.letters += ev.key;
     else if (ev.key === 'Backspace' && press.letters) press.letters = [...press.letters].slice(0, -1).join('');
     else sayKey(canvas, ...KEY_WAITS);
-  }, true);
+  };
 
-  canvas.addEventListener('paste', (ev) => {
-    const press = waits().waiting.at(-1);
+  const paste = (/** @type {ClipboardEvent} */ ev) => {
+    const press = pending().at(-1);
     if (!press || ev.defaultPrevented || elsewhere(ev)) return;
     const words = pasteWords(ev);
     if (!words) return;
     ev.preventDefault();
     ev.stopPropagation();
     press.letters += words;
-  }, true);
+  };
+  at.addEventListener('keydown', key, true);
+  at.addEventListener('paste', paste, true);
+  return () => {
+    at.removeEventListener('keydown', key, true);
+    at.removeEventListener('paste', paste, true);
+  };
+}
+
+/** The palette returns focus to its trigger while the app decides. Only that button's letters belong to the new
+ * block. The answer opens the text before the promise settles, unless the author has moved on.
+ * @param {HTMLElement} canvas @param {Controller} ctrl @param {import('./clicks-left.js').Open} open
+ * @param {HTMLElement} trigger @param {string} id @param {Promise<string>} answer @param {string} no */
+export function keepForBlock(canvas, ctrl, open, trigger, id, answer, no) {
+  /** @type {Press} */ const press = { id, page: ctrl.history().page, x: 0, y: 0, own: false, draft: false,
+    slow: false, last: true, letters: '' };
+  const waiting = [press], stop = listen(canvas, trigger, () => waiting, () => deepActiveElement(canvas) !== trigger);
+  void answer.then(reason => {
+    stop();
+    const { letters, page } = press, tell = toTell(canvas);
+    if (letters) {
+      const box = /** @type {HTMLTextAreaElement | null} */ (deepActiveElement(canvas));
+      if (reason || page !== ctrl.history().page) tell.add(notWritten(letters, no));
+      else if (box?.matches('[data-slot="agility-text"]') && liveBlock(canvas, box)?.dataset.blockId === id) {
+        const { InputEvent } = /** @type {Window & typeof globalThis} */ (canvas.ownerDocument.defaultView);
+        box.setRangeText(letters, box.selectionStart, box.selectionEnd, 'end');
+        box.dispatchEvent(new InputEvent('input', { bubbles: true, data: letters, inputType: 'insertText' }));
+      } else {
+        const said = putLeft(canvas, ctrl, open, press, []);
+        if (said) tell.add(said);
+      }
+    }
+    if (press.gone) tell.add(WRITE_AGAIN);
+    tell.done();
+  });
 }
 
 /** An Undo or Redo was answered, and every text that was clicked since is deleted. The author isn't in the text that

@@ -5,6 +5,7 @@ import { blockHandle } from '../canvas/block-handle.js';
 import { byTouch } from '../canvas/hands.js';
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { oneClick } from './one-click.js';
+import { keepForBlock } from './kept-letters.js';
 import { pasteWords } from './paste-words.js';
 import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
 import { sayLetters } from './say-letters.js';
@@ -32,9 +33,10 @@ export function emptyText(doc, section, id, field) {
 const STILL = 5;
 
 /** @param {HTMLElement} canvas @param {ReturnType<typeof import('./controller.js').createController>} ctrl
- * @param {(node: HTMLElement) => boolean} open opens a block's text @param {() => void} release ends what the press
+ * @param {import('./clicks-left.js').Open} open opens a block's text @param {() => void} release ends what the press
  * held back: the text that was open is put in the page first, which draws the canvas anew
- * @returns {{ write: (id: string) => boolean, hold: ReturnType<typeof oneClick> }} `write` puts the cursor in block
+ * @returns {{ write: (id: string) => boolean, hold: ReturnType<typeof oneClick>,
+ *   keep: (trigger: HTMLElement, id: string, answer: Promise<string>, no: string) => void }} `write` puts it in block
  *   `id`, and `hold` is what one-click.js gives */
 export function openSamples(canvas, ctrl, open, release) {
   /** @param {string | undefined} id @param {boolean} [pressed] by mouse: it is in sight, and the page doesn't scroll */
@@ -123,5 +125,5 @@ export function openSamples(canvas, ctrl, open, release) {
     ev.preventDefault();
   });
   sayLetters(canvas, ctrl);
-  return { write, hold };
+  return { write, hold, keep: (trigger, id, answer, no) => keepForBlock(canvas, ctrl, open, trigger, id, answer, no) };
 }

@@ -1,7 +1,7 @@
 /** @import { Section } from '../model/types.js' */
 import { joined } from '../history/form-steps.js';
 import { sameOwnData } from '../history/own-equal.js';
-import { createStack } from '../history/stack.js';
+import { ADDED_TEXT, createStack } from '../history/stack.js';
 import { applyMoveBlock } from '../ops/move-block.js';
 import { OpRefused } from '../ops/place.js';
 import { checkIncomingOp, checkIncomingOps } from '../ops/incoming-op.js';
@@ -38,8 +38,6 @@ export function editorHistory(request) {
     ? applyFieldStep(section, op, request.local(), replay) : op.op === 'move-block' && canReorder()
     ? applyMoveBlock(section, op) : edit(section, op, replay);
   const stack = createStack({ apply }), { gesture } = stack;
-  // The palette opens a lone Heading for typing. Remember that step, not its label or a reusable block id.
-  const heading = Symbol('added heading');
   /** @type {{ of: symbol, id: string } | null} who makes the next step in the words of `id` */ let maker = null;
   /** @type {[ReadonlySet<unknown>, unknown] | undefined} the last that `joinForm` joined */ let last;
   const madeBy = (/** @type {any[]} */ [op]) => op.id === maker?.id && WORDS.includes(op.op) ? maker?.of : undefined;
@@ -83,9 +81,9 @@ export function editorHistory(request) {
       return next ? { ...steps, undo: next.undo } : steps;
     },
     canReorder,
-    redoHeading() {
+    redoText() {
       const step = stack.snapshot(1).redo[0];
-      return step?.of === heading ? step.after?.ids[0] : undefined;
+      return step?.of === ADDED_TEXT ? step.after?.ids[0] : undefined;
     },
     /** Whether an app has yet to answer a step. Until then no other is taken. */
     busy: request.busy,
@@ -93,9 +91,10 @@ export function editorHistory(request) {
     /** @param {Section} base @param {string} label @param {any[]} plan @param {any} how */
     gesture(base, label, plan, { own = false, ...how } = {}) {
       const first = plan[0];
-      const added = own?.after && first.op === 'insert-after' && first.block.type === 'heading'
+      // Only the palette's single text block. A split or a copy can also insert and select a paragraph.
+      const added = own?.palette && first.op === 'insert-after'
         && first.block.id === own.after[0] && plan.slice(1).every(op => op.op === 'place');
-      const of = added ? heading : madeBy(plan), result = gesture(base, label, plan, { ...how, of });
+      const of = added ? ADDED_TEXT : madeBy(plan), result = gesture(base, label, plan, { ...how, of });
       tell(base, result.section, !!own);
       return result;
     },
