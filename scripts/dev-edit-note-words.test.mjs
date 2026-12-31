@@ -77,7 +77,7 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
 
   for (const width of [390, 320]) {
     for (const font of [16, 32]) {
-      for (const scheme of ['light']) {
+      for (const scheme of width === 320 && font === 32 ? ['light', 'dark'] : ['light']) {
         await t.test(`${width} px, ${font} px text, ${scheme}`, async () => {
           await send('Page.navigate', { url: 'about:blank' });
           const metrics = { width, height: 844, deviceScaleFactor: 1, mobile: false };
