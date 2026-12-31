@@ -234,17 +234,19 @@ for (const gone of [false, true]) {
   });
 }
 
-test('the host drops the step in the wait: the page doesn’t go on saying that it waits', async (t) => {
+test('the host gives a new revision in the wait: the page waits on, and then the drop is said', async (t) => {
   const me = await app(t);
   me.editor.contract = '0.2';
+  const slowly = me.editor.accept;
+  me.editor.accept = async () => ({ ...await slowly(), field_revs: {} });
   await later(70);
   me.editor.focusBlock('h1');
   await me.drops();
   deepEqual(me.bar(), [ASKED]);
+  const was = me.places();
   me.editor.rev = '12';
-  deepEqual(me.bar(), []);
+  deepEqual([me.bar(), me.places()], [[ASKED], was]);
   await me.answer();
-  await me.key('ArrowLeft', { shiftKey: true });
-  doesNotMatch([...me.bar(), ...await me.heard()].join(' '), /Dropped/);
-  await me.all();
+  deepEqual(me.bar(), [PLACED.one]);
+  notDeepEqual(me.places(), was);
 });

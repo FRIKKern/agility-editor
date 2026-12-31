@@ -65,12 +65,17 @@ export function moveWrites(host, locked, take, move, end) {
     if (message) say(message);
   }
 
+  /** The step on its way is over, and what waited for it goes too. Says what that was. */
+  function drop() {
+    const message = [waiting.length ? 'Cancelled waiting moves.' : '', cancelled()].filter(Boolean).join(' ');
+    clear();
+    return message;
+  }
+
   /** An app said no to a step. It says so before the save fails (finish), which would only say that moves which wait
    * are cancelled. @param {string} no @param {string} short @param {string} reason the app's */
   function refuse(no, short, reason) {
-    const message = [no, waiting.length ? 'Cancelled waiting moves.' : '', cancelled(), reason].filter(Boolean);
-    clear();
-    host.onSay?.(message.join(' '), { short, beside: true, aside: true });
+    host.onSay?.([no, drop(), reason].filter(Boolean).join(' '), { short, beside: true, aside: true });
   }
 
   function finish(failed) {
@@ -89,7 +94,7 @@ export function moveWrites(host, locked, take, move, end) {
   }
 
   return {
-    clear, cancelWaiting, drain, reject, refuse,
+    clear, cancelWaiting, drain, drop, reject, refuse,
     cancel() {
       if (!history.length) return cancelWaiting();
       const message = cancelled();

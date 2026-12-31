@@ -3,7 +3,7 @@ import { readStoredSection } from '../model/migrate-section.js';
 import { editorHistory, historyControls } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
-import { closeGestureRows, selectionAfter, tagOps } from './commit.js';
+import { choiceTeller, planStep, selectionAfter, tagOps } from './commit.js';
 import { createSubmission, draw } from './host-local.js';
 import { createKeyboardLift, createKeyRun } from './keyboard.js';
 import { createProofState, editorRev } from './proof.js';
@@ -16,12 +16,9 @@ import { stepLabel } from './step-label.js';
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
   /** @type {string[]} */ let selected = [];
-  let rev = editorRev(), epoch = 0, page = 0, selGen = 0, lastIds = '';
-  const emitHost = (/** @type {string} */ name, /** @type {any} */ detail) => {
-    if (name === 'select' && Array.isArray(detail?.ids)) lastIds = detail.ids.join('\0');
-    host.onEmit(name, detail);
-  };
-  const request = createSubmission(host, () => epoch, emitHost, failed => input.settled(failed));
+  let rev = editorRev(), epoch = 0, page = 0, selGen = 0;
+  const choice = choiceTeller(host, () => selGen);
+  const request = createSubmission(host, () => epoch, choice.emit, failed => input.settled(failed));
   const { busy, settle, submit, error } = request;
   const proof = createProofState(host.onSyncChrome, host.onEmit);
   let history = editorHistory(request), keys = createKeyboardLift(host);
@@ -41,21 +38,19 @@ export function createController(host) {
   });
 
   function reset() {
-    epoch += 1; page += 1; selGen += 1; lastIds = '';
-    proof.clear();
+    epoch += 1; page += 1; selGen += 1;
+    choice.reset(); proof.clear();
     history = editorHistory(request);
     keys = createKeyboardLift(host);
     input.clear(); run.clear();
   }
 
+  /** @param {Section} next @param {string} nextRev */
+  function put(next, nextRev) { section = next; rev = nextRev; proof.clear(); }
+  const stop = () => [run.clear(), cancelLift()].includes(true);
   const locked = () => host.isReadOnly() || busy();
   const activeFrame = () => effectiveFrame(section, host.getFrame());
   const selObj = (ids = selected) => (section && ids.length ? { section: section.id, ids: [...ids] } : null);
-  const postSelect = (post, at, compare = true) => {
-    const ids = [...selected];
-    const want = () => selGen === at && (!compare || ids.join('\0') !== lastIds);
-    if (want()) post('select', { ids }, want);
-  };
 
   function syncView(reqEpoch, refocus, force = false) {
     const gen = selGen;
@@ -78,7 +73,7 @@ export function createController(host) {
     if (changed && cancelLift()) host.onRender();
     else host.onSyncSelection();
     if (!changed || at !== epoch || mySelGen !== selGen) return;
-    settle(at, (post) => postSelect(post, mySelGen, false));
+    settle(at, (post) => choice.tell(post, selected, mySelGen, false));
   }
 
   function cancelLift() {
@@ -93,9 +88,7 @@ export function createController(host) {
     let plan, ops;
     const reject = request.rejects(target);
     try {
-      plan = history.copy(rawOps);
-      if (arrange) plan = closeGestureRows(base, plan, arrange);
-      ops = tagOps(history.prepare(base, plan), base.id, rev);
+      [plan, ops] = planStep(history, base, rawOps, arrange, rev);
     } catch (err) {
       rollback?.();
       reject(host.onEmit, err, 'apply-failed');
@@ -104,9 +97,8 @@ export function createController(host) {
     const at = epoch, reqSel = selGen, sel = selObj();
     return submit(ops, rev, (post, nextRev) => {
       const ids = selectionAfter(plan, arrange, target);
-      const after = ids ? selObj(ids) : sel;
       section = history.gesture(base, label, plan,
-        { before: sel, after, own: arrange || target, group: target?.group }).section;
+        { before: sel, after: ids ? selObj(ids) : sel, own: arrange || target, group: target?.group }).section;
       const follow = ids && selGen === reqSel;
       if (follow) selected = ids;
       else if (target?.after) selected = selected.filter((id) => section.blocks.some((b) => b.id === id));
@@ -117,14 +109,19 @@ export function createController(host) {
       const gen = selGen;
       if (!syncView(at, refocus || follow, follow && target?.focus)) return;
       target?.report();
-      if (follow || target?.after) postSelect(post, gen);
+      if (follow || target?.after) choice.tell(post, selected, gen);
       post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       section = base;
       if (request.core() && !arrange) host.onSyncChrome();
       else if (!syncView(at, refocus)) return;
       reject(post, err, 'rejected');
-    }, rollback, arrange ? label : '');
+    }, rollback, arrange ? label : '', (post, next = rev) => {
+      const stopped = stop(), late = history.late(base, section, label, plan, { before: sel, after: sel });
+      if (late) { put(late, next); post('ops', { ops: structuredClone(ops), rev }); }
+      if (late || stopped) syncView(at, stopped && 'key');
+      return { shown: !!late, stopped };
+    });
   }
 
   function dropLift(focus = false) {
@@ -158,9 +155,7 @@ export function createController(host) {
     const ops = tagOps(res.ops, section.id, rev);
     return submit(ops, rev, (post, nextRev) => {
       res.commit();
-      section = res.section;
-      rev = nextRev;
-      proof.clear();
+      put(res.section, nextRev);
       if (res.selection !== undefined) {
         selected = res.selection ? [...res.selection.ids] : [];
         selGen += 1;
@@ -169,7 +164,7 @@ export function createController(host) {
       const gen = selGen;
       input.done();
       if (!syncView(at, true)) return;
-      postSelect(post, gen);
+      choice.tell(post, selected, gen);
       if (ops.length) post('ops', { ops: structuredClone(ops), rev: nextRev, history: side });
     }, (post, err) => {
       const detail = error(err, 'rejected');
@@ -182,11 +177,8 @@ export function createController(host) {
   // On the server already. A new epoch, the same page.
   function receive({ prevRev, rev: next, actor, patch }) {
     if (!request.local() || locked() || !section || rev !== prevRev) return false;
-    run.clear();
-    cancelLift();
-    section = history.gesture(section, actor, [patch], { actor }).section;
-    rev = next;
-    proof.clear();
+    stop();
+    put(history.gesture(section, actor, [patch], { actor }).section, next);
     input.done();
     return syncView(++epoch, true);
   }
@@ -197,7 +189,8 @@ export function createController(host) {
     const next = editorRev(v);
     if (next === rev || !request.turn(next, over, setRev)) return;
     rev = next; proof.clear();
-    if (request.core() && !over && run.clear()) host.onRender(); else host.onSyncChrome();
+    const { label } = run;
+    if (request.core() && !over && run.clear()) { host.onRender(); request.lost(label); } else host.onSyncChrome();
   }
 
   return {
@@ -251,7 +244,7 @@ export function createController(host) {
     cancelLift, dropLift, drag: input.drag,
     rebind() {
       epoch += 1; page += 1; proof.clear(); request.clear(true); input.clear();
-      return run.clear() || cancelLift();
+      return stop();
     },
     setSection(/** @type {unknown} */ value) {
       const { section: loaded = null, fault } = readStoredSection(value);
@@ -263,14 +256,14 @@ export function createController(host) {
     /** @param {EditorOp | EditorOp[]} ops @param {import('./commit.js').FocusPlan} target */
     apply(ops, label, target = null, arrange = false) {
       if (!section || busy()) return false;
-      const refuseRo = () => (host.onEmit('error', error('Editor is readonly', 'readonly')), false);
-      if (host.isReadOnly()) return refuseRo();
+      const refused = () => host.isReadOnly() && (host.onEmit('error', error('Editor is readonly', 'readonly')), true);
+      if (refused()) return false;
       const list = Array.isArray(ops) ? ops : [ops];
       if (!list.length) return false;
       const at = epoch;
       dropLift();
       if (busy() || !section || epoch !== at) return false;
-      if (host.isReadOnly()) return refuseRo();
+      if (refused()) return false;
       return commit(section, stepLabel(label), list, !!target, arrange, target);
     },
     applyText(op, label, follow = null) {

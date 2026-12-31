@@ -59,22 +59,46 @@ test('a queued run keeps all directions, stops on a replacement and never writes
   assert.equal(el.undo(), false);
 });
 
-for (const replace of ['rev', 'fieldRevs', 'contract']) {
-  test(replace + ' rolls back the painted nudge when a combined Core move is superseded', async () => {
-    const { el, page, press, release, area, finish, details } = core();
+test('contract rolls back the painted nudge when a combined Core move is superseded', async () => {
+  const { el, page, press, release, area, finish, details } = core();
+  press('Right');
+  assert.equal(area(), '1,6,4,22');
+  press('Down');
+  release();
+  el.setAttribute('contract', '0.1');
+  finish();
+  await setImmediate();
+  assert.deepEqual(el.section, page);
+  assert.equal(area(), '1,5,4,21');
+  assert.deepEqual(details('ops'), []);
+  assert.equal(el.undo(), false);
+});
+
+for (const given of ['rev', 'fieldRevs']) for (const answer of ['yes', 'no']) {
+  test(`${given} given while a combined Core move waits: the move ends by the app's ${answer}`, async () => {
+    const { el, page, press, release, area, finish, details, calls } = core(startPage(), 1, answer === 'no' ? 1 : 0);
     press('Right');
-    assert.equal(area(), '1,6,4,22');
     press('Down');
     release();
-    if (replace === 'rev') el.rev = '87';
-    if (replace === 'fieldRevs') el.fieldRevs = { title: '87' };
-    if (replace === 'contract') el.setAttribute('contract', '0.1');
+    if (given === 'rev') el.rev = '87'; else el.fieldRevs = { title: '87' };
     finish();
     await setImmediate();
+    assert.equal(calls.length, 1, 'the app is asked once');
+    if (answer === 'no') {
+      assert.deepEqual(el.section, page);
+      assert.equal(area(), '1,5,4,21');
+      assert.deepEqual(details('ops'), []);
+      assert.equal(el.undo(), false);
+      assert.deepEqual([el.rev, el.fieldRevs], given === 'rev' ? ['87', {}] : ['0', { title: '87' }]);
+      return;
+    }
+    assert.deepEqual(el.section.layout.frames.wide.places.h1.area, [3, 6, 6, 22]);
+    assert.equal(area(), '3,6,6,22');
+    assert.equal(details('ops').length, 1);
+    assert.equal(el.rev, '2', 'by what the app answered');
+    assert.ok(el.undo());
+    await setImmediate();
     assert.deepEqual(el.section, page);
-    assert.equal(area(), '1,5,4,21');
-    assert.deepEqual(details('ops'), []);
-    assert.equal(el.undo(), false);
   });
 }
 

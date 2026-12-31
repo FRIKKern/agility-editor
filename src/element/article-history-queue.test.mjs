@@ -163,15 +163,17 @@ test('Core refusal of the second move explains both cancelled Undo requests', as
   assert.equal(keys.calls.length, 2);
 });
 
-test('superseding the revision clears the queued message and never writes to the new revision', async () => {
+test('a revision given while a move waits: the queued Undo takes it back by what the app answered', async () => {
   const keys = core();
   move(keys);
   undo(keys);
   keys.el.rev = '9';
+  assert.match(keys.message(), /Undo after saving/);
   await finish(keys);
-  assert.equal(keys.message(), '');
+  assert.deepEqual(keys.calls.map((call) => call.fence.ifRev), ['0', '2'], 'never by the given revision');
+  assert.deepEqual(steps(keys), ['move', 'undo']);
   assert.deepEqual(keys.el.section, keys.page);
-  assert.equal(keys.calls.length, 1);
+  assert.doesNotMatch(keys.message(), /after saving/);
 });
 
 test('a failed PUT after Undo and Redo leaves both in the unsaved draft', async t => {
