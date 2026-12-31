@@ -10,6 +10,19 @@ import { append, code, cut, find, max, min } from './comment-anchors-read.js';
 /** @typedef {import('./comment-anchors.js').Entry} Entry */
 
 const CONTEXT = 24;
+const characters = new Intl.Segmenter('und', { granularity: 'grapheme' });
+const apply = Reflect.apply, segment = characters.segment, containing = characters.segment('').containing;
+/** @param {string} text */
+const parts = text => apply(segment, characters, [text]);
+/** @param {Intl.Segments} list @param {number} at */
+const startAt = (list, at) => apply(containing, list, [at])?.index ?? at;
+
+/** How much of the shared end starts with a whole character. @param {Intl.Segments} list
+ * @param {number} length @param {number} tail */
+function wholeTail(list, length, tail) {
+  const part = apply(containing, list, [length - tail]);
+  return part.index === length - tail ? tail : length - part.index - part.segment.length;
+}
 
 /** @param {string} a @param {string} b */
 function commonStart(a, b) {
@@ -27,9 +40,17 @@ function commonEnd(a, b, limit) {
 
 /** @param {string} before @param {string} after @returns {TextEdit[]} */
 export function inferEdit(before, after) {
-  const start = commonStart(before, after);
+  let start = commonStart(before, after);
   if (start === before.length && start === after.length) return [];
-  const tail = commonEnd(before, after, min(before.length, after.length) - start);
+  const left = parts(before), right = parts(after);
+  start = min(startAt(left, start), startAt(right, start));
+  let tail = commonEnd(before, after, min(before.length, after.length) - start);
+  // A run of flags may pair up differently on the two sides.
+  while (tail) {
+    const kept = min(wholeTail(left, before.length, tail), wholeTail(right, after.length, tail));
+    if (kept === tail) break;
+    tail = kept;
+  }
   return [{ start, end: before.length - tail, text: cut(after, start, after.length - tail) }];
 }
 
@@ -46,12 +67,15 @@ export function survivingRange(span, kept) {
 }
 
 /** Exact quotes rank by matching adjacent context. An equal best score is ambiguous.
- * @param {Span} span @param {string} text @returns {Range | undefined}
+ * @param {Span} span @param {string} text @param {boolean} [whole] Recover whole characters after a guessed edit.
+ * @returns {Range | undefined}
  */
-export function locateQuote({ quote, prefix, suffix }, text) {
+export function locateQuote({ quote, prefix, suffix }, text, whole = false) {
+  const list = whole && parts(text);
   let best, bestScore = -1;
   for (let start = find(text, quote, 0); start !== -1; start = find(text, quote, start + 1)) {
     const end = start + quote.length;
+    if (list && (startAt(list, start) !== start || startAt(list, end) !== end)) continue;
     const head = cut(text, max(0, start - prefix.length), start);
     const score = commonEnd(prefix, head, head.length) + commonStart(suffix, cut(text, end, end + suffix.length));
     if (score > bestScore) {
