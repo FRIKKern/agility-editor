@@ -32,8 +32,7 @@ export class BpAgility extends ReflectedAttrs {
   constructor() {
     super();
     this.#ctrl = fenceReviews(this, createController({
-      getDocument: () => this.ownerDocument,
-      getFrame: () => this.frame, getFields: () => this.fields, getValues: () => this.values,
+      editor: this, getFrame: () => this.frame, getFields: () => this.fields, getValues: () => this.values,
       isReadOnly: () => locked(this),
       getContract: () => this.contract,
       requiresAccept: () => !!(this.docId || this.getAttribute('dataset')),
@@ -42,7 +41,7 @@ export class BpAgility extends ReflectedAttrs {
       onRender: () => { if (this.#mounted) this.#render(); },
       onPreview: (section, frame, ids) => {
         this.#pointer?.cancel();
-        previewPlaces(this.#canvas, section, frame, ids);
+        previewPlaces(this.#canvas, section, frame, ids, this.#ctrl.selected);
         if (this.#ctrl.proof.isClean(this.rev)) this.#syncChrome();
         revealBlock(this.#canvas);
       },

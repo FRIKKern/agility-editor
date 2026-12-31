@@ -12,11 +12,12 @@ export function whenAnswered(canvas, first, waits, land) {
   }
   // The page is drawn again when the app has answered, whatever it said. A no that draws nothing is an error only,
   // and a block with an open text in it isn't replaced: then only the step tells of a yes. The step and the error
-  // are the answer, also when the author has chosen something else, where `waits` can't tell. It lands once.
+  // are the answer, also when the author has chosen something else, where `waits` can't tell. So is a step that is
+  // given up without one. It lands once.
   let over = false;
   const answered = () => { if (!over && (!first.isConnected || !waits())) land(); };
   const observer = new Observer(answered), told = () => { setTimeout(() => { if (!over) land(); }); };
-  const types = ['bp-agility:ops', 'bp-agility:error'];
+  const types = ['bp-agility:ops', 'bp-agility:error', 'bp-agility:given-up'];
   observer.observe(canvas, { childList: true });
   for (const type of types) editor?.addEventListener(type, told);
   return () => {

@@ -91,11 +91,7 @@ export function createController(host) {
   function commit(base, label, rawOps, refocus, arrange, target = null, rollback = null) {
     if (busy()) return false;
     let plan, ops;
-    const app = !request.local(), reject = (emit, err, code) => {
-      const detail = error(err, code);
-      target?.report(detail);
-      if (!target?.after || app) emit('error', detail);
-    };
+    const reject = request.rejects(target);
     try {
       plan = history.copy(rawOps);
       if (arrange) plan = closeGestureRows(base, plan, arrange);
@@ -128,14 +124,13 @@ export function createController(host) {
       if (request.core() && !arrange) host.onSyncChrome();
       else if (!syncView(at, refocus)) return;
       reject(post, err, 'rejected');
-    }, rollback);
+    }, rollback, arrange ? label : '');
   }
 
   function dropLift(focus = false) {
     if (run.preview) return finishKeyRun();
     if (!keys.lifted() || !section) return;
-    const at = epoch, writable = !host.isReadOnly();
-    const { base, ops, label } = keys.finish(section, writable);
+    const at = epoch, { base, ops, label } = keys.finish(section, !host.isReadOnly());
     section = base;
     if (!ops.length) { syncView(at, focus && 'key'); return; }
     input.put(base, label, ops, focus && 'key');
@@ -196,6 +191,15 @@ export function createController(host) {
     return syncView(++epoch, true);
   }
 
+  /** `over`: after a save or a publish (host-local.js, `turn`). Held keys go on.
+   * @param {unknown} v @param {() => void} [over] */
+  function setRev(v, over) {
+    const next = editorRev(v);
+    if (next === rev || !request.turn(next, over, setRev)) return;
+    rev = next; proof.clear();
+    if (request.core() && !over && run.clear()) host.onRender(); else host.onSyncChrome();
+  }
+
   return {
     checkpoint() {
       const base = section, at = epoch, restore = history.checkpoint();
@@ -209,7 +213,7 @@ export function createController(host) {
     },
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
-    history: () => ({ ...history, receive, epoch, page }),
+    history: () => ({ ...history, receive, epoch, page, setRev, request, moving: request.moving || run.label }),
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
@@ -217,14 +221,7 @@ export function createController(host) {
     },
     get selected() { return [...selected]; },
     get rev() { return rev; },
-    set rev(v) {
-      const next = editorRev(v);
-      if (next === rev) return;
-      if (request.core()) request.clear(true);
-      rev = next; proof.clear();
-      // A save's answer is a new number: key moves go on.
-      if (request.core() && run.clear()) host.onRender(); else host.onSyncChrome();
-    },
+    set rev(v) { setRev(v); },
     get accept() { return request.accept; },
     set accept(fn) { request.accept = fn; },
     get fieldRevs() { return request.fieldRevs; },

@@ -89,6 +89,7 @@ export function renderContent(node, value, row, pageUrl) {
       return out;
     }
     case 'form': return mailForm(content, pageUrl);
+    case 'counter':
     case 'field-bound':
       return paragraph(value ?? content.text ?? content.content);
     case 'list': return mailList(content) ?? paragraph(value ?? content.text ?? content.content);

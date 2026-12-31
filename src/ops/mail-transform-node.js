@@ -114,6 +114,7 @@ export function mailNode(reader, block, { doc, schema, fields }, path) {
   }
   sortKeys(reader, refs.list);
   /** @type {BoundField[]} */ const boundFields = [];
+  let type = apply(mapHas, MAIL_TYPES, [sourceType]) ? apply(mapGet, MAIL_TYPES, [sourceType]) : undefined;
   for (let i = 0; i < refs.list.length; i++) {
     const name = refs.list[i];
     const bound = apply(mapHas, fields, [name]) ? apply(mapGet, fields, [name]) : undefined;
@@ -122,10 +123,11 @@ export function mailNode(reader, block, { doc, schema, fields }, path) {
     if (value != null && !acceptsFieldValue(field(bound, 'type'), value)) {
       refuse('binding-value', path, `field ${name} has the wrong stored type`);
     }
+    if (sourceType === 'counter' && typeof value === 'number' && name === field(field(block, 'binding'), 'field'))
+      type = 'callout';
     append(boundFields, { field: cloneSpent(reader, bound), readonly: /** @type {const} */ (true),
       placeholder: value == null, ...(value != null && { value: cloneSpent(reader, value) }) });
   }
-  const type = apply(mapHas, MAIL_TYPES, [sourceType]) ? apply(mapGet, MAIL_TYPES, [sourceType]) : undefined;
   if (!type) return 'not sent in email';
   const level = field(content, 'level') ?? 2;
   const copy = field(content, 'heading') ?? field(content, 'text') ?? field(content, 'content')

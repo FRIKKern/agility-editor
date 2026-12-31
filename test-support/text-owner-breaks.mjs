@@ -17,7 +17,7 @@ const EXTRA = line('text-edit.js', 'cleanText(pieces[0], multiline)',
   "cleanText(pieces[0], multiline) || (edit.continuation ? 'x' : '')");
 const HALF = line('text-edit.js', 'cleanText(piece, true)', "''");
 const ONE_COLUMN = line('article-keys.js', 'try { run.push(', 'try { if (!run.preview) run.push(');
-const PUT_BACK = line('controller.js', 'keys.finish(section, writable);', 'keys.finish(section, false);');
+const PUT_BACK = line('controller.js', 'keys.finish(section, !host.isReadOnly());', 'keys.finish(section, false);');
 /** The form closes as if its words were in the page. */
 export const FORM_DROPPED = line('paragraph-editor.js', 'if (!flow.edit(block.id, value()))', 'if (false)');
 const FIELD = line('block-inspector.js', 'if (submitting || !change || !id)',

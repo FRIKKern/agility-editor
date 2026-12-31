@@ -30,7 +30,7 @@ const JOIN = '\0';
  *   finishKeyRun: () => void, takeHistory: (side: 'undo' | 'redo', queued?: boolean) => boolean,
  *   request: ReturnType<typeof import('./host-local.js').createSubmission> }} callbacks */
 export function editorKeys(host, run, commit, read, callbacks) {
-  const gesture = moveGesture(() => host.getDocument?.(), callbacks.finishKeyRun);
+  const gesture = moveGesture(() => host.editor?.ownerDocument, callbacks.finishKeyRun);
   const writes = moveWrites(host, () => read().locked, callbacks.takeHistory, move, gesture.end);
   /** @type {import('./host-local.js').SayNote} */ const say = (text, how) => host.onSay?.(text, how);
   const chooser = blockChooser(say), rules = liftRules(host, () => read().allowed, say);
@@ -47,9 +47,14 @@ export function editorKeys(host, run, commit, read, callbacks) {
     if (!callbacks.request.local()) writes.refuse(...refusedSaid(label), message);
   }
 
+  /** A step was dropped: the blocks it was for are shown where they are, in the view that is open by now.
+   * @param {Section} page @param {string[]} ids */
+  const putBack = (page, ids) => host.onPreview?.(page, read().frame, ids);
+
   /** @param {Section} page @param {string} label @param {Parameters<typeof commit>[2]} ops
    * @param {symbol} group @param {(accepted: Section) => void} [message] */
   function send(page, label, ops, group, message) {
+    const { ids } = read();
     writes.begin('move');
     commit(page, label, ops, 'key', true, {
       group,
@@ -57,7 +62,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
         if (error) { writes.reject(error.message); return; }
         message?.(/** @type {Section} */ (read().section));
       },
-    }, () => { writes.clear(); host.onRender(); });
+    }, () => { writes.clear(); putBack(page, ids); });
   }
 
   /** @param {import('./move-writes.js').Direction} next */
@@ -112,8 +117,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
       } });
     },
     /** A step by key, and a lift's drop. @param {Section} base @param {string} label
-     * @param {Parameters<typeof commit>[2]} ops @param {any} refocus @param {() => void} [rollback] */
-    put(base, label, ops, refocus, rollback) {
+     * @param {Parameters<typeof commit>[2]} ops @param {any} refocus */
+    put(base, label, ops, refocus) {
       const { keys, frame, ids } = read(), drop = keys.dropped(), taken = commit(base, label, ops, refocus, true, {
         report(error) {
           const now = read(), others = ids.length > 1 && now.ids.join(JOIN) !== ids.join(JOIN);
@@ -121,7 +126,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
           // “Selected blocks” are others by now.
           if (error) refused(others ? `Moved ${ids.length} blocks` : label, error);
         },
-      }, () => { drop?.ended(false); rollback?.(); });
+      }, () => { drop?.ended(false); putBack(base, ids); });
       if (taken && read().busy) drop?.asked();
       last = drop ?? last;
       return taken;
@@ -138,7 +143,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (!batch.ops.length) { host.onSyncChrome(); return; }
       if (host.isReadOnly()) { host.onRender(); return; }
       if (batch.chord === 'move' && gesture.group) send(section, batch.label, batch.ops, gesture.group);
-      else input.put(section, batch.label, batch.ops, 'key', () => host.onRender());
+      else input.put(section, batch.label, batch.ops, 'key');
     },
     undoTitle: writes.undoTitle, redoTitle: writes.redoTitle, reject: writes.reject,
     beginHistory(/** @type {'undo' | 'redo'} */ side) { chooser.reset(); writes.begin(side); },

@@ -215,6 +215,13 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
 - `accept` and `acceptor` refer to the same handler. The section's `_rev` and `field_revs` can seed the
   fences directly. The field map defaults to `{}` and maps paths to revision strings or nonnegative integers.
   The host receives a copy. Each success replaces both fences for the next edit, including Undo and Redo.
+- In an app that mounts with [`mountAgilityEditor`](SDK.md), a save or a publish that ends gives the element the new
+  `rev` and empties the field map. It does so only when nothing else is left to save. If a move or a new
+  size made on the canvas still waits for an answer then, both stay as they were until the answer comes, for at most
+  10 seconds. Any other step that waits is dropped, also a number applied under Layout, and the author isn't told. A
+  success replaces both, as ever, and the step is in the page and not yet saved. After a rejection, or without an answer by then, the element has the saved `rev`. The block is where it
+  was, and the author is told. An answer after that isn't heard. Nor is one that comes while an editor of the app's
+  own (`data-agility-unsaved`) stands on the canvas: the step is lost, and the author is told.
 - `apply`, `undo` and `redo` return whether submission started. The section, history and `bp-agility:ops`
   advance only after a valid result. The host should reject with the parsed Core error on failure.
   The element also checks HTTP status when supplied and accepts a JSON fetch Response only on 2xx.
