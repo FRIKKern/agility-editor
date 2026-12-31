@@ -30,6 +30,8 @@ function paint(view, selector, cornerPaint, paintColours) {
   const WORD = PLACE + ' :is([data-slot=button], [data-slot=popover-trigger])'
     + `:not([data-variant=solid], ${IN}, ui-dialog *)`;
   const OFF = WORD + '[data-disabled]:not(#check *, :root:has(#draft-error:not(:empty, [data-saving])) *)';
+  // In + Block what explains a block is quieter than its name, so the names come first.
+  const QUIET = '[data-slot=agility-block-palette] :is(h3, li:not(:has([aria-current])) [id*=palette-words])';
   const text = [], boundary = [];
   const history = doc.activeElement?.matches('[role=toolbar] :is(button, [role=button])')
     && ['Undo', 'Redo'].includes(doc.activeElement.textContent.trim()) ? doc.activeElement : null;
@@ -53,9 +55,9 @@ function paint(view, selector, cornerPaint, paintColours) {
         : el.matches('[data-slot=agility-mail-preheader]') ? 'preheader'
         : el.matches('[data-slot=agility-mail-inbox-note]') ? 'inbox'
         : el.closest('pre[data-slot=agility-tui-frame]') ? 'terminal'
-        : el.matches('[data-slot=agility-form] > p:last-child') ? 'note' : '';
+        : el.matches('[data-slot=agility-form] > p:last-child') ? 'note' : el.matches(QUIET) ? 'quiet' : '';
       text.push([words.slice(0, 60), srgb(css(el).color), background(el),
-        !!el.closest('bp-agility [data-block-id]'), kind, !!el.closest(OFF)]);
+        !!el.closest('bp-agility [data-block-id]'), kind, !!el.closest(OFF) || kind === 'quiet']);
       if (history?.contains(el)) historyText.push(text.at(-1));
     }
   }
@@ -65,8 +67,9 @@ function paint(view, selector, cornerPaint, paintColours) {
     if (!words) continue;
     const ink = el.value ? css(el) : view.getComputedStyle(el, '::placeholder');
     if (ink.opacity !== '1') throw Error('faded field or placeholder: ' + words);
-    const kind = el.matches('.inspector [readonly][name=text]') ? 'bound' : el.disabled ? 'disabledText' : '';
-    text.push([words, srgb(ink.color), background(el), false, kind]);
+    const kind = el.matches('.inspector [readonly][name=text]') ? 'bound' : el.disabled ? 'disabledText'
+      : !el.value && el.closest('[data-slot=agility-block-palette]') ? 'quiet' : '';
+    text.push([words, srgb(ink.color), background(el), false, kind, kind === 'quiet']);
   }
   // Each resize handle is a filled square separated from its block by a contrasting border.
   for (const el of root.querySelectorAll('[data-resize]')) {
@@ -98,6 +101,8 @@ function paint(view, selector, cornerPaint, paintColours) {
     // their box has the line, and is measured too.
     if (el.matches('[role=toolbar]') && !parseFloat(style.borderTopWidth)) continue;
     if (el.dataset.slot === 'agility-block' && el.querySelector('textarea[data-slot=agility-text]')) continue;
+    // A row in + Block has no frame of its own, as an option in a list: the menu has one, and its words are read above.
+    if (el.matches('[data-template-id] [data-slot=button]')) continue;
     const outside = background(el.parentElement), fill = background(el);
     // No frame there. A switch has it round what is chosen.
     if (style.borderTopColor === clear && (el.matches(`${PLACE} [role=radiogroup]:not(${IN})`)
@@ -153,10 +158,10 @@ export async function readPaint(tab, selector) {
   }));
   /** @type {{bound?: number, value?: number, note?: number, validation?: number,
    * description?: number, notice?: number, eyebrow?: number, disabledText?: number, option?: number,
-   * preheader?: number, inbox?: number, terminal?: number}} */
+   * preheader?: number, inbox?: number, terminal?: number, quiet?: number}} */
   const specific = {};
   for (const key of ['bound', 'value', 'note', 'validation', 'preheader', 'inbox', 'terminal',
-    'description', 'notice', 'eyebrow', 'disabledText', 'option']) {
+    'description', 'notice', 'eyebrow', 'disabledText', 'option', 'quiet']) {
     const runs = text.filter((r) => r[4] === key);
     if (runs.length) specific[key] = minimum(runs, law.threshold.text);
   }

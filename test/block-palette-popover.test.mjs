@@ -1,6 +1,7 @@
 // "+ Block" in the standalone editor, in headless Chrome against the dev server: the palette opens as a BarkUI popover
 // under its trigger (never as a panel row under the canvas), fits a 375px page, puts focus in its filter, and closes
-// on Escape (focus back on the trigger), on a press outside, and after an insert (focus on the new block).
+// on Escape (focus back on the trigger, or the caret back in the text that was open), on a press outside, and after an
+// insert (focus on the new block).
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -157,6 +158,19 @@ test('Escape closes the palette and puts focus back on the trigger', { skip }, a
   const s = await until(state, (v) => v && !v.open, 'Escape did not close it');
   equal(s.focus, 'trigger');
   equal(s.expanded, 'false');
+});
+
+test('Escape gives the caret back to an author who was writing', { skip }, async () => {
+  await load(1280);
+  const writing = `document.activeElement?.matches('[data-block-id=p1] [data-slot=agility-text]')`;
+  await tab.click('bp-agility [data-block-id=p1]');
+  await until(() => tab.evaluate(writing), Boolean, 'the text did not open');
+  await tab.evaluate('document.activeElement.setSelectionRange(4, 7)');
+  await openPalette();
+  await tab.key('Escape');
+  await until(() => tab.evaluate(writing), Boolean, 'the text did not open again');
+  deepEqual(await tab.evaluate(`[document.activeElement.selectionStart, document.activeElement.selectionEnd,
+    document.querySelector(${JSON.stringify(POPOVER)}).open]`), [4, 7, false]);
 });
 
 test('a press outside closes the palette', { skip }, async () => {

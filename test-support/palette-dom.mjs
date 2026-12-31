@@ -5,6 +5,7 @@ export class MockElement extends EventTarget {
   attributes = new Map();
   /** @type {MockElement[]} */ children = [];
   dataset = {};
+  disabled = false;
   hidden = false;
   id = '';
   className = '';

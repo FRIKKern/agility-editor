@@ -21,7 +21,8 @@ test('every block in the catalog has one drawing, right before its name, and no 
     equal(drawings.length, 1, `${title} has one drawing`);
     const [drawing] = drawings;
     ok(drawing.querySelector('path')?.getAttribute('d'), `${title}'s drawing has a line`);
-    equal(drawing.nextSibling?.textContent, title, `${title}'s drawing stands before its name`);
+    equal(drawing.nextElementSibling?.firstElementChild?.textContent, title,
+      `${title}'s drawing stands before its name`);
     const shape = [...drawing.children].flatMap((part) => [...part.attributes].map(({ value }) => value)).join(' ');
     equal(seen.get(shape), undefined, `${title} has a drawing of its own`);
     seen.set(shape, title);
@@ -39,7 +40,7 @@ test('the drawings are one hand: a 16 by 16 grid, a line of 1.5 and the colour o
   }
 });
 
-test('a screen reader and the keyboard meet the same names and buttons as without the drawings', () => {
+test('a screen reader and the keyboard meet the names and buttons, and nothing of the drawings', () => {
   for (const drawing of panel.querySelectorAll('[data-template-id] svg')) {
     equal(drawing.getAttribute('aria-hidden'), 'true');
     equal(drawing.getAttribute('focusable'), 'false');
@@ -48,22 +49,7 @@ test('a screen reader and the keyboard meet the same names and buttons as withou
   }
   const said = [...panel.querySelectorAll('[data-template-id]')].map((item) => {
     const button = item.querySelector('ui-button');
-    return [item.getAttribute('data-template-id'), item.querySelector('h4')?.textContent ?? '',
-      button?.getAttribute('aria-label'), button?.textContent];
+    return [button?.getAttribute('aria-label'), button?.firstElementChild?.getAttribute('aria-label')];
   });
-  deepEqual(said, [
-    ['heading', '', 'Add Heading', 'Heading'],
-    ['paragraph', '', 'Add Paragraph', 'Paragraph'],
-    ['image', '', 'Add Image', 'Image'],
-    ['quote', '', 'Add Quote', 'Quote'],
-    ['action', '', 'Add Action', 'Action'],
-    ['two-columns', '', 'Add Two columns', 'Two columns'],
-    ['three-columns', '', 'Add Three columns', 'Three columns'],
-    ['hero', 'Hero', 'Add Hero', 'Add Hero'],
-    ['split-feature', 'Split feature', 'Add Split feature', 'Add Split feature'],
-    ['callout-card', 'Callout card', 'Add Callout card', 'Add Callout card'],
-    ['metric-strip', 'Metric strip', 'Add Metric strip', 'Add Metric strip'],
-    ['list', 'List', 'Add List', 'Add List'],
-    ['form-group', 'Form group', 'Add Form group', 'Add Form group'],
-  ]);
+  deepEqual(said, catalog.map(({ title }) => [`Add ${title}`, `Add ${title}`]));
 });

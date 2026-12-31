@@ -30,7 +30,7 @@ function field(t, part) {
   return { window, panel, sync, type, press };
 }
 
-test('Filter blocks leaves focus and insertion to the author while composing', (t) => {
+test('Find a block leaves focus and insertion to the author while composing', (t) => {
   const labels = [];
   const { window, panel, sync, type, press } = field(t, (doc) =>
     createBlockPalette(doc, { onInsert: ({ label }) => labels.push(label) }));

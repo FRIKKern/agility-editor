@@ -1,7 +1,7 @@
-// "+ Block" Basics in headless Chrome against the dev server: the one-block buttons sit first, then two and three
+// "+ Block" Basics in headless Chrome against the dev server: the one-block rows sit first, then two and three
 // columns, then the Layouts, in the keyboard order they are drawn, inside a 375 px window in light and dark and a
-// 320 px one at 200 % text; the filter hides a group with no match; and Enter on a basic saves one block at the
-// article’s left edge with focus on it.
+// 320 px one at 200 % text, the last row in sight half shown; the filter hides a group with no match; and
+// Enter on a basic saves one block at the article’s left edge with focus on it.
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -97,15 +97,17 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
       const box = (el) => el.getBoundingClientRect();
       const heads = [...content.querySelectorAll('[data-slot=agility-block-palette-group] h3')];
       const buttons = [...content.querySelectorAll('[data-group=basics] [data-slot=button]')].map(box);
+      const last = [...content.querySelectorAll('li')].filter((row) => row.offsetTop < content.clientHeight).at(-1);
       return { headings: heads.map((node) => node.textContent),
         above: heads.every((node, i) => !i || box(heads[i - 1]).bottom <= box(node).top),
+        half: Math.abs(last.offsetTop + last.offsetHeight / 2 - content.clientHeight) <= 1.5,
         inside: buttons.every((b) => b.left >= box(content).left && b.right <= box(content).right),
-        fits: box(content).left >= 0 && box(content).right <= innerWidth,
+        fits: box(content).left >= 0 && box(content).right <= innerWidth && box(content).bottom <= innerHeight,
         scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
         sideways: document.documentElement.scrollWidth - innerWidth };
     })()`);
-    deepEqual(look, { headings: ['Basics', 'Side by side', 'Layouts'], above: true, inside: true, fits: true, scheme,
-      sideways: 0 }, `${width} ${scheme} ${font}px`);
+    deepEqual(look, { headings: ['Basics', 'Side by side', 'Layouts'], above: true, half: true, inside: true,
+      fits: true, scheme, sideways: 0 }, `${width} ${scheme} ${font}px`);
     if (CAPTURES) {
       const shot = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(CAPTURES, `palette-${width}-${font}-${scheme}.png`), Buffer.from(shot.data, 'base64'));

@@ -1,8 +1,6 @@
-// The palette's groups: one-block Basics first, as a row of one-word buttons, then two and three columns,
-// two buttons under one line of words, then the Layouts, each titled and described.
+// The palette's groups: one-block Basics first, then two and three columns, then the Layouts, all in rows alike.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { listBlockTemplates } from '../core/block-templates.js';
 import { createM1Page } from '../model/m1-page.js';
 import { createMockDoc } from '../../test-support/palette-dom.mjs';
 import { createBlockPalette } from './block-palette.js';
@@ -13,8 +11,8 @@ function mount() {
   /** @type {any[]} */ const plans = [];
   const palette = createBlockPalette(/** @type {any} */ (createMockDoc()), { onInsert: (plan) => plans.push(plan) });
   const panel = /** @type {any} */ (palette.panel);
-  const [field, , ...groups] = panel.children;
-  const input = field.children[1].children[0];
+  const [head, ...groups] = panel.children;
+  const input = head.children[0].children[0].children[0];
   const items = () => groups.flatMap((group) => group.children.at(-1).children);
   return {
     palette, groups, plans, items,
@@ -26,7 +24,7 @@ function mount() {
   };
 }
 
-test('Basics come first as buttons named for what they add, then the columns, then Layouts, under headings', () => {
+test('Basics come first, then the columns, then Layouts, under headings', () => {
   const { groups } = mount();
   assert.deepEqual(groups.map(({ tag, dataset, children: [heading, ...rest] }) => [tag, dataset.group, heading.tag,
     heading.textContent, rest.at(-1).tag, rest.at(-1).getAttribute('aria-label')]), [
@@ -35,21 +33,11 @@ test('Basics come first as buttons named for what they add, then the columns, th
     ['div', 'layouts', 'h3', 'Layouts', 'ul', 'Layouts'],
   ]);
   const [basics, side, layouts] = groups.map(({ children }) => children.at(-1).children);
-  assert.deepEqual(groups[1].children.map(({ tag, textContent }) => tag === 'p' && textContent).filter(Boolean),
-    ['Each with an image, a heading and text.']);
   assert.deepEqual(side.map((item) => item.dataset.templateId), SIDE);
   assert.deepEqual(basics.map((item) => item.dataset.templateId), BASICS);
   assert.deepEqual(layouts.map((item) => item.dataset.templateId),
     ['hero', 'split-feature', 'callout-card', 'metric-strip', 'list', 'form-group']);
-  for (const item of [...basics, ...side]) {
-    const { title } = listBlockTemplates().find(({ id }) => id === item.dataset.templateId);
-    const [add, ...rest] = item.children;
-    assert.deepEqual(rest, [], 'one button, with no description');
-    assert.equal(add.tag, 'ui-button');
-    assert.equal(add.getAttribute('aria-label'), `Add ${title}`);
-    assert.equal(add.children[0].dataset.slot, 'button');
-    assert.equal(add.children[0].textContent, title, 'its words are in its name');
-  }
+  for (const { children } of groups) assert.equal(children.at(-1).getAttribute('role'), 'list', 'also in Safari');
 });
 
 test('the filter reaches the basics by name, kind and group, and hides a group with no match', () => {
