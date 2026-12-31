@@ -3,6 +3,7 @@
 import { compactOrder, followArticle } from '../canvas/article-order.js';
 import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
 import { WAITS } from '../chrome/bar.js';
+import { locked } from '../chrome/save-lock.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
 export { keptText, stepOver } from '../canvas/kept-text.js';
@@ -58,7 +59,7 @@ function orderNotice(host, ctrl) {
 function waitsFor(host) {
   const kind = host.getAttribute('draft-saving');
   if (kind === 'load') return WAITS.load;
-  return kind === 'save' && host.getAttribute('readonly') === null ? WAITS.save : undefined;
+  return kind === 'save' && !locked(host) ? WAITS.save : undefined;
 }
 
 /** The bar's state. @param {Host} host @param {Controller} ctrl */

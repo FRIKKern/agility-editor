@@ -3,7 +3,7 @@
 // The host's event channel lives here too: emit, the contract announcement, and the agent proposal door.
 
 import { unlocked } from '../canvas/kept-text.js';
-import { locked } from '../chrome/save-lock.js';
+import { holdWords, locked } from '../chrome/save-lock.js';
 import { titlesChanged } from './history-view.js';
 import { drawFailed, STALE } from './host-local.js';
 import { sayStale } from './key-note.js';
@@ -81,6 +81,7 @@ export function syncHostAttrs(el) {
   el.setAttribute('data-skin', el.skin);
   el.setAttribute('data-color-scheme', el.scheme);
   el.toggleAttribute('data-readonly', el.readOnly);
+  if (el.querySelector('textarea')) holdWords(el);
   queueMicrotask(() => {
     if (!locked(el)) unlocked(el);
     tellLock(el);
