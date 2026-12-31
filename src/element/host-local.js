@@ -1,6 +1,7 @@
 import { NEVER, NO } from '../canvas/refused-text.js';
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
-import { refusedSaid } from './move-said.js';
+import { lateAnswers, OWN_BOX } from './late-answer.js';
+import { refusedSaid, unansweredSaid } from './move-said.js';
 
 /** `section`: the one that advice in `text` was worked out from, when it holds for that layout only.
  * @typedef {(text: string, how?: import('../chrome/said-fit.js').Fewer & {
@@ -33,10 +34,8 @@ export function drawFailed(error, ...tell) {
   }
 }
 
-/** How long a move may wait for its answer once a save has ended, in ms. */
+/** How long a move may wait for its answer once a save has ended, or the app has given a new revision, in ms. */
 const HELD = 10_000;
-/** An editor that an app put on the canvas (open-words.js). */
-const OWN_BOX = '[data-slot=agility-canvas] [data-agility-unsaved]';
 
 /** Draws the page. If it can't be drawn, the author is told, and the step goes on to whoever saves it.
  * @param {ControllerHost} host */
@@ -49,10 +48,13 @@ export function draw(host) {
 /** @param {ControllerHost} host @param {() => number} epoch @param {ControllerHost['onEmit']} emit
  * @param {(failed: boolean) => void} settled */
 export function createSubmission(host, epoch, emit, settled) {
-  /** `move`: the name of a move or a new size. `held`: the revision a save ended with while it waited, `take`: takes
-   * that one, `timer`: gives the move up.
-   * @typedef {{ abort?: (() => void) | null, text?: (reason: string) => void, move?: string, held?: string,
-   *   take?: () => void, timer?: ReturnType<typeof setTimeout> }} Pending */
+  /** `move`: the name of a move or a new size. While it waited, a save ended (`over`: tells of it) or the app gave new
+   * revisions: `held`, which `set` takes, and `fields`. `take`: takes them, `timer`: gives the move up. `missed`: it is
+   * given up, but its answer is still heard. What `turns` was then. `late`: puts it in after that.
+   * @typedef {{ abort?: (() => any) | null, text?: (reason: string) => void, move?: string, held?: string,
+   *   take?: () => void, over?: () => void, set?: (rev: string) => void, fields?: ReturnType<typeof copyFieldRevs>,
+   *   timer?: ReturnType<typeof setTimeout>, missed?: number, told?: string,
+   *   late?: import('./late-answer.js').Late | null }} Pending */
   /** @type {Pending | null} */ let pending = null;
   /** @type {Parameters<typeof acceptBatch>[0]} */ let accept = null;
   // Enter opens the next draft immediately. Its commit can wait for the standalone write
@@ -66,16 +68,38 @@ export function createSubmission(host, epoch, emit, settled) {
   const settle = createOutbox(emit, epoch);
   const core = () => host.getContract?.() === '0.2';
   let fields = copyFieldRevs({});
-  /** A move is lost: it is said, whatever else happens. @param {string} label */
-  function lost(label) {
-    const [no, short] = refusedSaid(label);
+  /** How many times the revisions have been new. */ let turns = 0;
+  /** A move is lost: it is said, whatever else happens. @param {string} label @param {string} [more] what went with it
+   * @param {typeof refusedSaid} [said] */
+  function lost(label, more = '', said = refusedSaid) {
+    const [no, short] = said(label).map((words) => [words, more].filter(Boolean).join(' '));
     host.onSay?.(no, { short, beside: true, aside: true });
+    return no;
   }
-  /** The move that waits is given up. The block is shown where it is. @param {Pending} req */
-  function giveUp(req) {
-    request.clear(true);
-    if (req.move) lost(req.move);
+  /** The move that waits is given up. The block is shown where it is. @param {Pending} req
+   * @param {boolean} [silent] the app hasn't answered. It still can. */
+  function giveUp(req, silent = false) {
+    const more = request.clear(true);
+    if (!req.move) return;
+    if (silent) req.missed = turns;
+    req.told = lost(req.move, more, silent ? unansweredSaid : refusedSaid);
   }
+  /** A move that waits keeps the revisions it was sent with. What the app gives meanwhile is taken when it ends without
+   * going in. Whether `req` is one. @param {Pending | null} req @returns {req is Pending} */
+  function hold(req) {
+    if (!req?.move || !core()) return false;
+    req.timer ??= setTimeout(() => { if (pending === req) giveUp(req, true); }, HELD);
+    req.take ??= () => {
+      if (req.held !== undefined) req.set?.(req.held);
+      if (req.fields) fields = req.fields;
+      if (req.over) queueMicrotask(req.over);
+    };
+    return true;
+  }
+  const answers = lateAnswers(host, epoch, settle, {
+    get busy() { return pending !== null; }, get turns() { return turns; }, set turns(n) { turns = n; },
+    get fields() { return fields; }, set fields(next) { fields = next; },
+  });
   /** Whether the last refusal is for good (core-ops.js, checkValue). */ let never = false;
   const request = {
     get accept() { return accept; },
@@ -83,6 +107,8 @@ export function createSubmission(host, epoch, emit, settled) {
     get fieldRevs() { return structuredClone(fields); },
     set fieldRevs(value) {
       const next = copyFieldRevs(value);
+      if (hold(pending)) { pending.fields = next; return; }
+      turns += 1;
       const replacing = core() && pending !== null;
       if (replacing) this.clear(true);
       fields = next;
@@ -91,21 +117,20 @@ export function createSubmission(host, epoch, emit, settled) {
     local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
     /** What moves and waits for an answer, or ''. */ get moving() { return pending?.move ?? ''; },
-    /** The revision that waits with it. */ get held() { return pending?.held; },
+    /** The revision that waits with it. */ get held() { return pending?.over && pending.held; },
     lost,
-    /** Whether the revision becomes `rev` now. `over`: a save or a publish ended with it. A move that still waits for
-     * the app then keeps the one it was sent with, and `set` takes `rev` when the move ends without going in. An app
-     * that never answers holds nothing up for long. @param {string} rev @param {(() => void) | undefined} over
-     * @param {(rev: string) => void} set */
+    /** Whether the revision becomes `rev` now. `over`: a save or a publish ended with it. Without that the app gave it,
+     * as when somebody else has saved. A move that still waits for the app then keeps the one it was sent with, and
+     * `set` takes `rev` when the move ends without going in. An app that never answers holds nothing up for long.
+     * @param {string} rev @param {(() => void) | undefined} over @param {(rev: string) => void} set */
     turn(rev, over, set) {
       const req = pending;
       if (req && req.held === rev) return false;
-      if (over && req?.move && core()) {
-        req.timer ??= setTimeout(() => { if (pending === req) giveUp(req); }, HELD);
-        req.held = rev;
-        req.take = () => { set(rev); queueMicrotask(over); };
+      if (hold(req)) {
+        Object.assign(req, { held: rev, set, over: over ?? req.over, fields: undefined });
         return false;
       }
+      turns += 1;
       if (core()) request.clear(true);
       return true;
     },
@@ -160,21 +185,25 @@ export function createSubmission(host, epoch, emit, settled) {
       clearTimeout(req?.timer);
       req?.take?.();
       req?.text?.('the document was replaced');
+      queueMicrotask(answers.next);
       if (abort && req) {
-        req.abort?.();
+        const more = req.abort?.() ?? '';
         // A block in the hand is let go (when-answered.js).
         host.editor?.dispatchEvent(new Event('bp-agility:given-up'));
         settled(true);
+        return more;
       }
+      return '';
     },
     /** @param {any[]} ops @param {string} rev
      * @param {(post: import('./commit.js').PostEvent, rev: string) => void} onAccepted
      * @param {(post: import('./commit.js').PostEvent, err: unknown) => void} onRejected
-     * @param {(() => void) | null} [abort] @param {string} [move] its name, if it is a move or a new size */
-    submit(ops, rev, onAccepted, onRejected, abort = null, move = '') {
+     * @param {Pending['abort']} [abort] what went with it, in words @param {string} [move] its name, if it is a move or
+     * a new size @param {Pending['late']} [putLate] */
+    submit(ops, rev, onAccepted, onRejected, abort = null, move = '', putLate = null) {
       const at = epoch();
       never = false;
-      /** @type {Pending} */ const req = { abort, move };
+      /** @type {Pending} */ const req = { abort, move, late: putLate };
       pending = req;
       const live = () => at === epoch() && pending === req;
       const run = (body, failed = false) => {
@@ -187,14 +216,19 @@ export function createSubmission(host, epoch, emit, settled) {
         if (failed) req.take?.();
         if (at !== epoch()) return;
         settle(at, body);
+        answers.next();
         if (at === epoch()) settled(failed);
       };
       const opts = { requireAccept: host.requiresAccept?.(), ifFieldRev: core() ? fields : undefined };
-      const st = acceptBatch(accept, ops, rev, opts, (next, nextFields) => run((post) => {
-        if (nextFields) fields = nextFields;
-        req.text?.('');
-        onAccepted(post, next);
-      }), (err) => run((post) => {
+      const st = acceptBatch(accept, ops, rev, opts, (next, nextFields = {}) => {
+        if (req.missed !== undefined) answers.add(req, at, next, nextFields);
+        else run((post) => {
+          if (core()) fields = nextFields;
+          turns += 1;
+          req.text?.('');
+          onAccepted(post, next);
+        });
+      }, (err) => run((post) => {
         req.text?.(NO);
         onRejected(post, err);
       }, true));

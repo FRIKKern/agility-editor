@@ -67,7 +67,12 @@ class StubElement extends EventTarget {
     if (selector === ':read-write') return false;
     if (selector.includes(', ')) return selector.split(', ').some((one) => this.matches(one));
     if (/^[a-z]+$/.test(selector)) return this.localName === selector;
-    const match = /^\[([\w-]+)(?:="([^"]*)")?\]$/.exec(selector);
+    // What stands in something: the last part is the element's own.
+    const inside = selector.lastIndexOf('] [') + 1;
+    if (inside) {
+      return this.matches(selector.slice(inside + 1)) && !!this.parentNode?.closest(selector.slice(0, inside));
+    }
+    const match = /^\[([\w-]+)(?:="?([^"\]]*)"?)?\]$/.exec(selector);
     assert.ok(match, `Unsupported stub selector ${selector}`);
     return match[2] === undefined ? this.hasAttribute(match[1]) : this.getAttribute(match[1]) === match[2];
   }

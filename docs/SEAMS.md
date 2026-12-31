@@ -216,12 +216,22 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
   fences directly. The field map defaults to `{}` and maps paths to revision strings or nonnegative integers.
   The host receives a copy. Each success replaces both fences for the next edit, including Undo and Redo.
 - In an app that mounts with [`mountAgilityEditor`](SDK.md), a save or a publish that ends gives the element the new
-  `rev` and empties the field map. It does so only when nothing else is left to save. If a move or a new
-  size made on the canvas still waits for an answer then, both stay as they were until the answer comes, for at most
-  10 seconds. Any other step that waits is dropped, also a number applied under Layout, and the author isn't told. A
-  success replaces both, as ever, and the step is in the page and not yet saved. After a rejection, or without an answer by then, the element has the saved `rev`. The block is where it
-  was, and the author is told. An answer after that isn't heard. Nor is one that comes while an editor of the app's
-  own (`data-agility-unsaved`) stands on the canvas: the step is lost, and the author is told.
+  `rev` and empties the field map. It does so only when nothing else is left to save.
+- If a move or a new size made on the canvas still waits for an answer then, or when the host sets `rev` or
+  `fieldRevs`, both stay as they were until the answer comes, and `editor.rev` reads the old one. After a success the
+  step is in the page, and both are the ones it was answered with. If a save had ended meanwhile, the step isn't yet
+  saved. After a rejection the element has the revisions that came last, the block is where it was, and the author is
+  told. Any other step that waits is dropped, also a number applied under Layout, and the author isn't told.
+- Without an answer 10 seconds after the first of these new revisions, the block is shown where it was, the author is
+  told that no answer came, and the element has the revisions that came last. The answer is still heard. A success puts
+  the step in then too. It brings its own revisions, unless the element has got others in the meantime: then those
+  stay. If the page has been laid out anew by then, or an editor of the app's own (`data-agility-unsaved`) stands on
+  the canvas, the step stays out, and the author is told that it is stored. A rejection that late changes nothing.
+  Another `section`, `doc-id`, `dataset` or `contract` ends the waiting.
+- An answer in time that comes while an editor of the app's own stands on the canvas isn't taken: the step is lost, and
+  the author is told.
+- If somebody else saved after the move was stored, the answer brings the older revision. The next step is then refused
+  as too old, and its words stay with the author, until the host sets `rev` and `fieldRevs` again.
 - `apply`, `undo` and `redo` return whether submission started. The section, history and `bp-agility:ops`
   advance only after a valid result. The host should reject with the parsed Core error on failure.
   The element also checks HTTP status when supplied and accepts a JSON fetch Response only on 2xx.

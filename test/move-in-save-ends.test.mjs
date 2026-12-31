@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { moved, old, saving, WAYS, yes } from '../test-support/move-in-save.mjs';
 
 const LOST = /^Could not move Paragraph “Draft”\.$/;
+const SILENT = /^No answer came\. Paragraph “Draft” is shown where it was\.$/;
 const back = { page: old, seen: old, stored: old };
 
 for (const how of ['yes', 'no']) test(`a publish that ends while the move waits, and then a ${how}`, async (t) => {
@@ -57,7 +58,7 @@ for (const way of WAYS) test(`${way}: an app that never answers holds nothing up
   editor.accept = async () => yes('words');
   t.mock.timers.tick(10_000);
   assert.deepEqual(places(), back);
-  assert.match(bar(), LOST);
+  assert.match(bar(), SILENT);
   await flush();
   assert.equal(focused().value, 'Edited!', 'the letters have a text');
   key('Escape');
@@ -65,9 +66,15 @@ for (const way of WAYS) test(`${way}: an app that never answers holds nothing up
   assert.equal(text('p1'), 'Edited!');
   await app.save();
   assert.equal(app.unsaved, false);
+  const { rev } = editor;
   await answers('yes');
-  assert.deepEqual(places(), back, 'a yes after that is too late');
-  assert.equal(events.length, 1);
+  assert.deepEqual(places(), { page: moved, seen: moved, stored: old }, 'a yes after that puts it in');
+  assert.equal(text('p1'), 'Edited!');
+  assert.equal(events.length, 2);
+  assert.equal(editor.rev, rev, 'the page has been saved since: it keeps that revision');
+  assert.ok(app.unsaved);
+  await app.save();
+  assert.deepEqual(places(), { page: moved, seen: moved, stored: moved });
 });
 
 for (const way of WAYS) test(`${way}: a reopen while the move waits`, async (t) => {

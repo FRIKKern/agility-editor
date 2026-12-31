@@ -99,6 +99,16 @@ export function editorHistory(request) {
       tell(base, result.section, !!own);
       return result;
     },
+    /** The author's step goes in late, on the page as it is by now: `base` was the one it was made for. What Redo can
+     * do stays. null: something has been moved, added or deleted since, and it doesn't fit.
+     * @param {Section} base @param {Section} now @param {string} label @param {any[]} plan @param {any} how */
+    late(base, now, label, plan, how) {
+      const order = (/** @type {Section} */ at) => at.blocks.map(({ id }) => id);
+      if (!sameOwnData([base.layout, order(base)], [now.layout, order(now)])) return null;
+      const { redo } = stack.snapshot(Infinity), { section } = this.gesture(now, label, plan, { ...how, own: true });
+      stack.restoreSnapshot({ undo: stack.snapshot(Infinity).undo, redo });
+      return section;
+    },
     // A gesture's own copy of its plan, checked first so no accessor runs and no oversized list is copied.
     copy(plan) {
       checkIncomingOps(plan);

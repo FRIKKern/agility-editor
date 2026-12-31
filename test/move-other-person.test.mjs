@@ -8,6 +8,7 @@ import { area, moved, old, saving, WAYS } from '../test-support/move-in-save.mjs
 const GIVES = /** @type {const} */ ({ rev: ['rev'], fieldRevs: ['fieldRevs'], 'rev and fieldRevs': ['rev', 'fieldRevs'] });
 const ANSWERS = /** @type {const} */ (['yes', 'no', 'no answer']);
 const LOST = /^Could not move Paragraph “Draft”\./;
+const SILENT = /^No answer came\. Paragraph “Draft” is shown where it was\.$/;
 
 /** Gives the editor what the app was told of. @param {any} editor @param {readonly string[]} what */
 function give(editor, what) {
@@ -45,13 +46,13 @@ async function shared(t) {
 function right({ editor, places, bar, heard, rev }, how, what, away = false) {
   const at = how === 'yes' ? moved : old;
   assert.deepEqual(places(), { page: at, seen: at, stored: away ? undefined : at });
-  const told = heard.filter((words) => LOST.test(words)).length;
+  const words = how === 'no answer' ? SILENT : LOST, told = heard.filter((said) => words.test(said)).length;
   if (how === 'yes') {
-    assert.equal(told, 0);
+    assert.deepEqual(heard.filter((said) => LOST.test(said) || SILENT.test(said)), []);
     assert.deepEqual([editor.rev, editor.fieldRevs], ['move', { title: 'move' }], 'by what the app answered');
     return;
   }
-  assert.match(bar(), LOST);
+  assert.match(bar(), words);
   assert.equal(told, 1);
   if (how === 'no') assert.match(bar(), /No room/, 'with the app’s reason');
   assert.deepEqual([editor.rev, editor.fieldRevs],

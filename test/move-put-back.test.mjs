@@ -72,7 +72,8 @@ for (const [frame, ways] of Object.entries(WAYS)) for (const [way, [who, keys]] 
       const seen = shown();
       assert.deepEqual(editor.section, section);
       // A step with Alt that the app says no to is told in the app's own words.
-      assert.match(bar(), way.startsWith('Alt') && end === 'a no' ? /^No room$/ : /^Could not (move|resize) /);
+      assert.match(bar(), way.startsWith('Alt') && end === 'a no' ? /^No room$/
+        : end === 'no answer in time' ? /^No answer came\. / : /^Could not (move|resize) /);
       editor.refreshValues();
       assert.deepEqual(seen, shown(), 'as the page is');
     });
