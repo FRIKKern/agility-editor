@@ -124,6 +124,14 @@ async function unheard({ app, db }, stored = true) {
   await assert.rejects(app.save(), { unconfirmed: true });
 }
 
+/** Barkpark says no to a save. @param {Page} page @param {number} status @param {string} code */
+async function refused({ app, db }, status, code) {
+  const { request } = db.options;
+  db.options.request = async (/** @type {any} */ url, /** @type {any} */ init) =>
+    init.method === 'POST' ? Response.json({ error: { code } }, { status }) : request(url, init);
+  await assert.rejects(app.save(), (/** @type {any} */ error) => !error.unconfirmed);
+}
+
 /** The step that waits, and then the author throws the page away. @param {Page} page @param {() => unknown} make
  * @param {Change[]} [changes] what somebody else does meanwhile */
 async function discards({ app, db, asked, flush }, make, changes = []) {
@@ -190,15 +198,57 @@ for (const [name, make, changes, words] of /** @type {[string, (page: Page) => u
   assert.equal(page.bar(), words);
 });
 
-test('a save with the new block got no answer: its move is told of, but not as “shown where it was”', async (t) => {
-  const page = await saving(t), { block, bar } = page;
+for (const [name, make, words] of /** @type {[string, (page: Page) => unknown, string][]} */ ([
+  ['its move', (page) => right(page, 'mine'),
+    `You moved Paragraph “More”, and the move may not be stored. ${OPEN} where it is.`],
+  ['its new size', (page) => resize(page, 'mine'),
+    `You resized Paragraph “More”, and the new size may not be stored. ${OPEN} how it looks.`],
+  ['a move of it and a saved one', (page) => moveBoth(page, ['h1', 'mine']),
+    `You moved 2 blocks, and the move may not be stored. ${OPEN} where they are.`],
+])) test(`a save with a new block got no answer, and the page is thrown away: ${name} may not be stored`, async (t) => {
+  const page = await saving(t);
   await page.saved();
   await adds(page);
   await unheard(page, false);
+  await discards(page, () => make(page));
+  assert.equal(page.block('mine'), null);
+  assert.equal(page.bar(), words);
+});
+
+test('a save with a new block was refused, and the page is thrown away: its move is not told of', async (t) => {
+  const page = await saving(t);
+  await page.saved();
+  await adds(page);
+  await refused(page, 422, 'validation_failed');
   await discards(page, () => right(page, 'mine'));
-  assert.equal(block('mine'), null);
-  assert.match(bar(), /Paragraph “More”.* may not be stored/);
-  assert.doesNotMatch(bar(), /shown where it was/);
+  assert.equal(page.block('mine'), null);
+  assert.equal(page.bar(), '');
+});
+
+for (const [name, make, changes, words] of /** @type {[string, (page: Page) => unknown, Change[], string][]} */ ([
+  ['the last of two moves', right, [], WHERE_IT_WAS],
+  ['the last of two new sizes', resize, [], OLD_SIZE],
+  ['the last of two moves, and a block was added above', right, [above], MOVE],
+  ['the last of two new sizes, and somebody else has given the block another', resize, [wider(4)], SIZE],
+])) test(`a save got through and its answer was lost. Since then: ${name} waits, page thrown away`, async (t) => {
+  const page = await saving(t);
+  await page.saved();
+  await accepted(page, () => make(page));
+  await unheard(page);
+  await accepted(page, () => make(page));
+  await discards(page, () => make(page), changes);
+  assert.equal(page.bar(), words);
+});
+
+test('a save got through and its answer was lost, and the next save is refused: the first is what is stored', async (t) => {
+  const page = await saving(t);
+  await page.saved();
+  await accepted(page, () => right(page));
+  await unheard(page);
+  await accepted(page, () => right(page));
+  await refused(page, 412, 'precondition_failed');
+  await discards(page, () => right(page));
+  assert.equal(page.bar(), WHERE_IT_WAS);
 });
 
 test('somebody else has deleted a saved block, and the page is thrown away: its move is told of', async (t) => {
@@ -227,6 +277,17 @@ test('every sentence about a page that has changed, in all the words and in few'
   }
 });
 
+test('the same where a new block isn’t shown, and nobody has changed the page', () => {
+  for (const [label, count, long] of /** @type {[string, number, string][]} */ ([
+    ['Moved Paragraph “Draft”', 1, MOVE], ['Resized Paragraph “Draft”', 1, SIZE], ['Moved selected blocks', 2, BLOCKS],
+  ])) {
+    const [words, few] = changedSaid(label, count, true);
+    assert.deepEqual([words, few], [long.replace('The page has changed since you', 'You'),
+      'May not be stored. Save, then open the page again.']);
+    assert.equal(saysRefused(words), false, 'it is no refusal: the next step doesn’t clear it');
+  }
+});
+
 test('a block that gets a row of its own and starts where it did: its size tells whether the move is shown', () => {
   const page = (/** @type {number[]} */ to) => {
     const [section] = initialPage().sections;
@@ -235,7 +296,7 @@ test('a block that gets a row of its own and starts where it did: its size tells
   };
   const alone = [1, 2, 4, 20], label = 'Moved Paragraph “Draft”';
   const said = reopenedSaid({ move: label, ids: ['h1'], ops: [{ op: 'place', frame: 'wide', id: 'h1', area: alone }] },
-    page(old), page(old), new Set(['h1', 'p1']));
+    page(old), [page(old)], new Set(['h1', 'p1']));
   assert.equal(said(page(alone)), null);
   assert.equal(said(page(old))?.(label)[0], WHERE_IT_WAS);
   assert.equal(said(page([4, 2, 7, 12]))?.(label)[0], MOVE);

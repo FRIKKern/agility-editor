@@ -9,15 +9,16 @@ import { lastPlaces, laterParts, refusedSaid, storedAt } from './move-said.js';
 
 /** The page that came has the block in a place, or a size, that is neither an old one nor the one that was sent. The
  * app may have stored the step before the page changed, or still can.
- * @param {string} label @param {number} [count] how many blocks @returns {[string, string]} */
-export function changedSaid(label, count = 1) {
+ * @param {string} label @param {number} [count] how many blocks @param {boolean} [same] a block isn't there, nor on the
+ * page last saved: then nobody has changed the page, for all the editor knows @returns {[string, string]} */
+export function changedSaid(label, count = 1, same = false) {
   const { did, what, many } = laterParts(label), who = many && count > 1 ? `${count} blocks` : what;
   const [made, step, see] = did === 'Resized'
     ? ['resized', 'new size', many ? 'how they look' : 'how it looks']
     : ['moved', 'move', many ? 'where they are' : 'where it is'];
-  return [`The page has changed since you ${made} ${who}, and the ${step} may not be stored.`
+  return [`${same ? 'You' : 'The page has changed since you'} ${made} ${who}, and the ${step} may not be stored.`
     + ` When your work is saved, open the page again to see ${see}.`,
-  'Page changed since, may not be stored. Save, then open the page again.'];
+  `${same ? 'May' : 'Page changed since, may'} not be stored. Save, then open the page again.`];
 }
 
 /** What to say of the step that waits, or null if the page that came shows it. If it wasn't sent, or a save ended while
@@ -26,11 +27,11 @@ export function changedSaid(label, count = 1) {
  * the block starts, and a new size by how large it is. Where the step left that as it was, by all of the `area`: in an
  * article a block can get a row of its own and start where it did.
  * It is back where it was if it is as on the page before, or as on the one last saved: with `discard` the author's own
- * steps since then go too. After a save whose answer was lost, only the page before can have what is stored.
+ * steps since then go too. After a save whose answer was lost, what it sent can be what is stored.
  * Nothing is said of a new block that was never saved and goes with them. Of several, only the others are named.
  * @param {import('./late-answer.js').Pending | null} req @param {Section} was the page before
- * @param {Section} saved the page as it was last saved, for all the editor knows
- * @param {ReadonlySet<string>} known the blocks that have been in a page that was opened, or in a save, answered or not
+ * @param {Section[]} saved the page as it was last saved, for all the editor knows, and one that may have been since
+ * @param {ReadonlySet<string>} known the blocks that were in a page that was opened or saved, or may have been saved
  * @param {import('../model/bound-display.js').FieldTitles} [fields]
  * @returns {(now: Section) => typeof refusedSaid | null} */
 export const reopenedSaid = (req, was, saved, known, fields) => (now) => {
@@ -48,12 +49,14 @@ export const reopenedSaid = (req, was, saved, known, fields) => (now) => {
   const part = (/** @type {number[]} */ [top, left, bottom, right]) =>
     String(size ? [bottom - top, right - left] : [top, left]);
   const places = lastPlaces(ops).filter(({ id }) => left.includes(id)).map(({ frame, id, area: sent }) => {
-    const [old, kept, shown] = [was, saved, now].map((page) => resolvePlaces(page, frame)[id]?.area);
+    const [shown, old, ...kept] = [now, was, ...saved].map((page) => resolvePlaces(page, frame)[id]?.area);
     const read = old && part(old) === part(sent) ? String : part;
-    return { old: old && read(old), kept: kept && read(kept), sent: read(sent), shown: shown && read(shown) };
+    const at = (/** @type {number[] | undefined} */ area) => area && read(area);
+    return { old: at(old), kept: kept.map(at), sent: at(sent), shown: at(shown) };
   });
   if (places.length && places.every(({ shown, sent }) => shown === sent)) return null;
   // A new block isn't on the page last saved, and may not be on the one that came. That is no place it is back in.
-  const back = places.every(({ shown, old, kept }) => shown === old || (kept && shown === kept));
-  return (label) => back ? unsureSaid(named(label)) : changedSaid(named(label), left.length);
+  const back = ({ shown, old, kept }) => shown === old || (shown && kept.includes(shown));
+  const same = places.every((place) => back(place) || !(place.shown || place.kept[0]));
+  return (label) => places.every(back) ? unsureSaid(named(label)) : changedSaid(named(label), left.length, same);
 };

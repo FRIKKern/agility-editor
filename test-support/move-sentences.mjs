@@ -74,11 +74,13 @@ export function moveSentences(add) {
       const [all, few] = unsureSaid(label, stopped, heading);
       add(all, /may not be stored\..* open the page again/, { short: few, beside: true });
     }
-    // The page is opened again meanwhile, and somebody has changed it. A copy is there or it isn't.
+    // The page is opened again meanwhile, and somebody has changed it, or a new block isn't there. A copy is or isn't.
     if (!label.startsWith('Duplicated')) {
       const [all, few] = changedSaid(label, 13);
       add(all, /[Pp]age (?:has )?changed since.* may not be stored\..* open the page again/,
         { short: few, beside: true });
+      const [gone, brief] = changedSaid(label, 13, true);
+      add(gone, /[Mm]ay not be stored\..* open the page again/, { short: brief, beside: true });
     }
     for (const stopped of [false, true]) for (const next of ['', `Moved ${heading}`, `Resized ${heading}`]) {
       const [all, few] = answeredSaid(label, true, stopped, stored[0], next);
