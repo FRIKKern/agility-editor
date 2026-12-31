@@ -101,6 +101,7 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
   /** @type {PanelState['section']} */ let prevSection;
   /** @type {string | undefined} */ let prevSectionId;
   /** @type {ReturnType<typeof createChromeButton>[]} */ const rowButtons = [];
+  const present = new Set();
   let currentGen = 0;
   let destroyed = false;
   let readOnly = false;
@@ -159,7 +160,10 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
     const content = doc.createElement('p');
     content.textContent = body ?? text ?? '';
     const status = doc.createElement('p');
-    const notes = [resolved && 'Resolved', orphaned && 'Original block was removed.'];
+    const textGone = orphaned === 'range-missing' && anchor.kind === 'range'
+      && anchor.spans.some(({ blockId }) => present.has(blockId));
+    const missing = textGone ? 'Original text was removed.' : 'Original block was removed.';
+    const notes = [resolved && 'Resolved', orphaned && missing];
     status.textContent = notes.filter(Boolean).join(' · ');
     status.hidden = !status.textContent;
     const action = resolved ? 'Reopen' : 'Resolve';
@@ -230,6 +234,15 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
     comments = nextComments;
     readOnly = Boolean(locked);
     directBlocks = new Map((section?.blocks ?? []).map((block) => [block.id, block]));
+    present.clear();
+    if (comments.some(c => c.orphaned === 'range-missing')) {
+      const all = new Set(directBlocks.values());
+      for (const block of all) {
+        present.add(block.id);
+        if (block.type !== 'section' || !Array.isArray(block.blocks)) continue;
+        for (const child of block.blocks) if (child) all.add(child);
+      }
+    }
     const next = selectedIds.length === 1 ? directBlocks.get(selectedIds[0]) : undefined;
     const sectionId = section?.id;
     const sectionChanged = sectionId == null || prevSectionId == null

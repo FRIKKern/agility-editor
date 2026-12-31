@@ -57,19 +57,24 @@ export const standing = (canvas) => stillSaid(noteOf(canvas));
 
 /** Says `text` in the bar, polite and visible. Advice that holds only for one layout comes with the `section` it was
  * worked out from. `quiet`: it is read out already. `help`: how to write, which stays in its place.
- * `later`: it stands until it can have been read, and what it says once the author has gone on.
+ * `later`: it stands until it can have been read, and what it says once the author has gone on. `aside`: words that
+ * wait still stand, and it is only read out.
  * @param {HTMLElement | null} canvas @param {string} text
  * @param {import('../chrome/said-fit.js').Fewer & {
  *   section?: object | null, words?: boolean, quiet?: boolean, stale?: boolean, help?: boolean,
- *   later?: import('./still-said.js').Later, over?: string }} [how] */
+ *   later?: import('./still-said.js').Later, over?: string, aside?: boolean }} [how] */
 export function sayKey(canvas, text, { section = null, words = false, quiet = false, stale = false, help = false,
-  later, over, ...fewer } = {}) {
+  later, over, aside = false, ...fewer } = {}) {
   if (stale) { sayStale(canvas, text); return; }
   if (!canvas?.parentNode) return;
   const now = keySaid(canvas), again = text === over;
   if (over && now !== over && (now || !again)) {
     // An alert just given isn't cut off.
     if (text && !(again && noteOf(canvas).note.matches('[data-quiet]'))) announce(canvas, text);
+    return;
+  }
+  if (aside && now && noteOf(canvas).note.matches('[data-words]')) {
+    if (text && !quiet) announce(canvas, text);
     return;
   }
   // A text that says nothing of how it ends takes nothing away.
@@ -90,10 +95,9 @@ export function sayKey(canvas, text, { section = null, words = false, quiet = fa
  * @param {boolean} [aside] nothing was done, so it silences nothing: not `sayReplaced`, nor words that still wait */
 export function sayNo(canvas, text, short, aside = false) {
   announce(canvas, text);
-  const entry = noteOf(canvas);
-  if (aside && entry.note.hasAttribute('data-words') && entry.note.textContent) return;
-  if (aside) entry.aside++;
-  sayKey(canvas, text, { short, beside: true, quiet: true });
+  const entry = noteOf(canvas), { turn } = entry;
+  sayKey(canvas, text, { short, beside: true, quiet: true, aside });
+  if (aside && entry.turn > turn) entry.aside++;
 }
 
 /** The line that says that the page couldn't be drawn. @type {WeakMap<HTMLElement, HTMLElement>} */
@@ -149,13 +153,6 @@ export function sayDeleted(canvas, block) {
   const [words, short] = deletedSaid(block);
   sayKey(canvas, words, { short });
 }
-
-/** Whether the chosen block is no longer in the page: somebody else deleted it.
- * @param {ReturnType<typeof import('./controller.js').createController>} ctrl */
-export const chosenGone = (ctrl) => {
-  const [id] = ctrl.selected;
-  return !!id && !ctrl.hasBlock(id);
-};
 
 /** Delete, on a block that couldn't be drawn. */
 export const UNSEEN = 'This block can’t be seen on the page now, so it wasn’t deleted.';

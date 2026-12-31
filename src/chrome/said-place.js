@@ -19,8 +19,8 @@ export { ORDER } from './said-order.js';
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,
  *   empty?: () => void, until?: () => number, beside?: boolean, fewer?: Fewer, given?: string, last?: string,
  *   at: number }} Part */
-/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: string[], tall: number, stood?: boolean, turn: number,
- *   width: number, timers: Set<ReturnType<typeof setTimeout>>, again?: ReturnType<typeof setTimeout>,
+/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: [string, Part][], tall: number, stood?: boolean,
+ *   turn: number, width: number, timers: Set<ReturnType<typeof setTimeout>>, again?: ReturnType<typeof setTimeout>,
  *   hangs?: boolean, frame?: number, stop?: () => void, sight?: ReturnType<typeof keepInSight> }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
 const places = new WeakMap();
@@ -47,7 +47,7 @@ export function saidPlace(editor) {
     look(bar, found);
     return found;
   }
-  const doc = bar.ownerDocument, win = doc.defaultView;
+  const doc = bar.ownerDocument;
   const [hold, line, aloud] = ['', '-line', '-aloud'].map((name) => {
     const made = doc.createElement('div');
     made.dataset.slot = `agility-said${name}`;
@@ -103,7 +103,6 @@ function look(bar, line) {
     place.aloud.replaceChildren?.();
     place.frame = place.stop = place.sight = undefined;
   };
-  // What was written while nobody looked.
   settle(line);
 }
 
@@ -130,12 +129,12 @@ export function settleSaid(node) {
 }
 
 /** Reads `words` out, once. New elements are read also when they say the same as before.
- * @param {Place} place @param {string} words */
-function readOut(place, words) {
-  const { aloud, queue } = place;
-  if (!place.stop || queue.push(words) > 1) return;
+ * @param {Place} place @param {string} words @param {Part} part */
+function readOut(place, words, part) {
+  const { aloud } = place;
+  if (!place.stop || place.queue.push([words, part]) > 1) return;
   later(place, () => {
-    const said = queue.splice(0).map((text) => {
+    const said = place.queue.splice(0).map(([text]) => {
       const one = aloud.ownerDocument.createElement('p');
       one.textContent = text;
       return one;
@@ -169,7 +168,7 @@ function arrange(line, refit = false) {
     part.at = ++place.turn;
     fresh.add(part);
     if (words && !node.hasAttribute('data-quiet') && !node.hasAttribute('aria-hidden')) {
-      readOut(place, forTouch(node.ownerDocument, words, part.fewer) || words);
+      readOut(place, forTouch(node.ownerDocument, words, part.fewer) || words, part);
     }
   }
   const root = /** @type {Document} */ (line.getRootNode?.() ?? line.ownerDocument), focus = root.activeElement;
@@ -245,10 +244,11 @@ export function sayIn(node, text, fewer = {}) {
   settle(/** @type {HTMLElement} */ (line));
 }
 
-/** Another page is put in: what was said of the one before goes. @param {Element | null} editor */
+/** Another page is put in: what was said of the one before goes, read out or not. @param {Element | null} editor */
 export function emptySaid(editor) {
-  const line = saidPlace(editor);
-  if (!line) return;
-  for (const { empty } of places.get(line)?.parts ?? []) empty?.();
+  const line = saidPlace(editor), place = line && places.get(line);
+  if (!place) return;
+  for (const { empty } of place.parts) empty?.();
+  place.queue = place.queue.filter(([, part]) => part.speaks());
   settle(line);
 }

@@ -9,6 +9,21 @@
 export const locked = (el) => el.readOnly
   && (el.hasAttribute('readonly') || el.getAttribute('draft-saving') !== 'save');
 
+/** @param {string | null} contract the host's; without one it is 0.1 */
+export const supports = (contract) => [null, '0.1', '0.2'].includes(contract);
+
+/** Follows the host's lock and its contract.
+ * @param {HTMLElement & { readOnly: boolean }} el @param {() => void} lock @param {() => void} open */
+export function watchLock(el, lock, open) {
+  const Observer = el.ownerDocument.defaultView?.MutationObserver;
+  const watch = Observer && new Observer((changes) => {
+    if (locked(el)) lock();
+    else if (changes.some(({ attributeName, oldValue }) => attributeName === 'readonly' || !supports(oldValue))) open();
+  });
+  watch?.observe(el, { attributeOldValue: true, attributeFilter: ['readonly', 'contract'] });
+  return watch;
+}
+
 /** Said when the host has locked the page. */
 export const NO_EDIT = 'This page can’t be edited now.';
 /** Said of words that wait for that. */

@@ -43,16 +43,14 @@ export function boundField(block) {
 }
 
 /**
- * The block as a surface shows it. Unbound: the block itself. Bound to a field with a value (or a binding fallback):
- * the value projected into the block, as `projectBlock` does. Bound with neither: a copy whose words (a heading's
- * `heading`, an action's `label`, and `text`; a figure's `alt` alone) are `noValueText(field)`. The stored picture or
- * link destination is omitted, so the block keeps its place, type, binding and a figure its caption.
+ * Unbound blocks pass through. Readers get the field value (including digits as text) or its fallback.
+ * With neither, show a placeholder instead of the words, picture or link. Keep the figure's caption.
  * @template {BindingBlock} B @param {B} block @param {DocValues} [doc] @param {FieldTitles} [fields] @returns {B}
  */
 export function displayBlock(block, doc = {}, fields) {
   const field = boundField(block);
   if (!field) return block;
-  const projected = projectBlock(block, doc);
+  const projected = projectBlock(block, doc, true);
   if (projected !== block) return /** @type {B} */ (projected);
   const words = fieldGone(field, fields) ? goneText(field) : noValueText(field, fields);
   if (block.type === 'figure' || block.type === 'image') {
@@ -105,7 +103,7 @@ export function displaySection(section, doc = {}, fields) {
 }
 
 /**
- * Infer an empty preview schema from bindings. A mode-less rich-text block still defaults to portableDoc.
+ * Infer the preview schema. Value mode alone can't distinguish a number from a boolean.
  * @param {unknown} section @param {FieldTitles} [titles] @returns {DocSchema}
  */
 export function displaySchema(section, titles) {
@@ -115,7 +113,8 @@ export function displaySchema(section, titles) {
     const name = boundField(block);
     if (!name || fields.has(name)) continue;
     const title = fieldTitle(name, titles);
-    const types = block.type === 'rich-text' ? RICH_TYPES : TYPES;
+    const declared = ownRecord(titles?.find(f => f.name === name)).type;
+    const types = declared === 'number' ? [declared] : block.type === 'rich-text' ? RICH_TYPES : TYPES;
     const type = types.find((each) => fits(block, { type: 'document', fields: [{ name, title, type: each }] }));
     if (type) fields.set(name, { name, title, type });
   }

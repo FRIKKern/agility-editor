@@ -37,6 +37,7 @@ export function createKeyRun(finish) {
 
   return {
     get preview() { return preview; },
+    /** What the keys that are held move, or ''. */ get label() { return preview ? label : ''; },
     /** @param {Key} ev */
     interrupts: (ev) => !!preview && !MODIFIERS.has(ev.key) && keyChord(ev) !== chord,
     /** @param {Key} ev */
