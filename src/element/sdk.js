@@ -10,7 +10,7 @@ import {
   tellWithoutParts, tellWithoutStyles, wrongSignal,
 } from './host-check.js';
 import { keepsPage, OPEN, openWords, tellTurns, typedBeside } from './open-words.js';
-import { publishApp, saveTurns } from './publish-app.js';
+import { publishApp, saveTurns, waitingMove } from './publish-app.js';
 
 export { mountPublishPanel } from '../chrome/publish-panel.js';
 export { portableParagraph } from '../model/paragraph-runs.js';
@@ -27,8 +27,7 @@ let nextPanel = 0;
  * @param {Element} container @param {Options} [options] */
 export async function mountAgilityEditor(container, options = {}) {
   const headings = checkGiven(container, options);
-  const { barkpark, section, fields, values, signal } = options;
-  if (barkpark && (section || fields || values)) throw new Error('Choose a local section or a Barkpark draft.');
+  const { barkpark, signal } = options;
   const store = barkpark ? barkparkDraft(barkpark) : undefined;
   signal?.throwIfAborted();
   const { BpAgility } = await import('./bp-agility.js');
@@ -113,8 +112,9 @@ export async function mountAgilityEditor(container, options = {}) {
   // What a save can help with. It takes nothing typed beside the page.
   const toSave = () => !lifetime.signal.aborted && (dirty() || open.changed || unconfirmed || sending);
   const beside = typedBeside(root, layout, lifetime.signal, () => tell(), () => binding.host, syncLayout.written);
-  const unsaved = () => toSave() || Boolean(beside.first);
-  const tell = tellTurns(editor, lifetime.signal, () => [open.changed, toSave(), ...beside.each]);
+  const move = waitingMove(editor, lifetime.signal, () => tell());
+  const unsaved = () => toSave() || move.left || Boolean(beside.first);
+  const tell = tellTurns(editor, lifetime.signal, () => [open.changed, toSave(), move.left, ...beside.each]);
   editor.addEventListener('bp-agility:ops', () => tell());
   editor.addEventListener('bp-agility:form-closed', () => { tell(refused); refused = false; });
   // A save acknowledges only its own snapshot. The author may write on meanwhile.
@@ -156,7 +156,7 @@ export async function mountAgilityEditor(container, options = {}) {
           if (open.changed) throw new Error(OPEN);
           before = structuredClone(current());
         }
-        load(draft);
+        move.reopened(() => load(draft));
         syncLayout();
         saved = draft;
         baseline = structuredClone(current());
@@ -167,7 +167,7 @@ export async function mountAgilityEditor(container, options = {}) {
         pending.throwIfAborted();
         saved = receipt;
         baseline = before;
-        if (!dirty()) editor.rev = saved.rev;
+        if (!dirty()) move.ended(saved.rev);
       }
       unconfirmed = false;
       // What was thrown away, taken in the same step as the page is replaced.
@@ -198,7 +198,7 @@ export async function mountAgilityEditor(container, options = {}) {
     () => lifetime.signal.aborted || editing() || toSave() ? null : saved);
   const publisher = publishApp({ store, editor, toSave, beside, editing, page: () => saved,
     // Words written while it was on its way stay unsaved, and are saved as a new draft of what is public then.
-    keep(page) { saved = page; if (!dirty()) editor.rev = saved.rev; },
+    keep(page) { saved = page; if (!dirty()) move.ended(saved.rev); },
     request: (work, signal) => request('ask', signal, false, work) });
 
   return {

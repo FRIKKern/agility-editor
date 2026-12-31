@@ -13,7 +13,7 @@ export function moveWrites(host, locked, take, move, end) {
   /** @type {Side[]} */ const history = [];
   /** @type {Side | 'move' | null} */ let active = null;
   let saving = false;
-  const say = text => host.onSay?.(text);
+  const say = text => host.onSay?.(text, { aside: true });
   // A local acceptance unlocks before rendering. A blur or ops listener can already undo again
   // synchronously, even though the outer action still has to finish publishing its events.
   const pending = () => saving || history.length > 0 ||
@@ -70,7 +70,7 @@ export function moveWrites(host, locked, take, move, end) {
   function refuse(no, short, reason) {
     const message = [no, waiting.length ? 'Cancelled waiting moves.' : '', cancelled(), reason].filter(Boolean);
     clear();
-    host.onSay?.(message.join(' '), { short, beside: true });
+    host.onSay?.(message.join(' '), { short, beside: true, aside: true });
   }
 
   function finish(failed) {

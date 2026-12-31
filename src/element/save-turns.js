@@ -3,6 +3,29 @@
 // One refusal is for all who had asked by then: the author's page was published, and the next save would make a new
 // draft of it (`hear` in ../chrome/barkpark-answer.js). They get it too, and nothing is sent. The next call is sent.
 
+import { STANDALONE_HISTORY } from '../history/stack.js';
+
+/** A move that waits for the app's answer (`accept`) as a save, a publish or a reopen ends. The app has said nothing to
+ * it yet, so it isn't in the page, and no save has it.
+ * @param {import('./bp-agility.js').BpAgility} editor @param {AbortSignal} signal once the editor is taken down
+ * @param {() => void} over a move that a save left waiting is over */
+export function waitingMove(editor, signal, over) {
+  const step = () => editor[STANDALONE_HISTORY]();
+  return {
+    /** Whether one was left waiting. */
+    get left() { return !signal.aborted && step().request.held !== undefined; },
+    /** A save or a publish ended with `rev`. @param {string} rev */
+    ended(rev) { step().setRev(rev, over); },
+    /** `load` puts the page in again. The move goes with the page before it, and that is said on this one.
+     * @param {() => void} load */
+    reopened(load) {
+      const { moving, request } = step();
+      load();
+      if (moving) request.lost(moving);
+    },
+  };
+}
+
 /** @template T @param {(signal: AbortSignal) => Promise<T>} save sends the page as it is now
  * @param {() => T | null} stored what the last save has stored, when that is all there is */
 export function saveTurns(save, stored) {
