@@ -1,5 +1,6 @@
 import { readPageShape } from '../core/page-shape.js';
 import { ownRecord } from '../model/own-data.js';
+import { fieldCopyError } from '../model/saved-fields.js';
 import { answerError, checkShape, LIVE, problem, savedToFix, unreachable, whyNotOpen } from './barkpark-answer.js';
 import { goneDrafts } from './barkpark-draft-gone.js';
 import { firstSaves } from './barkpark-first-save.js';
@@ -101,6 +102,8 @@ export function barkparkDraft({ origin, workspace, project, dataset, id, token, 
   async function load(signal) {
     await publishes.asked(signal);
     const draft = await read(signal);
+    const why = fieldCopyError(draft.fields);
+    if (why) throw problem(`Could not open the requested page. ${why}`, { unclear: true });
     if (!draft.draft) first.open(draft);
     publishes.loaded(draft);
     gone.known(draft);
