@@ -2,6 +2,7 @@ import { NEVER, NO } from '../canvas/refused-text.js';
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 import { lateAnswers, OWN_BOX } from './late-answer.js';
 import { refusedSaid, unansweredSaid } from './move-said.js';
+import { reopenedSaid } from './reopened-said.js';
 
 /** `section`: the one that advice in `text` was worked out from, when it holds for that layout only.
  * @typedef {(text: string, how?: import('../chrome/said-fit.js').Fewer & {
@@ -113,7 +114,8 @@ export function createSubmission(host, epoch, emit, settled) {
     local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
     /** What moves and waits for an answer, or ''. */ get moving() { return pending?.move ?? ''; },
-    /** What to say of it once the page is opened again. */ reopened: (was) => answers.reopened(pending, was),
+    /** What to say of it once the page is opened again. */
+    reopened: (was) => reopenedSaid(pending, was, host.getFields?.()),
     /** The revision that waits with it. */ get held() { return pending?.over && pending.held; },
     lost,
     /** Whether the revision becomes `rev` now. `over`: a save or a publish ended with it. Without that the app gave it,

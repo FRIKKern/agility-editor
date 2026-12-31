@@ -3,6 +3,8 @@
 // size are one `area`: a move is told by where the block starts, and a new size by how large it is.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { saysRefused } from '../src/element/move-said.js';
+import { changedSaid, reopenedSaid } from '../src/element/reopened-said.js';
 import { initialPage } from '../test-support/field-flow-service.mjs';
 import { area, drag, moved, old, saving } from '../test-support/move-in-save.mjs';
 
@@ -91,6 +93,34 @@ for (const [name, make, count, changes, words] of CASES) test(`the page is opene
   await flush();
   assert.deepEqual(app.editor.section.layout.frames.wide.places, stored, 'the page that is stored is shown');
   assert.equal(bar(), words);
+});
+
+test('every sentence about a page that has changed, in all the words and in few', () => {
+  const FEW = 'Page changed since, may not be stored. Save, then open the page again.';
+  for (const [label, count, long] of /** @type {[string, number, string][]} */ ([
+    ['Moved Paragraph “Draft” by keyboard', 1, MOVE], ['Moved Paragraph “Draft”', 1, MOVE],
+    ['Resized Paragraph “Draft”', 1, SIZE], ['Moved selected blocks', 2, BLOCKS],
+    ['Moved Paragraph “Draft” and 1 more block', 2, BLOCKS],
+    ['Resized selected blocks', 2, 'The page has changed since you resized 2 blocks, and the new size may not be stored. '
+      + `${OPEN} how they look.`],
+  ])) {
+    assert.deepEqual(changedSaid(label, count), [long, FEW]);
+    assert.equal(saysRefused(long), false, 'it is no refusal: the next step doesn’t clear it');
+  }
+});
+
+test('a block that gets a row of its own and starts where it did: its size tells whether the move is shown', () => {
+  const page = (/** @type {number[]} */ to) => {
+    const [section] = initialPage().sections;
+    section.layout.frames.wide.places.h1.area = to;
+    return section;
+  };
+  const alone = [1, 2, 4, 20], label = 'Moved Paragraph “Draft”';
+  const said = reopenedSaid({ move: label, ids: ['h1'], ops: [{ op: 'place', frame: 'wide', id: 'h1', area: alone }] },
+    page(old));
+  assert.equal(said(page(alone)), null);
+  assert.equal(said(page(old))?.(label)[0], WHERE_IT_WAS);
+  assert.equal(said(page([4, 2, 7, 12]))?.(label)[0], MOVE);
 });
 
 test('a save ended without the move: it could not be moved, also where a block was added above', async (t) => {

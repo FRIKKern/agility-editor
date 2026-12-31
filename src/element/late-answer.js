@@ -1,8 +1,7 @@
 // An app says yes to a move after the editor gave it up (host-local.js, `giveUp`): the move is stored, so the page
-// shows it too, if it still fits there. A no that comes so late changes nothing more.
+// shows it too, if it still fits there. A no that comes so late changes nothing on the page, only what is said of it.
 import { afterPress } from '../canvas/open-form.js';
-import { resolvePlaces } from '../canvas/grid.js';
-import { answeredSaid, lastPlaces, laterParts, refusedSaid, storedAt } from './move-said.js';
+import { answeredSaid, laterParts, refusedSaid, storedAt } from './move-said.js';
 
 /** An editor that an app put on the canvas (open-words.js). */
 export const OWN_BOX = '[data-slot=agility-canvas] [data-agility-unsaved]';
@@ -143,20 +142,6 @@ export function lateAnswers(host, epoch, settle, page) {
       const [text, short] = gone ? [''] : (own ? refusedSaid : unseen(of))(of.move);
       host.onSay?.(text, { short, beside: true, over: req.after ?? req.told });
       if (!own && !gone) for (const each of after(of)) each.after = text;
-    },
-    /** The page is opened again while a step waits. What is said of it on the page that came, or null if that shows it.
-     * If it wasn't sent, or a save ended while it waited, it isn't stored. Else the app may still store it.
-     * @param {Pending | null} req @param {any} was @returns {(now: any) => typeof refusedSaid | null} */
-    reopened: (req, was) => (now) => {
-      if (!req || req.over) return refusedSaid;
-      const { ops, ids } = req, made = ops.flatMap(({ op, block }) => op === 'insert-after' ? [block.id] : []);
-      const own = lastPlaces(ops).filter(({ id }) => (made.length ? made : ids).includes(id));
-      const at = (/** @type {any} */ page, /** @type {string} */ frame, /** @type {string} */ id) =>
-        `${resolvePlaces(page, frame)[id]?.area}`;
-      if (own.length && own.every(({ frame, id, area }) => at(now, frame, id) === `${area}`)) return null;
-      const still = own.every(({ frame, id }) => at(now, frame, id) === at(was, frame, id));
-      const { name } = storedAt(was, ops, ids, 'wide', false, host.getFields?.());
-      return still ? (label) => unsureSaid(label, false, name) : refusedSaid;
     },
     /** @param {Parameters<typeof put>} answer */
     add(...answer) {

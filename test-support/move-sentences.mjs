@@ -6,6 +6,7 @@ import { dropWords } from '../src/element/drop-words.js';
 import { answeredSaid, landingSaid, moveSaid, moveShort, refusedSaid, unansweredSaid,
 } from '../src/element/move-said.js';
 import { unsureSaid } from '../src/element/late-answer.js';
+import { changedSaid } from '../src/element/reopened-said.js';
 
 const WORDS = 'Warm water from the harbour and the old engine that drove the pump until last winter';
 // `m` is the one that moves. It is drawn over the blocks before it, and under those after it.
@@ -72,6 +73,12 @@ export function moveSentences(add) {
     for (const stopped of [false, true]) {
       const [all, few] = unsureSaid(label, stopped, heading);
       add(all, /may not be stored\..* open the page again/, { short: few, beside: true });
+    }
+    // The page is opened again meanwhile, and somebody has changed it. A copy is there or it isn't.
+    if (!label.startsWith('Duplicated')) {
+      const [all, few] = changedSaid(label, 13);
+      add(all, /[Pp]age (?:has )?changed since.* may not be stored\..* open the page again/,
+        { short: few, beside: true });
     }
     for (const stopped of [false, true]) for (const next of ['', `Moved ${heading}`, `Resized ${heading}`]) {
       const [all, few] = answeredSaid(label, true, stopped, stored[0], next);
