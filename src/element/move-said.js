@@ -98,10 +98,9 @@ export function answeredSaid(label, shown, stopped, { at = '', page = '', here =
     return [`${who} ${done}, and this page shows ${it} now.${again}`, `${few}, and shown now.${again}`];
   }
   const next = later && ` The next ${NEXT[then] ?? 'change'} got no answer`;
-  const once = then === did && !copy ? ' once' : '';
   const see = !next && at ? '' : copy || [did, then].includes('Resized')
     ? ` to see how ${many ? 'they look' : 'it looks'}` : ` to see where ${many ? 'they are' : 'it is'}`;
-  const first = shown ? [`${who} ${done}${once}.`, `${few}${once}.`]
+  const first = shown ? [`${who} ${done}.`, `${few}.`]
     : [`${who} ${done}${at}${page}, but this page ${here ? `still shows ${here}` : `can’t show ${it} yet`}.`,
       `${few}${at}${page === PAGE.compact ? page : ''}, not shown yet.`];
   return [`${first[0]}${next && `${next}, and may be stored too.`}${ended}`

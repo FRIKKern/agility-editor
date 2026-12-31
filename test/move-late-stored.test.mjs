@@ -212,7 +212,7 @@ test('of two moves of a block only the first gets its yes: that is told, until t
   const second = await app.unanswered('h1', right(app, 2), 'another');
   await app.answer(first, 'first');
   assert.deepEqual(area(app.editor.section), moved);
-  assert.equal(app.bar(), `Paragraph “Draft” was moved once. ${NEXT}`);
+  assert.equal(app.bar(), `Paragraph “Draft” was moved. ${NEXT}`);
   second({ ok: false, status: 422, error: { message: 'No room' } });
   await app.flush();
   assert.deepEqual([area(app.editor.section), app.bar()], [moved, '']);
@@ -267,9 +267,9 @@ test('every sentence about a yes that came after all, in all the words and in fe
         + 'When your work is saved, open the page again to see where it is.',
       'Moved, not shown yet. Save, then open the page again.'],
     [[P, true, false, {}, P],
-      'Paragraph “Draft” was moved once. The next move got no answer, and may be stored too. '
+      'Paragraph “Draft” was moved. The next move got no answer, and may be stored too. '
         + 'When your work is saved, open the page again to see where it is.',
-      'Moved once. The next move got no answer. Save, then open the page again.'],
+      'Moved. The next move got no answer. Save, then open the page again.'],
     [['Moved Paragraph “quote”', false, false, { at: ' above Paragraph “c1t”', page: phone }],
       `Paragraph “quote” was moved above Paragraph “c1t” on the phone page, but this page can’t show it yet. ${OPEN}.`,
       `Moved above Paragraph “c1t” on the phone page, not shown yet. ${SAVE}`],
@@ -304,16 +304,16 @@ test('every sentence about a yes that came after all, in all the words and in fe
       'Copies added, and shown now.'],
     [[P, true, true], `Paragraph “Draft” was moved, and this page shows it now. ${SAME} You can make it again.`,
       `Moved, and shown now. ${SAME} You can make it again.`],
-    [[P, true, true, {}, P], 'Paragraph “Draft” was moved once. The next move got no answer, and may be stored too. '
-      + `${SAME} ${OPEN} to see where it is.`, `Moved once. The next move got no answer. ${SAME} ${SAVE}`],
+    [[P, true, true, {}, P], 'Paragraph “Draft” was moved. The next move got no answer, and may be stored too. '
+      + `${SAME} ${OPEN} to see where it is.`, `Moved. The next move got no answer. ${SAME} ${SAVE}`],
     [[P, true, false, {}, 'Resized Paragraph “Draft”'], 'Paragraph “Draft” was moved. The next change of size got no '
       + `answer, and may be stored too. ${OPEN} to see how it looks.`,
     `Moved. The next change of size got no answer. ${SAVE}`],
     [['Resized Paragraph “Draft”', true, false, {}, P], 'Paragraph “Draft” was resized. The next move got no answer, '
       + `and may be stored too. ${OPEN} to see how it looks.`, `Resized. The next move got no answer. ${SAVE}`],
-    [['Resized Paragraph “Draft”', true, false, {}, 'Resized Paragraph “Draft”'], 'Paragraph “Draft” was resized once. '
+    [['Resized Paragraph “Draft”', true, false, {}, 'Resized Paragraph “Draft”'], 'Paragraph “Draft” was resized. '
       + `The next change of size got no answer, and may be stored too. ${OPEN} to see how it looks.`,
-    `Resized once. The next change of size got no answer. ${SAVE}`],
+    `Resized. The next change of size got no answer. ${SAVE}`],
     [[P, false, false, { at: ' to row 1, column 3', page: wide }, P], 'Paragraph “Draft” was moved to row 1, column 3 on '
       + `the wide page, but this page can’t show it yet. ${NEXT}`,
     `Moved to row 1, column 3, not shown yet. The next move got no answer. ${SAVE}`],
