@@ -7,7 +7,7 @@ import { fieldsError, MAX_DOC_FIELDS, TOO_MANY_FIELDS } from '../../src/model/do
 import { DRAFT_TOO_LARGE, MAX_DRAFT_BYTES, draftPayload, draftTooLarge } from '../../src/model/draft-size.js';
 import { PAGE_QUERY, pageSection } from '../../src/core/page-shape.js';
 import { validateSection } from '../../src/model/place.js';
-import { savedFields } from '../../src/model/saved-fields.js';
+import { fieldCopyError, savedFields } from '../../src/model/saved-fields.js';
 import { applyBlockPatch, patchBlockOp } from '../../src/ops/patch-block.js';
 import { OpRefused } from '../../src/ops/place.js';
 import { queryRoute, runQuery } from './dev-query.mjs';
@@ -87,7 +87,7 @@ export function readDraftBody(body, stored, before) {
   const section = body?.section ?? body;
   const sent = body?.section && body.fields !== undefined;
   const input = sent ? body.fields : stored;
-  const error = sectionError(section) || fieldsError(input);
+  const error = sectionError(section) || fieldsError(input) || fieldCopyError(input);
   if (error) return { error };
   const { fields, had } = savedFields(sent ? { section, fields: input, missing: body.missing } : { section },
     { section: before, fields: stored });

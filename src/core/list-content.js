@@ -4,6 +4,7 @@
 // on a prototype, and a proxy trap that throws or a revoked proxy reads as a record with no fields and throws nothing.
 import { cleanWords } from '../model/block-words.js';
 import { listItem, listItemKey } from '../model/list-items.js';
+import { ownList } from '../model/own-data.js';
 
 const ownKeys = Reflect.ownKeys;
 const describe = Object.getOwnPropertyDescriptor;
@@ -50,10 +51,14 @@ function ownFields(value) {
 /** @param {unknown} stored */
 export function itemDraft(stored) {
   const data = ownFields(stored);
-  const item = listItem(data ?? stored);
+  // Count the stored children before the reader leaves out the ones it can't show.
+  const children = data?.children;
+  const nested = isList(children) ? ownList(children).items : null;
+  const item = listItem(nested ? { ...data, children: nested } : data ?? stored);
+  const unseen = nested ? nested.length > item.lists.length : !!children;
   const key = data ? listItemKey(data) : 'text';
   const rich = isList(data ? data[key] : stored);
-  return { ...item, text: rich ? item.text : cleanWords(item.text), stored, key, rich };
+  return { ...item, text: rich ? item.text : cleanWords(item.text), stored, key, rich, unseen };
 }
 
 /** @param {ReturnType<typeof itemDraft>} item @param {string} text @param {boolean} checked */
