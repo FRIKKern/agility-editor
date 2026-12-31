@@ -1,4 +1,5 @@
-// After Undo or Redo, reopen only at a known place in a known text. Otherwise focus the block.
+// Put the caret back after Undo or Redo only when the text and place are certain. Redo of a palette text opens it
+// even when Undo left no text open.
 import { alike } from '../canvas/changed-words.js';
 import { COMPOSING } from '../canvas/composing.js';
 import { afterText } from '../canvas/end-text.js';
@@ -15,7 +16,7 @@ import { endAt } from '../ops/paragraph-edit.js';
 /** @typedef {(node: HTMLElement, key?: string, mode?: 'draft') => boolean} Open */
 /** Where the author was: in the text of block `id`, or in a new paragraph below it, a `draft` with no block yet.
  * @typedef {{ box: HTMLTextAreaElement, id: string, draft: boolean, text: string, at: number, page: Page,
- *   pageNo: number, heading?: string }} Place `pageNo`: a new number only when the page is replaced */
+ *   pageNo: number, added?: string }} Place `pageNo` changes only on page replacement */
 
 const blockOf = (/** @type {Page} */ page, /** @type {string} */ id) => page?.blocks.find((block) => block.id === id);
 /** Whether `id` stood below `above` in `page` with nothing between them but what is gone in `now` too.
@@ -57,21 +58,21 @@ export function backToText(canvas, ctrl, open, side) {
   const box = textIn(canvas), editor = canvas.parentElement;
   const id = box?.closest('[data-slot="agility-block"]')?.getAttribute('data-block-id');
   const take = () => endForm(canvas) && ctrl[side]();
-  if (!box || !id || !editor) return afterText(canvas, take);
-  /** @type {Place} */ const from = { box, id, draft: box.hasAttribute('data-draft'), text: box.value,
-    at: box.selectionEnd, page: ctrl.rawSection, pageNo: ctrl.history().page,
-    heading: side === 'redo' ? ctrl.history().redoHeading() : undefined };
+  const added = side === 'redo' ? ctrl.history().redoText() : undefined;
+  if (!editor || (!added && (!box || !id))) return afterText(canvas, take);
+  const pageNo = ctrl.history().page;
+  const from = box && id ? { box, id, draft: box.hasAttribute('data-draft'), text: box.value,
+    at: box.selectionEnd, page: ctrl.rawSection, pageNo, added } : { pageNo, added };
   const types = ['bp-agility:ops', 'bp-agility:error'];
   let begun = false, owed = false;
   const done = () => {
     for (const type of types) editor.removeEventListener(type, over);
-    if (!owed) box.removeEventListener('compositionend', composed);
+    if (!owed) box?.removeEventListener('compositionend', composed);
   };
-  /** The step is on the page, and a letter was being composed in the text, so nothing was drawn. The text closes as the
-   * page is drawn, and would send all its words, those the step took back too. So the letter is taken over in the same
-   * turn. That is after the last `input`, and if the next letter is begun by then, after that one. */
+  /** Drawing waited for composition. Take over the letter after its last input, before the box sends back words
+   * the step undid. If another letter has begun, wait for that one too. */
   const composed = () => setTimeout(() => {
-    if (!owed || box.hasAttribute(COMPOSING)) return;
+    if (!owed || !box || box.hasAttribute(COMPOSING)) return;
     owed = false;
     done();
     // The author has left the text by now, and it has sent its words itself. Taken over too, they would be there twice.
@@ -86,12 +87,12 @@ export function backToText(canvas, ctrl, open, side) {
     afters.get(canvas)?.();
   });
   // From now on, so that it comes before the drawing that waits for the letter (../canvas/composing.js).
-  box.addEventListener('compositionend', composed);
+  box?.addEventListener('compositionend', composed);
   /** `taken`: an Undo or Redo was. Without one the page has nothing to draw, and the composed word stays as it is. */
   const back = (taken = false) => {
-    owed = taken && box.isConnected && box.hasAttribute(COMPOSING);
+    owed = taken && box?.isConnected && box.hasAttribute(COMPOSING);
     done();
-    if (!owed) goBack(canvas, ctrl, open, from);
+    if (!owed && (taken || box)) goBack(canvas, ctrl, open, from);
   };
   /** The step is through, or was refused. A text that is finished first has an answer of its own: if that is a no, the
    * text is still open with its words, and no step is taken. */
@@ -117,7 +118,7 @@ export function backToText(canvas, ctrl, open, side) {
 /** The text that is certain, and the place in it. @param {Page} now @param {string | undefined} landed the block the
  * step chose @param {Place} from
  * @returns {{ id: string, place: number, mode?: 'draft' }[]} the first that opens counts */
-function places(now, landed, { id, draft, text, at, page, heading }) {
+function places(now, landed, { id, draft, text, at, page, added }) {
   const was = (/** @type {string} */ other) => wordsOf(blockOf(page, other));
   const own = wordsOf(blockOf(now, id)), below = blockOf(now, id)?.type === 'paragraph';
   /** @type {ReturnType<typeof places>} */ const found = [];
@@ -127,7 +128,7 @@ function places(now, landed, { id, draft, text, at, page, heading }) {
     const old = was(landed);
     // A paragraph that came: one that was split off is written from its start.
     if (!blockOf(page, landed)) {
-      if (isProse || landed === heading) found.push({ id: landed, place: was(id) === own ? words.length : 0 });
+      if (isProse || landed === added) found.push({ id: landed, place: was(id) === own ? words.length : 0 });
     }
     // The step changed its words. Where a split is joined again, that is where the two halves meet.
     else if (old !== null && old !== words) {
@@ -168,11 +169,10 @@ function stayAt(canvas, ctrl, text, at, selected) {
  * before that, which still waits (clicks-left.js). @param {Element} box */
 export const putBack = (box) => byPage.has(box);
 
-/** @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {Open} open @param {Place} from */
+/** @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {Open} open
+ * @param {Place | { pageNo: number, added?: string }} from */
 function goBack(canvas, ctrl, open, from) {
-  const { box, id, draft, text, at, pageNo } = from;
-  // Another page, an open text, or focus that has gone on to something else.
-  if (pageNo !== ctrl.history().page || textIn(canvas) || !canFocusCanvas(canvas)) return;
+  if (from.pageNo !== ctrl.history().page || textIn(canvas) || !canFocusCanvas(canvas)) return;
   const now = ctrl.rawSection, landed = ctrl.selected.length === 1 ? ctrl.selected[0] : undefined;
   const openIn = (/** @type {string} */ target, /** @type {'draft' | undefined} */ mode) => {
     if (ctrl.selected.length !== 1 || ctrl.selected[0] !== target) ctrl.focusBlock(target);
@@ -184,8 +184,12 @@ function goBack(canvas, ctrl, open, from) {
     }
     return next;
   };
-  // Letters written while the step waited for its answer. They go on in the text they were written in, and the box they
-  // are in has nothing more to put in the page. Where that text is gone, it says so itself.
+  if (!('box' in from)) {
+    if (landed && landed === from.added) openIn(landed, undefined);
+    return;
+  }
+  const { box, id, draft, text, at } = from;
+  // Letters written while the step waited go on in their own text. The old box has nothing more to send.
   const { value } = box, { head, tail } = alike(text, value, at), letters = value.slice(head, value.length - tail);
   if (value !== text) {
     if (head + tail !== text.length || wordsOf(blockOf(now, id)) === null) { noText(canvas); return; }

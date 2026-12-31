@@ -4,6 +4,7 @@ import { createTransactions } from './transactions.js';
 
 export { HistoryError, PERSON, optionsOf, selectionOf } from './transactions.js';
 export const STANDALONE_HISTORY = Symbol('standalone history');
+export const ADDED_TEXT = Symbol('a text opened by the palette');
 
 /** @typedef {import('./transactions.js').Apply} Apply */
 /** @typedef {import('./transactions.js').Entry} Entry */
