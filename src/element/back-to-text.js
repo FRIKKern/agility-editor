@@ -27,12 +27,13 @@ function rightBelow(page, now, above, id) {
 const textIn = (/** @type {HTMLElement} */ canvas) => /** @type {HTMLTextAreaElement | null} */ (
   deepActiveElement(canvas)?.closest('[data-slot="agility-text"]') ?? null);
 
-/** The words of the one text of `block` that is written on the canvas; null when it has none.
+/** The words of the one text of `block` that is written on the canvas, with the line ends its box gives them, so that
+ * a place in them is a place in the box; null when it has none.
  * @param {import('../model/types.js').Block | undefined} block */
 function wordsOf(block) {
   const field = textField(block);
   if (!block || !field || block.binding != null) return null;
-  return storedWords(block, field).words;
+  return storedWords(block, field).words?.replace(/\r\n?/g, '\n') ?? null;
 }
 
 /** Where `now` was changed from `was`: right after what came in, or where something went.

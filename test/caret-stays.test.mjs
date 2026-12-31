@@ -168,6 +168,19 @@ for (const [before, after] of [
   assert.equal(me.box().value, `A${after}XB`);
 });
 
+test('Undo finds the place in a text that was saved with Windows line ends', async (t) => {
+  const me = await own(t, [], article('A\r\ne\u0301B'));
+  await me.open('p1');
+  me.box().setSelectionRange(2, 4);
+  await me.type('a\u0301');
+  await me.key('Escape');
+  await me.key('Enter');
+  await me.key('z', UNDO);
+  assert.deepEqual(me.caret(), ['p1', 'A\ne\u0301B', 4, 4]);
+  await me.key('z', REDO);
+  assert.deepEqual(me.caret(), ['p1', 'A\na\u0301B', 4, 4]);
+});
+
 test('Undo rejoins a split flag and leaves the caret after it', async (t) => {
   const me = await own(t, [], article('A🇳🇴B'));
   await me.open('p1');
