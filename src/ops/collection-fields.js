@@ -225,7 +225,8 @@ function validItem(value, old) {
       return false;
   }
   const { text, lists } = listItem(plain(next));
-  return !!(text || lists.length);
+  // An item that never had words can hold content only its children show. They are the same as before here.
+  return !!(text || lists.length || (hasOwn(previous, 'children') && !listItem(plain(previous)).text));
 }
 
 function items(value, block) {

@@ -33,3 +33,15 @@ test('Apply keeps unseen children of other items until the author removes their 
   i.select();
   deepEqual(i.block('p1'), before);
 });
+
+test('an item with unseen children can be ticked, and the other changes go in with it', (t) => {
+  const drinks = { children: [{ type: 'orderedList', items: ['Tea', 'Coffee'] }] };
+  const i = panelPage(t, { p1: { type: 'list', ordered: false, task: true, items: ['Rice', drinks] } });
+  i.select('p1');
+  const box = i.doc.querySelector('[aria-label="Item 2 completed"]');
+  box.toggleAttribute('default-checked', true);
+  box.dispatchEvent(new i.doc.defaultView.Event('change', { bubbles: true }));
+  i.type('list-item', 'Bread');
+  i.button('Apply').click();
+  deepEqual(i.block('p1').items, ['Bread', { ...drinks, checked: true }]);
+});
