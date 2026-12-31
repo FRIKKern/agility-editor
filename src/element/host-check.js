@@ -63,6 +63,7 @@ export function checkGiven(container, options) {
   const ids = Array.isArray(section?.blocks) ? section.blocks.map((/** @type {any} */ block) => block?.id) : [];
   if (ids.some((id, i) => id != null && ids.indexOf(id) !== i)) throw new Error('Invalid editor section. blocks: two '
     + 'blocks have the same id, and each needs one of its own. docs/SDK.md shows a whole section.');
+  if (barkpark && (section || fields || values)) throw new Error('Choose a local section or a Barkpark draft.');
   return sizes;
 }
 
