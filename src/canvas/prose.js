@@ -94,6 +94,7 @@ export function proseParts(block, label, fields) {
     const { text, content } = block;
     const code = codePieces(block);
     if (code) return { tag: 'p', words: code, style: 'white-space: pre-wrap;' };
+    // Other prose blocks still accept plain strings only.
     const words = paragraphWords(block) ?? (typeof text === 'string' ? text
       : typeof content === 'string' ? content : label);
     let style = leadStyle(block);

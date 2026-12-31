@@ -74,7 +74,11 @@ export function mount(id = 'img') {
       for (let n = 0; n < 60 && waiting.length === before; n++) await setTimeout(5);
       return waiting.length > before ? waiting.length - 1 : -1;
     },
-    async open(n) { waiting[n](); await setTimeout(30); },
+    /** On a busy machine the picture that is next can take a while to come. */
+    async open(n) {
+      for (let t = 0; t < 1000 && !waiting[n]; t++) await setTimeout(5);
+      waiting[n](); await setTimeout(30);
+    },
     type(name, value) {
       const input = /** @type {HTMLInputElement} */ (panel.querySelector(`[name=${name}]`));
       input.value = value;

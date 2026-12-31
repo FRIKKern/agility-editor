@@ -4,7 +4,6 @@
 // and must be 0 to 2^32 - 1; no prototype member a page can replace runs; a hostile proxy reads as no words instead
 // of throwing. It returns plain text the surface escapes.
 import { fieldPath } from './binding.js';
-import { isList } from './own-data.js';
 import { runValue } from './run-value.js';
 
 // Taken once, so a page that replaces one cannot change which nodes count as ancestors.
@@ -99,13 +98,10 @@ export function richText(value) {
   return wordsOf(value, false);
 }
 
-/** Code pieces fill a gap only after the existing code, value and string sources. @param {unknown} block */
-export function codePieces(block) {
-  if (own(block, 'type') !== 'code' || own(block, 'binding')) return '';
-  const text = own(block, 'text'), content = own(block, 'content');
-  if (typeof text === 'string' || typeof content === 'string' || !(isList(text) || isList(content))) return '';
-  if (richText(own(block, 'code') ?? own(block, 'value'))) return '';
-  return (isList(text) && richText(text)) || (isList(content) && richText(content)) || '';
+/** The same words, or undefined when a part takes its words from a field: the stored ones may be old.
+ * @param {unknown} value @returns {string | undefined} */
+export function unboundText(value) {
+  return wordsOf(value, false, true);
 }
 
 /** Only action-like blocks support a rich label. Its inline text bindings have no live document here,
@@ -117,8 +113,8 @@ export function labelWords(type, label) {
   return wordsOf(label, true);
 }
 
-/** @param {unknown} value @param {boolean} resolveBindings */
-function wordsOf(value, resolveBindings) {
+/** @param {unknown} value @param {boolean} resolveBindings @param {boolean} [refuseBindings] @returns {any} */
+function wordsOf(value, resolveBindings, refuseBindings) {
   // Three stacks of the same height, written with put and read by own index only. A blocks list carries the length
   // read when it was found, so that length is never read twice.
   /** @type {unknown[]} */ const nodes = [];
@@ -152,6 +148,7 @@ function wordsOf(value, resolveBindings) {
           push(item, NODE);
         }
       } else if (length === -2) {
+        if (refuseBindings && own(node, 'binding')) return undefined;
         const binding = resolveBindings && own(node, 'binding');
         if (binding && fieldPath(own(binding, 'field'))) {
           const mode = own(binding, 'mode'), fallback = own(binding, 'fallback');

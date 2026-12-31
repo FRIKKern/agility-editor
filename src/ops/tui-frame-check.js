@@ -1,9 +1,9 @@
-// Read a terminal frame back into panes. Known words must match their expected wrapped rows.
-// Unknown labels stop at a link, rule or list.
+// The Terminal frame check: reads a frame drawn by renderTuiFrame back into panes and compares each with what its block
+// must show. Every row starts at the pane's one indent, so a pane's parts are told apart by what they say, not where
+// they start: known words must match their expected wrapped rows, and unknown labels stop at a link, rule or list.
 // The spec and a pane node are read once per call as own data (tui-frame-check-read.js). Every built-in the check uses
 // is taken at load and every loop is indexed, so a page that replaces a String, Array, RegExp or Set member, or plants
 // an index on Array.prototype, changes no finding.
-import { codePieces } from '../model/rich-text.js';
 import { readBands } from './tui-bands.js';
 import { leads } from './tui-callout.js';
 import { wrap } from './tui-cells.js';
@@ -13,13 +13,13 @@ import { listRows, paneList } from './tui-list.js';
 import {
   ART, DESTINATION, FIGURE, IMAGE, INDENT, UNDERLINES, fieldRows, hang, headingRule, mediaMarker, validCols,
 } from './tui-rows.js';
-import { hasText, wrapTitle } from './tui-title.js';
+import { hasText } from './tui-title.js';
 import { put, readPane, readSpec } from './tui-frame-check-read.js';
 
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('./tui-rows.js').FieldTitles} FieldTitles */
 /** @typedef {{ id: string, type?: string, level?: unknown, fieldKey?: string | null, figure?: boolean,
- *   verbatim?: boolean, label?: string, alt?: string, detail?: readonly string[], destination?: string,
+ *   label?: string, alt?: string, detail?: readonly string[], destination?: string,
  *   list?: import('./tui-list.js').List }} ExpectedBlock */
 /** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string, fields?: FieldTitles }} ExpectedSpec */
 
@@ -59,15 +59,14 @@ export function paneExpectation(pane, sectionId) {
   const node = /** @type {import('./tui-render.js').TuiNode} */ (/** @type {unknown} */ (readPane(pane)));
   const { id, type, fieldKey, block } = node;
   const destination = paneDestination(node, sectionId);
-  return { id, type, level: block?.level, fieldKey, destination, list: paneList(node),
-    ...(type === 'code' && codePieces(block) && { verbatim: true }) };
+  return { id, type, level: block?.level, fieldKey, destination, list: paneList(node) };
 }
 
 /**
  * @param {readonly string[]} rows @param {ExpectedBlock} block @param {number} cols the cells inside the pane's indent
  * @param {FieldTitles} [fields] @returns {Finding | undefined}
  */
-function checkPane(rows, block, cols, fields, height = 0) {
+function checkPane(rows, block, cols, fields) {
   const { id, type, level, fieldKey, figure, label, alt, detail, destination, list } = block;
   const finding = (/** @type {string} */ code, /** @type {string} */ message) => ({ code, path: id, message });
   /** @type {string[]} */ const shown = [];
@@ -144,11 +143,7 @@ function checkPane(rows, block, cols, fields, height = 0) {
   const title = want === undefined ? read() : want && !breaks ? fit(want) : [];
   let joined = '';
   for (let i = 0; i < title.length; i += 1) joined += title[i];
-  const expected = block.verbatim && label ? wrapTitle(label, cols, true)
-    : breaks ? partRows(label) : ledRows(title);
-  // readBands removes blank padding from columns, including a code block's final blank line.
-  if (block.verbatim && index + expected.length <= height)
-    while (index + expected.length > shown.length && !expected[expected.length - 1]) expected.length--;
+  const expected = breaks ? partRows(label) : ledRows(title);
   if (want === undefined ? !hasText(joined) : !matchRows(expected)) {
     return finding('label', 'the pane needs its full label');
   }
@@ -208,7 +203,7 @@ export function validateTuiFrame(text, cols, expectedSpec) {
     const block = blocks[i], pane = panes[i];
     const finding = (block.id === focusId) !== pane.heavy
       ? { code: 'focus', path: block.id, message: 'only the active block\'s pane has the heavy focus border' }
-      : checkPane(pane.rows, block, pane.cols - 4 - INDENT.length, fields, (pane.bottom ?? 0) - pane.top - 1);
+      : checkPane(pane.rows, block, pane.cols - 4 - INDENT.length, fields);
     if (finding) put(findings, findings.length, finding);
   }
   return findings;
