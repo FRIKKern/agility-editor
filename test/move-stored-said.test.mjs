@@ -13,6 +13,8 @@ import { area, drag, moved, old, saving, yes } from '../test-support/move-in-sav
 const NOT = 'Could not move Paragraph “Draft”.';
 const OPEN = 'When your work is saved, open the page again to see', FEW = 'Save, then open the page again.';
 const UNSURE = `Paragraph “Draft” is shown where it was, and the move may not be stored. ${OPEN} where it is.`;
+const CHANGED = 'The page has changed since you moved Paragraph “Draft”, and the move may not be stored. '
+  + `${OPEN} where it is.`;
 const STORED = 'Paragraph “Draft” was moved to row 1, column 3 on the wide page, but this page can’t show it yet. '
   + 'When your work is saved, open the page again.';
 const WHEN = /** @type {const} */ (['in time', 'late']);
@@ -108,7 +110,7 @@ test('an app with a save of its own: a block was added since, and then the late 
 
 for (const [name, to, words] of /** @type {[string, number[], string][]} */ ([
   ['has not stored the move, and still can', old, UNSURE], ['has stored the move', moved, ''],
-  ['has another place for the block, from somebody else', [1, 6, 4, 16], NOT]])) {
+  ['has another place for the block, from somebody else', [1, 6, 4, 16], CHANGED]])) {
   test(`the page is opened again while the move waits, and the app ${name}`, async (t) => {
     const { app, db, move, saved, places, bar, flush } = await saving(t);
     await saved();
