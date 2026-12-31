@@ -4,7 +4,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { NARROW } from './panel-add.js';
-import { mountPanelLine } from './panel-line.js';
+import { openForm, mountPanelLine } from './panel-line.js';
 import { TIGHT } from './panel-move.js';
 import { NO_DESCRIPTION } from './picture-words.js';
 import { putSaid, stopSaid } from './said-place.js';
@@ -93,6 +93,12 @@ test('the order in the page is the order you see, closed and open', (t) => {
   equal(one('[aria-label=Layout] span').getAttribute('aria-expanded'), 'false', 'Layout closed with the form');
 });
 
+test('beside the page there is no line, and only the arrows, as words, have come', (t) => {
+  const { order, inspector } = page(t, { column: true });
+  equal(inspector.hasAttribute('data-line'), false);
+  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', 'Apply', ...moves, 'Layout', 'Delete block']);
+});
+
 test('a press by key goes on to the first field that came; by mouse or touch the focus stays', (t) => {
   const { press, at, doc } = page(t);
   press('Details');
@@ -105,6 +111,17 @@ test('a press by key goes on to the first field that came; by mouse or touch the
   equal(at(), 'heading');
   press('Layout', ' ');
   equal(at(), 'row');
+});
+
+test('+ Block keeps the focus as it moves, and its open menu closes first', (t) => {
+  const { one, inspector, popover, at } = page(t), add = one('ui-popover-trigger button');
+  add.focus();
+  add.setAttribute('aria-expanded', 'true');
+  popover.open = true;
+  openForm(inspector);
+  equal(inspector.hasAttribute('data-open'), true);
+  equal(popover.open, false);
+  equal(at(), '+ Block');
 });
 
 test('a window that takes the field away from the caret opens the form', (t) => {

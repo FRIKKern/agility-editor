@@ -53,6 +53,17 @@ async function soft(me) {
   await me.type('\n');
 }
 
+test('one empty line below the title: letters after Escape are no part of the title', async (t) => {
+  const me = await refused(t, [TITLE, BODY], ['new']);
+  me.put('Nets!\n');
+  await me.key('Escape');
+  await me.type('xyz');
+  await me.answer();
+  await later();
+  deepEqual([me.texts(), me.boxes()], [['Nets!', FIRST], ['xyz']]);
+  deepEqual([await me.sent(), me.boxes()], [['Nets!', 'xyz', FIRST], []]);
+});
+
 for (const [name, blocks, over] of PAGES) {
   test(`${name}: lines that were taken away and come back are lines`, async (t) => {
     const all = 'Nets!\nnew\ntwo';

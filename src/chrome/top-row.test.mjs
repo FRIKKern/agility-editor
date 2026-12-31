@@ -117,6 +117,19 @@ test('a button that went out over the top comes back with the focus', () => {
   assert.deepEqual(gone, [0]);
 });
 
+test('the whole row stays for the focus only where it takes at most a third of the window', async () => {
+  const gone = [];
+  for (const tall of [945, 640]) { // 320 px wide at 200 % text it is 315 px high, and covered the page's middle
+    const { header, scroll, gone: went } = row({ high: 315, undo: 160, line: 315, small: true, tall });
+    const button = header.querySelector('button');
+    scroll(300);
+    button.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: header.style.top === '0px' ? 6 : -30 });
+    button.focus();
+    gone.push([header.style.top, went]);
+  }
+  assert.deepEqual(gone, [['0px', []], ['auto', [0]]]);
+});
+
 test('a window that comes back with a press doesn’t bring the row down under it', async () => {
   const { win, header, gone } = row({ small: true }), button = header.querySelector('button');
   button.focus();

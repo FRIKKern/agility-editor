@@ -1,15 +1,17 @@
 // In the real editor, a photo that lands late: a caption being typed is the new picture's and typing goes on in it,
 // Use a web address stops the photo before a letter is typed, and an author who has gone on to the Email preview is
 // left where they are.
-import { deepEqual, equal } from 'node:assert/strict';
+import { deepEqual, equal, match } from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
 import { drawPhotos } from '../test-support/photo-files.mjs';
-import { button, openPhotoTab, query } from '../test-support/photo-tab.mjs';
+import { button, CAPTION, openPhotoTab, PANEL, query } from '../test-support/photo-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 
 const OPTIONS = { timeout: 180000, skip: !findChrome() };
 const PHOTO = { type: 'image/jpeg', quality: 0.9, width: 1600, height: 1200 };
+const NOTES = `[...document.querySelectorAll('${PANEL} [data-slot=agility-picture-note]')]
+  .filter((note) => note.checkVisibility()).map((note) => note.querySelector('p').textContent)`;
 
 /** @param {import('node:test').TestContext} t */
 async function open(t) {
@@ -37,6 +39,26 @@ async function open(t) {
   };
   return { ...tab, photo, other, press, start, release: () => evaluate('window.held = false') };
 }
+
+test('a caption being typed as the photo lands is kept, and typing goes on in it', OPTIONS, async (t) => {
+  const { evaluate, start, photo, release, saved, send, settled, said } = await open(t);
+  const before = await saved();
+  await start(photo);
+  await evaluate(`${query(CAPTION)}.focus(); ${query(CAPTION)}.select()`);
+  await send('Input.insertText', { text: 'Saturday ' });
+  await release();
+  await until(async () => (await saved()).src !== before.src, 'the photo', 30000);
+  await send('Input.insertText', { text: 'market' });
+  deepEqual(await evaluate(`[document.activeElement === ${query(CAPTION)}, ${query(CAPTION)}.value]`),
+    [true, 'Saturday market']);
+  await until(async () => (await evaluate(NOTES)).length === 1, 'only the missing description');
+  match((await evaluate(NOTES))[0], /no description yet/);
+  match(await said(), /^Added to the page as a smaller copy/);
+  await evaluate(`${query(CAPTION)}.blur()`);
+  await until(async () => (await saved()).caption === 'Saturday market', 'the whole caption');
+  await settled();
+  equal((await saved()).alt, '');
+});
 
 test('a photo that lands leaves an author who has gone to the Email preview where they are', OPTIONS, async (t) => {
   const { evaluate, start, photo, release, saved, settled, press } = await open(t), before = await saved();

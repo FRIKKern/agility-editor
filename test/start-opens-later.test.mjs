@@ -87,6 +87,15 @@ test('Title and then Start writing, quickly: each gets its own letters', async (
   }
 });
 
+test('Esc before the answer, with nothing typed: the text stays closed', async (t) => {
+  const me = await asked(t);
+  await me.click('h1');
+  await me.key('Escape');
+  await me.answer();
+  await later(40);
+  deepEqual([me.boxes(), me.texts()], [[], ['', '', 'Last one']]);
+});
+
 test('the author goes on to a field outside: the letters are stored, and the field keeps the focus', async (t) => {
   const me = await asked(t), field = view.document.createElement('input');
   view.document.body.append(field);

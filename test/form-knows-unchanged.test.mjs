@@ -136,9 +136,21 @@ for (const [i, [what, start, go, words]] of SAME.entries()) {
   });
 }
 
-for (const [how, end] of Object.entries(APPLY).slice(0, 1)) {
+for (const [how, end] of Object.entries(APPLY)) {
+  test(`both write the same, and then the author writes on; ${how}: nobody’s words were replaced`, async (t) => {
+    const me = await page(t);
+    await me.write(THEIRS);
+    await me.theirs(THEIRS);
+    await me.write(`${THEIRS} four`);
+    assert.equal(me.note(), '');
+    await end(me);
+    assert.deepEqual([me.has(), me.said()], [`${THEIRS} four`, '']);
+    await me.back();
+    assert.equal(me.has(), THEIRS);
+    await me.settle();
+  });
 
-  for (const [what, words] of [['the first words again', FIRST]]) {
+  for (const [what, words] of [['something else', OTHER], ['the first words again', FIRST]]) {
     test(`both write the same, and then somebody puts in ${what}; ${how}: the author’s stand, and the bar says so`,
       async (t) => {
         const me = await page(t);

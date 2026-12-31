@@ -114,6 +114,16 @@ test('terminal controls and marker-like labels cannot change the pane structure'
   assert.ok(validateTuiFrame(frame, 80, { blocks: [{ id, figure: true }] }).length);
 });
 
+test('refuses a render that cannot keep atomic markers or an unambiguous focus', () => {
+  assert.throws(() => renderTuiFrame(nodes, { cols: 79.5 }), RangeError);
+  assert.throws(() => renderTuiFrame([{ id: 'b', fieldKey: 'f'.repeat(80) }]), RangeError);
+  assert.ok(!renderTuiFrame([{ id: 'b'.repeat(80) }]).includes('bb'), 'an id too long for a row is not drawn');
+  assert.throws(() => renderTuiFrame([{ id: 'b', fieldKey: 'a', binding: { field: 'b' } }]), TypeError);
+  assert.throws(() => renderTuiFrame([{ id: 'b', fieldKey: 'bad]key' }]), TypeError);
+  assert.throws(() => renderTuiFrame([nodes[0], nodes[0]]), TypeError);
+  assert.throws(() => renderTuiFrame(nodes, { focusId: 'missing' }), TypeError);
+});
+
 test('an empty frame has borders and no focus', () => {
   const text = renderTuiFrame([]);
   assert.equal(text, [top, bottom].join('\n'));

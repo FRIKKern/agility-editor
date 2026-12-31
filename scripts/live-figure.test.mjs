@@ -39,6 +39,13 @@ test('a figure with a source writes an image, and one without a source writes a 
   }
 });
 
+test('a bound figure with no value writes an empty frame named by its placeholder, then its own caption', () => {
+  const words = '[hero: no value yet]';
+  equal(both({ ...figure, binding: { field: 'hero' } }).live, `<figure ${MARK}>`
+    + `<div role="img" aria-label="${words}" ${FRAME_STYLE}>${words}</div>`
+    + `<figcaption dir="auto">${CAPTION}</figcaption></figure>`);
+});
+
 test('the canvas and the live page draw every figure alike', () => {
   for (const block of [figure, { ...figure, src: undefined }, { ...figure, src: undefined, caption: undefined },
     { ...figure, binding: { field: 'hero' } }, { ...figure, caption: undefined, binding: { field: 'hero' } },

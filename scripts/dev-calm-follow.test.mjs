@@ -1,7 +1,7 @@
 // Five small things about the bar and its messages, in headless Chrome: a Reset that fails is told, and what the author
 // does next is answered; in a low, wide window with large text no button is cut by the window's top; the last block
 // isn't brought in under the row; and focus stays when the buttons that go to a block are changed.
-import { deepEqual, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { devLooks, EDITOR } from '../test-support/dev-looks.mjs';
 import { longArticle } from '../test-support/long-article.mjs';
@@ -70,3 +70,26 @@ test('the last block that is left is not brought in under the row at the top', O
   await tab.shot('last-block');
   ok(block >= bar - 0.5, `at ${look[0]} × ${height} px the block starts at ${block}, the row ends at ${bar}`);
 });
+
+test('focus stays on a “Go to …” button that is still offered, and goes to the first when its own is gone', OPTIONS,
+  async (t) => {
+    const tab = await devLooks(t), { evaluate, still } = tab;
+    await tab.open([1440, 'wide', 'light', 16]);
+    await evaluate(`(async () => {
+      const { createSaveState } = await import('/src/chrome/standalone-save-state.js');
+      const region = document.body.appendChild(document.createElement('p'));
+      const retry = document.body.appendChild(document.createElement('ui-button'));
+      const page = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'their-page',
+        tabIndex: -1, selected: [], focusBlock: () => false }));
+      const state = createSaveState(page, retry, region);
+      window.save = (...names) => { state.start('save'); state.succeeded(names.length
+        ? { text: 'Too long.', blocks: names.map((name) => ({ id: name, name })) } : undefined); };
+      window.at = () => document.activeElement?.textContent || document.activeElement?.id;
+      save('Title', 'Second');
+    })()`);
+    await still();
+    await evaluate(`[...document.querySelectorAll('[data-slot=agility-go-to-fix] [data-slot=button]')].at(-1).focus()`);
+    equal(await evaluate('at()'), 'Go to Second');
+    deepEqual(await evaluate(`[['Title', 'Second', 'Third'], ['Fourth'], []].map((names) => { save(...names);
+      return at(); })`), ['Go to Second', 'Go to Fourth', 'their-page']);
+  });

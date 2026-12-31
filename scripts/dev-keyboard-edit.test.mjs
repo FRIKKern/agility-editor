@@ -13,6 +13,10 @@ const CAPTURES = process.env.AGILITY_KEYBOARD_CAPTURES;
 const EDITOR = 'document.querySelector("bp-agility")';
 const FIELD = '[data-slot=agility-block-inspector]';
 const STATUS = '[data-slot=agility-inspector-edit-status]';
+const QUOTE = '[data-block-id=quote-block-1]';
+const PALETTE = '[data-slot=agility-block-popover] [data-slot=popover-trigger]';
+const FILTER = '[data-slot=agility-block-palette] input';
+const INSERT_QUOTE = '[data-template-id=quote] [data-slot=button]';
 const active = (selector) => `document.activeElement.matches(${JSON.stringify(selector)})`;
 
 async function until(read, what) {
@@ -105,6 +109,55 @@ function focusState(selector) {
     return [el.matches(${JSON.stringify(selector)}), el.matches(':focus-visible'), ring,
       top >= (inInspector ? Math.max(0, sheet.top) : 0) && bottom <= limit];
   })()`;
+}
+
+for (const width of [390, 1280]) {
+  for (const scheme of ['light', 'dark']) {
+    test(`keyboard adds, edits and returns from a Quote at ${width} px in ${scheme} mode`, { timeout: 90000 },
+      async (t) => {
+        const tab = await openEditor(t, width, scheme);
+        const { evaluate, send, ready, draft, shot } = tab;
+        const { counts, press, tabTo } = keyboard(tab);
+        await tabTo(PALETTE);
+        await press('Enter');
+        assert.equal(await evaluate(active(FILTER)), true);
+        for (const key of 'quote') await press(key);
+        await tabTo(INSERT_QUOTE);
+        await press('Enter');
+        await ready();
+        const afterAdd = { ...counts };
+        const inline = QUOTE + '[aria-selected=true] [data-slot=agility-text]';
+        assert.deepEqual(await evaluate(focusState(inline)), [true, true, true, true], 'adding opens the quote');
+        const { result: { objectId } } = await send('Runtime.evaluate', { expression: 'document.activeElement' });
+        const [box] = (await send('Accessibility.getPartialAXTree', { objectId, fetchRelatives: false })).nodes;
+        assert.match(box.name.value, /Quote.*text/i);
+        assert.match(box.description.value, /Esc saves/);
+        await shot('enter-quote');
+        assert.equal(await evaluate('document.activeElement.selectionStart'), 0);
+        assert.equal(await evaluate('document.activeElement.selectionEnd'), 'Add a quotation'.length);
+        for (const key of 'Go.') await press(key, key === 'G' ? 8 : 0);
+        await press('Escape');
+        await ready();
+        assert.equal((await draft()).section.blocks.find(({ id }) => id === 'quote-block-1').text, 'Go.');
+        assert.deepEqual(await evaluate(focusState(QUOTE + '[aria-selected=true]')), [true, true, true, true]);
+        await shot('escape-canvas');
+        t.diagnostic(`add: ${afterAdd.tabs} Tabs / ${afterAdd.total} keypresses; edit and return: `
+          + `${counts.tabs - afterAdd.tabs} Tab / ${counts.total - afterAdd.total} keypresses`);
+
+        const saved = await draft();
+        await press('F2');
+        assert.equal(await evaluate(active(inline)), true);
+        await press('a', process.platform === 'darwin' ? 4 : 2);
+        for (const key of 'skip') await press(key);
+        assert.equal(await evaluate('document.activeElement.value'), 'skip');
+        await press('Escape');
+        assert.equal(await evaluate(active(QUOTE + '[aria-selected=true]')), true);
+        await ready();
+        const edited = await draft();
+        assert.notEqual(edited.rev, saved.rev);
+        assert.equal(edited.section.blocks.find(({ id }) => id === 'quote-block-1').text, 'skip');
+      });
+  }
 }
 
 test('editing keys preserve inline editing and explain when a bound inspector refuses', { timeout: 90000 },

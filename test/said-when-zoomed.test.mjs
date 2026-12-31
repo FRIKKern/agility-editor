@@ -59,6 +59,20 @@ test('it never covers the line with the caret: at the other edge, or in its plac
   assert.equal(up(), false);
 });
 
+test('a field of one line keeps its caret free too, where it is higher than half of what is seen', async (t) => {
+  // At 1.5 times, text at 200 % and the keyboard open: 260 × 132 px are seen, and the field is 72 px high.
+  const { doc, it, line, look, say, up, edges } = page(t, -300, 200), field = doc.createElement('input');
+  doc.querySelector('bp-agility').append(field);
+  field.style.fontSize = line.style.fontSize = '28px';
+  field.getBoundingClientRect = () => box(150, 72, 70, 230);
+  it.left = 112;
+  field.focus();
+  look(1.5, 60, 150, 198);
+  await pause(REST);
+  await say('Not saved.');
+  assert.deepEqual([up(), edges()], [true, [234, 112]]);
+});
+
 test('a long message has half of what is seen at most, with its edge, and scrolls', async (t) => {
   const { it, line, look, say, up, edges } = page(t, -300, 380);
   it.high = 160;

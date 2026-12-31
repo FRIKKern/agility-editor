@@ -31,6 +31,28 @@ test('a proposal for another document, or with no document open, never reaches t
   assert.deepEqual(shown, []);
 });
 
+test('the announced review is frozen: one listener cannot change what another sees or what is accepted', () => {
+  const { el, shown, accepted } = open();
+  const errors = [];
+  el.addEventListener('bp-agility:proposal', (event) => {
+    const { detail } = /** @type {CustomEvent} */ (event);
+    try { detail.ops[0].area[3] = 26; } catch (error) { errors.push(error); }
+    try { detail.ops.push({ op: 'publish' }); } catch (error) { errors.push(error); }
+  });
+  const result = el.reviewProposal(propose(move));
+  assert.equal(result.ok, true);
+  assert.equal(errors.length, 2);
+  assert.ok(errors.every((error) => error instanceof TypeError));
+  const [review] = shown;
+  for (const value of [review, review.ops, review.ops[0].area, review.section]) assert.ok(Object.isFrozen(value));
+  if (result.ok) {
+    assert.ok(Object.isFrozen(result.review.ops[0]));
+    assert.notEqual(result.review, review);
+  }
+  assert.equal(el.apply(review.ops, review.label), true);
+  assert.deepEqual(accepted[0], [{ ...move, section: 's1', ifRev: '0' }]);
+});
+
 test('a read-only canvas, a stale fence and a getter never reach the person', () => {
   const { el, shown } = open({ readonly: '' });
   assert.deepEqual(el.reviewProposal(propose(move)), { ok: false, reason: 'readonly' });

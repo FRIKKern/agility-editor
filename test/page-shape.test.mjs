@@ -60,6 +60,12 @@ test('the query printed in docs/PAGE-SHAPE.md is PAGE_QUERY, word for word', () 
   assert.equal(printedQuery(), PAGE_QUERY);
 });
 
+test('the shape table in docs/PAGE-SHAPE.md has a row for each key of PAGE_QUERY, in its order', () => {
+  const keys = [...PAGE_QUERY.matchAll(/"(\w+)": /g)].map((m) => m[1]);
+  assert.ok(keys.length > 0, 'the query names its keys');
+  assert.deepEqual([...chapter('The shape').matchAll(/^\| `(\w+)` \|/gm)].map((m) => m[1]), keys);
+});
+
 test('a page with no values, or null, has no values key by either query, and its heading shows the fallback',
   async () => {
     for (const extra of [{}, { values: null }]) for (const query of [printedQuery(), PAGE_QUERY]) {

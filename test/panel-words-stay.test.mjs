@@ -427,6 +427,8 @@ async function step(me, id, set) {
 }
 /** Letter by letter. @param {Me} me @param {string} name @param {string[]} all @param {number} [i] */
 async function each(me, name, all, i = 0) { for (const value of all) await me.write(name, value, i); }
+/** How the author ends it. @type {[string, (me: Me) => Promise<void>][]} */
+const ENDS = [['the field is left', (me) => me.leave()], ['Escape', (me) => me.key('Escape')]];
 /** @param {Me} me @param {string} id @param {any} theirs what one Undo brings back */
 async function told(me, id, theirs) {
   await later();
@@ -442,8 +444,31 @@ async function silent(me) {
   await me.settle();
 }
 
-const PAST = [['Lamp', 'Lamp post']];
-for (const past of PAST) {
+const PAST = [['Lamp', 'Lamp post'], ['Lamp', 'Lam', 'La', 'L', '', 'D', 'Door']];
+for (const [how, end] of ENDS) for (const past of PAST) {
+  const last = /** @type {string} */ (past.at(-1));
+  test(`somebody else writes “Lamp”, and the author types past it to “${last}”, ${how}: they are told`, async (t) => {
+    const me = await page(t);
+    await me.choose('h1');
+    await me.write('heading', 'Lam');
+    await step(me, 'h1', { heading: 'Lamp' });
+    await each(me, 'heading', past);
+    await end(me);
+    assert.equal(me.block('h1').heading, last);
+    await told(me, 'h1', { heading: 'Lamp' });
+  });
+  test(`“Lamp” comes when the field says it already, and the author types on to “${last}”, ${how}`, async (t) => {
+    const me = await page(t);
+    await me.choose('h1');
+    await me.write('heading', 'Lamp');
+    await step(me, 'h1', { heading: 'Lamp' });
+    await each(me, 'heading', past.slice(1));
+    await end(me);
+    assert.equal(me.block('h1').heading, last);
+    await told(me, 'h1', { heading: 'Lamp' });
+  });
+}
+for (const past of PAST.slice(0, 1)) {
   const last = /** @type {string} */ (past.at(-1));
   test(`somebody else writes “Lamp”, and the author types past it to “${last}”: they are told`, async (t) => {
     const me = await page(t);
@@ -618,6 +643,29 @@ for (const [last, away] of /** @type {[string, boolean][]} */ ([['Oil', true]]))
   });
 }
 
+test('the same in a form: their word in one question, on to another, and back to the first word', async (t) => {
+  const theirs = [question('q1', 'Agent'), question('q2', 'Town')];
+  // The app takes the step that changes nothing, or refuses it.
+  for (const takes of [true, false]) for (const last of ['Agents', 'Name']) {
+    await t.test(`“${last}”, ${takes ? 'taken' : 'refused'}`, async (s) => {
+      const me = await page(s);
+      await me.choose('fo');
+      await me.write('form-label-0', 'Agen');
+      await step(me, 'fo', { questions: theirs });
+      await me.write('form-label-0', 'Agent');
+      if (!takes) Object.defineProperty(me.editor, 'apply', { configurable: true, value: () => false });
+      me.field('form-label-1').focus();
+      await later();
+      await me.write('form-label-0', last);
+      if (!takes) Reflect.deleteProperty(me.editor, 'apply');
+      await me.leave();
+      await later();
+      assert.deepEqual(me.block('fo').questions.map((/** @type {any} */ one) => one.prompt), [last, 'Town']);
+      await told(me, 'fo', { questions: theirs });
+    });
+  }
+});
+
 test('an app says yes late to another part of a list or a form: the author is told of theirs all the same', async (t) => {
   for (const [id, first, back, theirs, other, more, prompts] of /** @type {[string, [string, string], string, any,
     [string, string], [string, string], string[]][]} */ ([
@@ -686,6 +734,28 @@ test('a question is changed back, somebody else changes a part the form doesn’
   await me.leave();
   assert.deepEqual(me.block('fo').questions, [question('q1', 'Name?'), question('q2', 'Town')]);
   await told(me, 'fo', theirs);
+});
+
+test('a change is taken back in a form that keeps other words, and it is opened again: theirs is shown, and typing over '
+  + 'it isn’t told', async (t) => {
+  for (const unseen of [false, true]) {
+    const me = await page(t);
+    await me.choose('fo');
+    await me.write('form-submit', '');
+    await me.write('form-label-0', 'Agen');
+    await step(me, 'fo', { questions: [question('q1', 'Agent'), question('q2', 'Town')] });
+    await me.write('form-label-0', 'Name');
+    await me.choose('p1');
+    if (unseen) await step(me, 'fo', { description: 'Theirs' });
+    await me.choose('fo');
+    assert.equal(me.field('form-submit').value, '');
+    assert.equal(me.field('form-label-0').value, 'Agent');
+    await me.write('form-label-0', 'Door');
+    await me.write('form-submit', 'Post');
+    await me.leave();
+    assert.equal(me.block('fo').questions[0].prompt, 'Door');
+    await silent(me);
+  }
 });
 
 test('a list is left with the caret in it for another list, whose words wait over somebody else’s change: told',
@@ -1092,6 +1162,18 @@ test('theirs comes in the very moment the author leaves the list with the same w
   await me.leave();
   assert.deepEqual(me.block('li').items, ['Oil yard', 'Wick']);
   await told(me, 'li', { items: ['Oil y', 'Wick'] });
+});
+
+test('Enter in a list, then typing on: nothing is said', async (t) => {
+  const me = await page(t);
+  await me.choose('li');
+  await me.write('list-item', 'Oil x', 1);
+  await me.key('Enter');
+  await me.write('list-item', 'Match', 2);
+  await me.write('list-item', 'Oil y', 1);
+  await me.leave();
+  assert.deepEqual(me.block('li').items, ['Oil', 'Oil y', 'Match']);
+  await silent(me);
 });
 
 test('what they did is still in the list or gone: moved, deleted, two alike', async (t) => {

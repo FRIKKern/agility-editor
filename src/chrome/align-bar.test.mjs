@@ -86,6 +86,36 @@ function applyBatch(before, ops) {
   return after;
 }
 
+test('names every BarkUI control and announces empty, single, and multiple selections', () => {
+  const { toolbar, summary, buttons, sync, batches } = setup();
+  const before = section();
+  assert.equal(toolbar.tag, 'ui-toolbar');
+  assert.equal(toolbar.dataset.slot, 'toolbar');
+  assert.equal(toolbar.getAttribute('aria-label'), 'Alignment and relations');
+  assert.equal(summary.getAttribute('aria-live'), 'polite');
+  assert.deepEqual(buttons.map((part) => part.getAttribute('aria-label')),
+    ['Align left', 'Align right', 'Align top', 'Align bottom', 'Repair relations']);
+  for (const part of buttons) {
+    assert.equal(part.tag, 'ui-button');
+    assert.equal(part.children[0].dataset.slot, 'button');
+    assert.equal(part.children[0].textContent, part.getAttribute('aria-label'));
+    checkDisabled(part, true);
+    press(part);
+  }
+  assert.equal(summary.textContent, 'No blocks selected');
+  for (const selected of [[], ['a'], ['a', 'c']]) {
+    sync({ section: before, frame: 'wide', selected, readOnly: true });
+    for (const part of buttons) {
+      checkDisabled(part, true);
+      assert.equal(part.children[0].title, 'Read-only');
+      press(part);
+    }
+    assert.equal(summary.textContent,
+      ['No blocks selected', '1 block selected', '2 blocks selected'][selected.length]);
+  }
+  assert.deepEqual(batches, []);
+});
+
 test('explains disabled alignment when fewer than two blocks are selected', () => {
   const { buttons, sync } = setup();
   const before = section();

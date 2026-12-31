@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { mount } from '../src/chrome/palette-mount.js';
 import { initialPage } from '../test-support/field-flow-service.mjs';
-import { ownPage } from '../test-support/own-page.mjs';
+import { ownPage, settled } from '../test-support/own-page.mjs';
 
 async function add(t, kind, keys = false, start = undefined) {
   const p = await ownPage(t, start), { document: doc, editor, s } = p;
@@ -193,3 +193,26 @@ for (const [level, pending] of /** @type {[number, boolean][]} */ ([[0, true], [
     deepEqual([shown, pair(editor.section), pair(s.page.section)], [want, want, want]);
   });
 }
+
+test('Redo the heading and its words, then keep typing in it', async t => {
+  const p = await add(t, 'heading'), { editor, s, words } = p;
+  const added = editor.section;
+  p.type('Open');
+  equal(p.at().value, 'Open');
+  // The browser owns Ctrl+Z after a letter. Use the bar for that first step, keeping focus in the text.
+  p.bar('Undo').click();
+  await settled();
+  deepEqual(editor.section, added);
+  await p.key('z', { ctrlKey: true });
+  deepEqual(editor.section, p.before);
+  await p.key('z', { ctrlKey: true, shiftKey: true });
+  deepEqual(editor.section, added);
+  await p.key('z', { ctrlKey: true, shiftKey: true });
+  equal(words(editor.section), 'Open');
+  p.type(' today');
+  await p.key('Escape');
+  await s.settle();
+  equal(words(editor.section), 'Open today');
+  deepEqual(editor.section.blocks.slice(0, 2), p.before.blocks);
+  deepEqual(s.page.section, editor.section);
+});

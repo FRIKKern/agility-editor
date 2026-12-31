@@ -3,6 +3,7 @@ import test from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
 import { transformWebToMail, verifyMailIntegrity } from './mail-transform.js';
 import { applyTastePreset, resolveTastePreset, TASTE_PRESETS } from './taste-presets.js';
+import { transformWebToTui, verifyTuiSurfaceIntegrity } from './tui-transform.js';
 
 const surfaces = ['web', 'email', 'tui'];
 
@@ -77,6 +78,17 @@ test('Email can preview the mail transform with intact groups, bound values and 
   assert.equal(node.boundFields[0].value, doc.story.title);
   assert.deepEqual(verifyMailIntegrity(section, candidate.ir, { doc, schema }), { ok: true, findings: [] });
   assert.deepEqual(applyTastePreset(mail, 'feature', 'email').checkpoint.ir, mail);
+});
+
+test('TUI density hints preserve its cell layout, focus order, fallbacks and field tokens', () => {
+  const { section } = fixture();
+  const tui = transformWebToTui(section, { cols: 80, frame: 'compact' });
+  const { checkpoint, candidate } = applyTastePreset(tui, 'compact', 'tui');
+  assert.deepEqual(candidate.recipe.densityHints, { paneInsetCols: 0, paneInsetRows: 0 });
+  assert.deepEqual(checkpoint.ir, tui);
+  assert.deepEqual(candidate.ir, tui);
+  assert.equal(candidate.ir.nodes[0].fieldToken, 'doc.story.title');
+  assert.deepEqual(verifyTuiSurfaceIntegrity(candidate.ir), []);
 });
 
 test('rollback and switching recipes use the same Stage 1 data without accumulating hints', () => {

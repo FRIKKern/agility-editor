@@ -60,6 +60,14 @@ test('a form the author had open stays, and only Layout goes', async (t) => {
   }
 });
 
+test('Escape on the block closes it, and the focus stays', async (t) => {
+  const i = opened(t, 'p1');
+  i.open();
+  i.key(/** @type {any} */ (i.doc.querySelector('[data-block-id=p1]')), 'Escape');
+  await pause(5);
+  deepEqual([i.layout(), i.open_()], [false, false]);
+});
+
 test('a press on another block chooses it and closes Layout, which stays closed for the next', async (t) => {
   const i = opened(t, 'p1');
   i.open();
@@ -152,3 +160,14 @@ for (const [what, value, meanwhile] of HELD) {
     equal(await i.said(), '', 'in view, it is not said');
   });
 }
+
+test('Details pressed instead of “Go to Row”: the bar still says it, and Escape in a field leaves it', async (t) => {
+  const i = opened(t, 'img');
+  i.open();
+  i.type('row', '');
+  await i.pressPage('img');
+  i.press('Details');
+  equal(await i.said(), 'Row not saved. | Go to Row');
+  i.key(i.box('alt'), 'Escape');
+  deepEqual([i.box('row').value, await i.said()], ['', 'Row not saved. | Go to Row']);
+});

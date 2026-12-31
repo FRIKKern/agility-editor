@@ -134,3 +134,11 @@ test('a width the window picks takes the focus from the width that had it, and o
   await resize(390);
   assert.equal(document.activeElement.dataset.slot, 'agility-canvas', 'focus elsewhere stays where it is');
 });
+
+test('the bar reads Wide or Compact, Undo and Redo, then View, on the screen and by Tab', async t => {
+  const { editor } = await open(t);
+  const bar = editor.querySelector('[data-slot=agility-bar]');
+  const found = [...bar.querySelectorAll('[aria-label="Screen size"], [aria-label=Undo], [aria-label=Redo], '
+    + '[data-slot=agility-view] > ui-popover-trigger')].map(node => node.getAttribute('aria-label') ?? 'View');
+  assert.deepEqual(found, ['Screen size', 'Undo', 'Redo', 'View']);
+});

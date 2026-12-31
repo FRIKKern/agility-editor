@@ -4,7 +4,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { DETAILS } from '../test-support/details.mjs';
-import { EDITOR, until } from '../test-support/dev-editor-tab.mjs';
+import { EDITOR, SHIFT, until } from '../test-support/dev-editor-tab.mjs';
 import { block, kept, open, OPTIONS, PAINT, PANEL, TEXT } from '../test-support/panel-away-tab.mjs';
 
 const width = 390;
@@ -44,6 +44,21 @@ test(`at ${width} px it is away while the author writes, and nothing moves`, OPT
   }
 });
 
+test('from one text to the next with Enter it never shows', OPTIONS, async (t) => {
+  const { evaluate, press, send, write } = await open(t, 1440);
+  await write('last');
+  await press('End');
+  await evaluate(`(() => { window.seen = 0; const look = () => {
+    if (${PANEL}.checkVisibility({ visibilityProperty: true })) window.seen++;
+    window.raf = requestAnimationFrame(look); }; look(); })()`);
+  for (const text of ['One.', 'Two.', 'Three.']) {
+    await press('Enter');
+    await until(() => evaluate(`document.activeElement?.matches('${TEXT}') && !document.activeElement.value`), 'next');
+    await send('Input.insertText', { text });
+  }
+  equal(await evaluate('window.seen'), 0);
+});
+
 test('a button that leads to a field there gets to it, pressed with the mouse while a text is open', OPTIONS,
   async (t) => {
     const { evaluate, send, look, write } = await open(t, 1440);
@@ -75,6 +90,30 @@ test('a button that leads to a field there gets to it, pressed with the mouse wh
       equal((await look()).seen, true);
     }
   });
+
+for (const width of [1440, 390]) {
+  test(`at ${width} px Tab from a text goes to Go to Check page, and Shift+Tab goes back`, OPTIONS, async (t) => {
+    const { evaluate, press, look, write } = await open(t, width);
+    const at = () => evaluate(`(() => { const now = document.activeElement;
+      return { words: now.textContent.trim().slice(0, 30), inside: Boolean(now.closest('.inspector')),
+        before: Boolean(${block('a1')}.compareDocumentPosition(now) & 2) && now !== document.body }; })()`);
+    await write('p1');
+    equal((await look()).seen, false);
+    await press('Tab');
+    const next = await at();
+    deepEqual([next.words, next.inside], ['Go to Check page', true]);
+    await until(() => evaluate(`!document.querySelector('${TEXT}')`), 'the closed text');
+    const after = await look();
+    equal(after.seen, true);
+    ok(after.under.includes('Proof'));
+    await press('Tab');
+    equal((await at()).inside, true, 'and on in the panel');
+    await write('p1');
+    await press('Tab', SHIFT);
+    const back = await at();
+    ok(back.before && !back.inside, JSON.stringify(back));
+  });
+}
 
 test(`at ${width} px a press where it stood lands on the page, and it does not come up under it`, OPTIONS,
   async (t) => {

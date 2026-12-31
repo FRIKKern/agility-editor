@@ -132,3 +132,40 @@ test('a shared chain with a cycle under it and a very deep chain both end', () =
   for (let i = 0; i < 100000; i++) deep = { deep };
   assert.equal(router.dispatch('Tab', loose({ blockId: null, stage: 1, deep })).state.blockId, 'title');
 });
+
+/** Runs `run` with each named member replaced by one that throws, then puts every member back. */
+function replaced(swaps, run) {
+  const saved = swaps.map(([target, key]) => Object.getOwnPropertyDescriptor(target, key));
+  try {
+    for (let i = 0; i < swaps.length; i++) {
+      Object.defineProperty(swaps[i][0], swaps[i][1],
+        { configurable: true, writable: true, value() { throw new Error('live'); } });
+    }
+    return run();
+  } finally {
+    for (let i = 0; i < swaps.length; i++) Object.defineProperty(swaps[i][0], swaps[i][1], saved[i]);
+  }
+}
+
+test('replaced String, Array, Map and Set members change no keymap or route', () => {
+  const make = () => routerFor(guide(), { bindings: [{ chord: ' Alt + T ', command: 'toggle-preview' }] });
+  const keys = ['Tab', 'alt+t', 'ArrowRight', 'Ctrl+G', 'F9'], expected = make().simulate(keys);
+  // The section's transform (tui-transform.js) still calls a live trim and Set, so the keymap is built with the
+  // members only this module used to call replaced; routing calls nothing live.
+  const built = replaced([[String.prototype, 'toLowerCase'], [String.prototype, 'split'], [Map.prototype, 'get']],
+    make);
+  assert.deepEqual(built.findings, []);
+  const router = make();
+  const got = replaced([[String.prototype, 'trim'], [String.prototype, 'toLowerCase'], [String.prototype, 'split'],
+    [Array.prototype, 'map'], [Array.prototype, 'includes'], [Array.prototype, 'push'], [Array.prototype, 'find'],
+    [Array.prototype, 'slice'], [Array.prototype, Symbol.iterator], [Map.prototype, 'get'], [Set.prototype, 'has'],
+    [Object, 'hasOwn'], [Object, 'freeze'], [Reflect, 'ownKeys']], () => router.simulate(keys));
+  assert.deepEqual(got, expected);
+  assert.deepEqual(built.simulate(keys), expected);
+});
+
+test('no global change outlives a test', () => {
+  assert.equal(Array.prototype.length, 0);
+  for (const key of ['bindings', 'profile', 'targetId']) assert.equal(Object.hasOwn(Object.prototype, key), false);
+  assert.equal(Object.hasOwn(Array.prototype, '0'), false);
+});

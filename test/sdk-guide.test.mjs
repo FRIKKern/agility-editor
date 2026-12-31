@@ -151,6 +151,26 @@ test('the page is left as the sample leaves it, and nothing asks any more', asyn
   assert.deepEqual([asks(), app.unsaved, host.children.length], [false, false, 0]);
 });
 
+test('in one column the keys never lay a block over another; a row typed under Layout can, and says so', async (t) => {
+  const { section } = await run(['section'], {}, 'section'), host = box(t);
+  const app = await mountAgilityEditor(host, { section });
+  t.after(app.destroy);
+  const areas = () => Object.values(/** @type {any} */ (app.editor.section?.layout.frames.wide.places))
+    .map(({ area }) => area.join());
+  app.editor.focusBlock('p1');
+  host.querySelector('[data-block-id=p1]')?.dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true }));
+  await pause(5);
+  assert.deepEqual(areas(), ['2,5,3,21', '1,5,2,21'], 'they change places');
+  app.undo();
+  const row = /** @type {HTMLInputElement} */ (host.querySelector('input[name=row]'));
+  row.value = '1';
+  for (const type of ['input', 'change']) row.dispatchEvent(new Event(type, { bubbles: true }));
+  /** @type {HTMLElement} */ (host.querySelector('ui-button[aria-label="Apply layout"] [data-slot=button]')).click();
+  assert.deepEqual(areas(), ['1,5,2,21', '1,5,2,21']);
+  assert.match(host.querySelector('[data-slot=agility-place-said]')?.textContent ?? '', /^Covers /);
+});
+
 test('the place goes while their version is fetched, or can’t hold an editor: the words are there to read', async (t) => {
   const { state, go, besideIt, openTheirs, words, asks } = await conflict(t);
   state.hold = true;

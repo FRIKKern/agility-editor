@@ -123,6 +123,30 @@ function mount() {
   };
 }
 
+test('uses named BarkUI controls and shows numeric fields only for a selected block', () => {
+  const i = mount();
+  assert.ok(i.root.hidden);
+  i.sync(fresh(), 'wide', null);
+  assert.deepEqual(i.visible(), []);
+  assert.ok(i.disabled(APPLY));
+  i.sync(fresh());
+  assert.deepEqual(i.visible(), LAYOUT);
+  assert.deepEqual(LAYOUT.map((label) => i.input(label).value), ['1', '2', '3', '5', '2']);
+  for (const label of [...LAYOUT, ...FOCAL]) {
+    const field = i.field(label), control = i.input(label);
+    assert.deepEqual(field.children.map((part) => part.localName), ['ui-field-label', 'ui-input', 'ui-field-error']);
+    assert.equal(control.dataset.slot, 'input');
+    assert.equal(control.getAttribute('aria-label'), label);
+    assert.equal(control.type, 'number');
+    assert.equal(field.children[1].getAttribute('aria-label'), label);
+  }
+  for (const label of [APPLY, PIN, RESET]) {
+    assert.equal(i.button(label).localName, 'ui-button');
+    assert.equal(i.button(label).children[0].dataset.slot, 'button');
+    assert.equal(i.button(label).children[0].textContent, label);
+  }
+});
+
 test('applies changed grid lines and a signed integer layer in the compact frame a wide-only section has', () => {
   const i = mount(), section = fresh();
   delete section.layout.frames.compact;

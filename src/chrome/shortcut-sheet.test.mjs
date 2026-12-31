@@ -79,6 +79,34 @@ function fixture(options) {
   return { ...sheet, root, groups, rows };
 }
 
+test('shortcut sheet provides the BarkUI dialog focus and dismissal parts with named native slots', () => {
+  const { root, groups } = fixture();
+  const [trigger, backdrop, content] = root.children;
+  const [title, body, close] = content.children;
+  const [button] = trigger.children;
+  assert.equal(root.tag, 'ui-dialog');
+  assert.equal(root.getAttribute('data-slot'), 'dialog');
+  assert.equal(root.getAttribute('dismissible'), null);
+  assert.equal(trigger.tag, 'ui-dialog-trigger');
+  assert.equal(button.tag, 'ui-button');
+  assert.equal(button.firstElementChild.tag, 'button');
+  assert.equal(button.firstElementChild.textContent, 'Keyboard shortcuts');
+  assert.equal(button.firstElementChild.getAttribute('aria-haspopup'), 'dialog');
+  const slots = /** @type {const} */ ([[backdrop, 'dialog-backdrop'], [content, 'dialog-content'],
+    [title, 'dialog-title']]);
+  for (const [node, slot] of slots) {
+    assert.equal(node.tag, `ui-${slot}`);
+    assert.equal(node.getAttribute('data-slot'), slot);
+  }
+  assert.equal(backdrop.hasAttribute('hidden'), true);
+  assert.equal(content.hasAttribute('hidden'), true);
+  assert.equal(title.textContent, 'Keyboard shortcuts');
+  assert.equal(body, groups);
+  assert.equal(close.tag, 'ui-dialog-close');
+  assert.equal(close.firstElementChild.getAttribute('type'), 'button');
+  assert.equal(close.firstElementChild.textContent, 'Close');
+});
+
 test('shortcut sheet derives default chords from the core map and accepts raw profile bindings', () => {
   const { rows, sync, groups } = fixture();
   const expected = listProfileShortcuts('page-builder').filter(({ shortcut }) => shortcut);
@@ -127,4 +155,24 @@ test('shortcut sheet stays available in read-only mode and filters editing chord
   sync({ shortcuts: [] });
   assert.equal(groups.textContent, 'No shortcuts available.');
   assert.equal(root.hasAttribute('default-open'), true);
+});
+
+test('shortcut sheet sets pending visibility before upgrade and uses the live dialog controller after mount', () => {
+  const { open, close, root, sync } = fixture();
+  open();
+  assert.equal(root.hasAttribute('default-open'), true);
+  close();
+  assert.equal(root.hasAttribute('default-open'), false);
+  Object.defineProperty(root, 'open', { value: false, writable: true });
+  open();
+  assert.equal(Reflect.get(root, 'open'), true);
+  close();
+  assert.equal(Reflect.get(root, 'open'), false);
+  const requests = [];
+  root.isConnected = true;
+  root.api = { setOpen: (open) => { requests.push(open); return true; } };
+  open();
+  sync({ readOnly: true });
+  close();
+  assert.deepEqual(requests, [true, false]);
 });

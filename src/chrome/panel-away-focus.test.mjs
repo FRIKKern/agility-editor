@@ -4,7 +4,7 @@ import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { wholePage } from '../../test-support/whole-page.mjs';
-import { focusDifference } from './difference-focus.js';
+import { focusBinding, focusDifference } from './difference-focus.js';
 import { mountPanelAway } from './panel-away.js';
 
 /** @param {import('node:test').TestContext} t @param {Record<string, object>} [set] */
@@ -64,6 +64,43 @@ test('Go to Alt text, pressed while a text is open, gets to the field', async (t
   await i.mouse(/** @type {HTMLElement} */ (i.button('Go to')));
   equal(i.doc.activeElement?.getAttribute('name'), 'alt');
   equal(i.away(), false);
+});
+
+test('Show in Proof, pressed while a text is open, gets to the field, in the panel and in Fill from a field',
+  async (t) => {
+    const i = open(t);
+    i.mount();
+    const show = i.show();
+    await i.begin('p1');
+    equal(i.away('fill'), true);
+    equal(i.away('proof'), false, 'the answer is left');
+    await i.mouse(show);
+    equal(i.doc.activeElement?.getAttribute('name'), 'alt');
+    equal(i.away(), false);
+    i.to.go = () => focusBinding(i.doc);
+    await i.begin('p1');
+    equal(i.away('fill'), true);
+    await i.mouse(show);
+    equal(i.parts.fill.contains(i.doc.activeElement), true);
+    equal(i.away('fill'), false);
+  });
+
+test('a button that leaves the text open gets there too, and one that leads nowhere brings nothing back', async (t) => {
+  const i = open(t);
+  i.mount();
+  const show = i.show();
+  i.to.go = () => {};
+  await i.begin('p1');
+  show.click();
+  ok(i.text());
+  equal(i.away(), true);
+  equal(i.away('fill'), true);
+  show.addEventListener('click', (event) => event.stopPropagation());
+  i.to.go = () => focusBinding(i.doc);
+  show.click();
+  equal(i.parts.fill.contains(i.doc.activeElement), true);
+  await sleep(5);
+  equal(i.away('fill'), false);
 });
 
 /** The one stop that is always there. */

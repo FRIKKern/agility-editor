@@ -29,6 +29,17 @@ for (const key of /** @type {(keyof typeof DONE)[]} */ (['Enter', 'Escape'])) {
     ok(doc.activeElement === button);
   });
 
+  test(`${key}: and it is refused: the letters are in an open text, and the author is told`, async (t) => {
+    const me = await waits(t, key), button = doc.createElement('button');
+    doc.body.append(button);
+    button.focus();
+    await me.answer();
+    me.fail('no');
+    await me.answer();
+    deepEqual(me.boxes(), [me.enter ? 'New' : 'Another paragraph!New']);
+    match(me.said(), /not saved/);
+  });
+
   test(`${key}: one click in another text, and letters there: each goes where it was written`, async (t) => {
     const { getComputedStyle } = view;
     t.after(() => { view.getComputedStyle = getComputedStyle; });

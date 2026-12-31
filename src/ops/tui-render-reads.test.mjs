@@ -4,7 +4,32 @@ import { renderTuiFrame } from './tui-render.js';
 
 const pane = (id, more = {}) => ({ id, type: 'paragraph', text: `Words of ${id}`, ...more });
 const nodes = () => [pane('a'), pane('b')];
+const BASE = renderTuiFrame(nodes());
 const UNREADABLE = { name: 'TypeError', message: 'terminal input must be own data' };
+
+/** Runs `run` with `owner[key]` defined as `entry`, then puts the key and Array.prototype's length back. */
+function patched(owner, key, entry, run) {
+  const before = Object.getOwnPropertyDescriptor(owner, key), length = Array.prototype.length;
+  Object.defineProperty(owner, key, { configurable: true, enumerable: false, ...entry });
+  try {
+    return run();
+  } finally {
+    if (before) Object.defineProperty(owner, key, before);
+    else delete owner[key];
+    Array.prototype.length = length;
+  }
+}
+
+test('a polluted Object.prototype gives no focus and no fallback to a pane', () => {
+  patched(Object.prototype, 'focusId', { value: 'ghost', writable: true }, () => {
+    assert.equal(renderTuiFrame(nodes()), BASE);
+    assert.equal(renderTuiFrame(nodes(), {}), BASE);
+  });
+  patched(Object.prototype, 'fallback', { value: { kind: 'media' }, writable: true }, () => {
+    assert.equal(renderTuiFrame(nodes(), { focusId: 'a' }), BASE);
+  });
+  assert.equal(Object.hasOwn(Object.prototype, 'focusId') || Object.hasOwn(Object.prototype, 'fallback'), false);
+});
 
 test('a pane list with a hole, an extra key or a non-canonical index is refused', () => {
   const hole = nodes();
@@ -46,4 +71,11 @@ test('art rows are read as a dense own list', () => {
   delete sparse[0];
   assert.throws(() => renderTuiFrame([figure], { art: { f: sparse } }), UNREADABLE);
   assert.match(renderTuiFrame([figure], { art: { f: ['▀▀'] } }), /▀▀/u);
+});
+
+test('an empty pane list takes no focus from a polluted Array.prototype', () => {
+  const empty = renderTuiFrame([]);
+  patched(Array.prototype, 0, { value: pane('ghost'), writable: true }, () => {
+    assert.equal(renderTuiFrame([]), empty);
+  });
 });

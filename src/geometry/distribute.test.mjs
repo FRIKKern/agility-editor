@@ -124,3 +124,15 @@ test('tidy packing resolves overlapping boxes into deterministic rows with the r
   if (plan.ok) assertLayout(plan.places, rects, limits, 1);
   assert.deepEqual(planTidyPack([c, a, b], limits, 1), plan);
 });
+
+test('plans treat block ids as own keys and return areas detached from the frozen inputs', () => {
+  const rect = box('__proto__', 1, 1, 2, 2), rects = Object.freeze([rect]);
+  for (const plan of [planEqualGapDistribution(rects, 'cols', bounds), planTidyPack(rects, bounds)]) {
+    assert.equal(plan.ok, true);
+    if (!plan.ok) continue;
+    assert.ok(Object.hasOwn(plan.places, rect.id));
+    assert.notEqual(plan.places[rect.id].area, rect.area);
+    plan.places[rect.id].area[0] = 10;
+    assert.deepEqual(rect.area, [1, 1, 2, 2]);
+  }
+});

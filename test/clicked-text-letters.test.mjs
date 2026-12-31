@@ -81,6 +81,16 @@ test('the app answers while the button is down in the text it was asked about: w
   deepEqual(await me.stored(), ['Draftxy', 'Anozther! paragraph', 'Last line', 'The end']);
 });
 
+// This and the finger further down were right before the mend too: they guard what it could have broken.
+test('letters wait for two texts, and the author is in neither: the caret ends in the last one', async (t) => {
+  const me = await start(t);
+  await me.click('p2', 2);
+  await me.write('q');
+  await me.all(40);
+  deepEqual([me.caret(), me.boxes()], [['p2', 'Laqst line', 3], ['Laqst line']]);
+  deepEqual(await me.stored(), ['Draftxy', 'Another! paragraph', 'Laqst line', 'The end']);
+});
+
 test('letters wait for two texts, and a third is pressed as the app answers, and no click comes: none is lost',
   async (t) => {
     const me = await start(t), at = me.at('p3', 0);
@@ -126,6 +136,22 @@ for (const [name, first, line, left, early] of GOES) {
   });
 }
 
+// Right before the mend too: the author is in the first text because they went there.
+test('the same, and the author clicks in the first text again once it has opened: the caret stays there', async (t) => {
+  const me = await start(t, newLine);
+  await inWhatGoes(me, 1);
+  await me.click('p2', 2);
+  await me.write('z');
+  await me.answer();
+  await later(80);
+  equal(me.words('h1').value, 'Draftxy', 'it has opened, and its letters are in it');
+  await me.click('h1', 7);
+  await me.all(40);
+  deepEqual([me.caret(), me.boxes()], [['h1', 'Draftxy', 7], ['Draftxy']]);
+  await me.press('?');
+  deepEqual(await me.stored(), ['Draftxy?', 'Another paragraph!', 'Lazst line', 'The end']);
+});
+
 test('the button is let go outside the page, or after a drag: only the letters that wait go in', async (t) => {
   for (const drag of [false, true]) await t.test(drag ? 'a drag' : 'outside', async (t) => {
     const me = await start(t), at = me.at('p2', 2);
@@ -161,10 +187,12 @@ function looksHeld(t) {
 }
 
 /** The app says no to p1, and the author goes there before the next look at whether the app has answered: with the
- * mouse, or by key, as with Shift+Tab from the panel. @param {any} t @param {boolean} [byKey] */
-async function backInRefused(t, byKey = false) {
+ * mouse, or by key, as with Shift+Tab from the panel. @param {any} t @param {(me: any) => Promise<void>} [before]
+ * @param {boolean} [byKey] */
+async function backInRefused(t, before, byKey = false) {
   const look = looksHeld(t);
   const me = await start(t);
+  await before?.(me);
   me.fail('no');
   await me.answer();
   await later();
@@ -199,12 +227,24 @@ test('back in a text the app said no to, while letters wait for another: writing
 });
 
 test('the same when the author goes back there by key', async (t) => {
-  const me = await backInRefused(t, true);
+  const me = await backInRefused(t, undefined, true);
   me.fail('');
   await me.press('?');
   await me.all(40);
   deepEqual([me.caret(), me.boxes()], [['p1', 'Another!? paragraph', 9], ['Another!? paragraph']]);
   deepEqual(await me.stored(), ['Draftxy', 'Another!? paragraph', 'Last line', 'The end']);
+});
+
+test('the same while letters wait for two others: both are stored, and the caret stays', async (t) => {
+  const me = await backInRefused(t, async (me) => {
+    await me.click('p2', 2);
+    await me.write('q');
+  });
+  me.fail('');
+  await me.press('?');
+  await me.all(40);
+  deepEqual([me.caret(), me.boxes()], [['p1', 'Another!? paragraph', 9], ['Another!? paragraph']]);
+  deepEqual(await me.stored(), ['Draftxy', 'Another!? paragraph', 'Laqst line', 'The end']);
 });
 
 test('and the app says no to the letters that waited: they stay with the reason, and so does the caret', async (t) => {
@@ -372,6 +412,18 @@ async function pressedMeanwhile(me) {
   equal(me.node('p2').querySelector('textarea'), null, 'nothing opens under the button');
   me.hand.send(me.canvas, 'pointerup', at);
 }
+
+test('the button is let go outside the page before the answer: the Undo puts the caret back as ever', async (t) => {
+  const me = await onItsWay(t, 'undo'), at = placeOf(me.canvas, 'p2', 2);
+  await later();
+  await me.hand.down(me.words('p2'), at, { buttons: 1 });
+  me.hand.send(view.document, 'pointerup', at);
+  await later();
+  await me.answer();
+  await me.all(40);
+  equal(me.caret()[0], 'p1');
+  equal(me.node('p2').querySelector('textarea'), null);
+});
 for (const [side, well] of /** @type {['undo' | 'redo', boolean][]} */ ([['undo', true]])) {
   test(`the app says ${well ? 'yes' : 'no'} to the ${side} while the button is down on another text, and no ${
     ''}click comes: that text opens where it was pressed`, async (t) => {

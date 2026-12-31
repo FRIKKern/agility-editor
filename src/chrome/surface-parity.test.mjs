@@ -54,6 +54,25 @@ function setup() {
 const STAND_IN = 'Shown as a text stand-in.';
 const NONE = 'Clean on Terminal';
 
+test('each surface item is described by its status, which sits next to the switch and is polite', async () => {
+  const { $, parity, status, proofNote } = setup();
+  const line = $('[data-slot=agility-surface-parity]');
+  deepEqual([line.previousElementSibling.localName, line.getAttribute('aria-live'),
+    line.getAttribute('aria-atomic')], ['ui-segmented-control', 'polite', 'true']);
+  equal(line.textContent, 'Email not checked · Terminal not checked');
+  await parity.sync(CLEAN);
+  equal(line.textContent, `Clean on Email · ${NONE}`);
+  equal(proofNote.textContent, '');
+  await parity.sync(DIFFERENT);
+  deepEqual([status('email'), status('tui')], [{ text: 'Email: 2 differences from Web', state: 'differs' },
+    { text: 'Terminal: 2', state: 'differs' }]);
+  equal($('[value=web]').hasAttribute('aria-describedby'), false, 'Web is the source');
+  for (const [key, text] of [['email', 'Email: 2 differences from Web'], ['tui', 'Terminal: 2']]) {
+    const described = $(`[value=${key}]`).getAttribute('aria-describedby');
+    equal($(`#${described}`).textContent, text);
+  }
+});
+
 test('a save is compared once the page is idle, never during the save, and the latest save wins', async () => {
   const { $, mounted, status } = setup();
   const line = $('[data-slot=agility-surface-parity]');

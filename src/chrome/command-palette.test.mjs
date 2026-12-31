@@ -120,6 +120,18 @@ function dialogLayer(root) {
 	}
 }
 
+test('Escape ownership with an active dialog', () => {
+	const p = mount(), {root, panel, list} = p, row = p.item(EMAIL)
+	const { isOpen } = root.api = dialogLayer(root)
+	p.open(); p.active(EMAIL)
+	const div = new StubElement(p.focus, 'div'), part = list.parentNode
+	panel.append(div); div.append(row)
+	for (const target of [row, row.children[0]]) equal(p.escape(target), false)
+	list.append(row); div.append(list)
+	equal(p.escape(list), false); equal(isOpen(), true)
+	part.append(list); equal(p.escape(row), true); equal(isOpen(), false)
+})
+
 test('navigates and runs enabled results', () => {
 	const p = mount()
 	p.sync({ context: editorContext() }); p.open(); p.active(NEW)

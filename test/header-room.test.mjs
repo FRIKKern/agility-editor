@@ -99,6 +99,14 @@ test('a page that shows Email has the whole switch in the row, and focus stays o
   assert.ok(surfaces.closest('#more') && doc.activeElement === more.querySelector('button'), 'back on Web: in More');
 });
 
+test('what the switches and buttons show is read out and not drawn', () => {
+  for (const [width, em] of [[1440, 16], [1440, 32], [390, 16]]) {
+    const page = open({ width, height: 900, em });
+    assert.deepEqual(unseen(page, '[data-slot=agility-surface-status]'), [true, 'Showing the email.']);
+    assert.deepEqual(unseen(page, '[data-slot=agility-publish] small'), [true, 'Run Check page first']);
+  }
+});
+
 test('what the check found stands in the one place for words, and describes Check page', async () => {
   const found = '[data-slot=agility-surface-parity]', page = open({ width: 1440, height: 900, em: 16 });
   const line = () => page.doc.querySelector('[data-slot=agility-said-line] [data-slot=agility-found]')?.textContent;

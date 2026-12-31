@@ -35,6 +35,10 @@ const CASES = [
 for (const [what, sid, moves, want] of CASES)
   test(`dropCopies: ${what}`, () => assert.deepEqual(run(dropCopies, sid, moves), want));
 
+test('one block has no more key', () => {
+  assert.ok(!('more' in run(dropCopies, 's1', [{ id: 'a', target: null }]).selection));
+});
+
 test('copying a derived group preserves focal points and relative stacking and avoids existing ids', () => {
   /** @type {import('../../model/types.js').Section} */
   const section = {

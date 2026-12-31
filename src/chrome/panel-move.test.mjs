@@ -33,6 +33,25 @@ test('a press moves the block one step, as Alt and the arrow do, and each is one
   }
 });
 
+test('two presses are two steps and two Undo, and the focus stays on the button', async (t) => {
+  const i = panelPage(t), page = JSON.stringify(i.editor.section);
+  i.select('h1');
+  const button = i.button('Move down');
+  button.tabIndex = 0;
+  for (let n = 0; n < 2; n++) {
+    button.focus();
+    button.click();
+    await sleep(20);
+    equal(i.doc.activeElement === button, true, `press ${n + 1}`);
+  }
+  equal(i.editor.selected[0], 'h1');
+  ok(i.editor.undo());
+  ok(JSON.stringify(i.editor.section) !== page, 'the first step is still there');
+  ok(i.editor.undo());
+  equal(JSON.stringify(i.editor.section), page);
+  deepEqual(order(i)[0], 'h1');
+});
+
 /** @param {any} i @param {string} label */
 const dimmed = (i, label) => i.button(label).closest('ui-button').hasAttribute('disabled');
 
@@ -126,4 +145,23 @@ test('with less room they are arrows in the same place, whatever is chosen, and 
   equal(parent(i), 'agility-panel-add');
   equal(i.button('Move up').textContent, '↑');
   equal(i.button('Move up').getAttribute('aria-label'), 'Move up', 'and it is called the same');
+});
+
+test('for several blocks there are none: they go together with Alt and the arrow', (t) => {
+  const i = panelPage(t);
+  i.select('h1', 'p1');
+  equal(/** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-moves]')).hidden, true);
+});
+
+test('on a phone the line has the name, the arrows, + Block and Details, and the form the rest', async (t) => {
+  const i = panelPage(t), aside = /** @type {HTMLElement} */ (i.doc.querySelector('.inspector'));
+  i.select('p1');
+  i.narrower();
+  equal(aside.getAttribute('data-line'), 'phone');
+  const names = () => [...aside.querySelectorAll('h2, ui-button')].filter((node) => !node.closest('[hidden]')
+    && (aside.hasAttribute('data-open') || !node.closest('[data-form], [data-block-type]')))
+    .map((node) => node.getAttribute('aria-label') ?? node.textContent);
+  deepEqual(names(), ['Paragraph', 'Move up', 'Move down', 'Details']); // + Block is not in this page
+  i.press('Details');
+  deepEqual(names().slice(-6), ['Layout', 'Delete block', 'Paragraph', 'Move up', 'Move down', 'Details']);
 });

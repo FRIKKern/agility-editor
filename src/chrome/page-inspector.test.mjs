@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { renderCanvas } from '../canvas/grid.js';
 import { createM1Page } from '../model/m1-page.js';
 import { applyBlockPatch } from '../ops/patch-block.js';
+import { keepSheetFocusInView } from './inspector-sheet-focus.js';
 import { createPageInspector } from './page-inspector.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -170,5 +171,53 @@ test('a bad address leaves the button as it was', t => {
   enter('bad address');
   frame();
   ok(root().isEqualNode(before));
+  deepEqual(calls, []);
+});
+
+test('Apply fits above the pinned line with the item, only on focus and only with room', t => {
+  const { window, doc, panel, aside, input, frame, enter } = page(t, { type: 'list', items: ['A'] }, 'list-item');
+  panel.classList.add('panel');
+  Object.assign(aside.dataset, { line: 'wide', open: '' });
+  Object.assign(aside.style, { position: 'sticky', bottom: '0px' });
+  const line = panel.appendChild(doc.createElement('div'));
+  line.dataset.slot = 'agility-line-actions';
+  const style = window.getComputedStyle.bind(window);
+  window.getComputedStyle = (el, pseudo) => pseudo ? { height: '0px' }
+    : el === line ? { bottom: '0px' } : style(el);
+  const rect = (el, top, height) => { el.getBoundingClientRect = () => new window.DOMRect(0, top, 500, height); };
+  const scrolls = [];
+  aside.scrollBy = how => scrolls.push(how.top);
+  rect(aside, 560, 340);
+  rect(line, 848, 52);
+  rect(input.closest('ui-field'), 665, 58);
+  rect(input, 685, 36);
+  const apply = panel.querySelector('[aria-label=Apply] [data-slot=button]');
+  rect(apply, 828, 36);
+  keepSheetFocusInView(window, aside);
+  input.focus();
+  frame();
+  deepEqual(scrolls, [16]);
+  enter('New');
+  frame();
+  deepEqual(scrolls, [16]);
+  enter('A');
+  input.blur();
+  rect(apply, 1000, 36);
+  input.focus();
+  frame();
+  deepEqual(scrolls, [16]);
+});
+
+test('clearing a caption removes just its line, and typing it back restores the original', t => {
+  const block = { type: 'figure', caption: 'On deck', src: '/deck.png', alt: 'Boat' };
+  const { root, enter, frame, calls } = page(t, block, 'caption');
+  const image = root().querySelector('img'), caption = root().querySelector('figcaption');
+  enter('');
+  frame();
+  equal(root().querySelector('figcaption'), null);
+  equal(root().querySelector('img'), image);
+  enter('On deck');
+  frame();
+  equal(root().querySelector('figcaption'), caption);
   deepEqual(calls, []);
 });

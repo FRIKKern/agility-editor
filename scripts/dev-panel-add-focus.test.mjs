@@ -84,7 +84,20 @@ test('words not yet applied in the panel are kept as a block is added from it', 
 const SHOWN = `(() => { const at = (selector) => !!document.querySelector(selector)?.checkVisibility();
   return { button: at('${PANEL}'), form: at('${DETAILS}'),
     chosen: ${EDITOR}.selected.length }; })()`;
-const ONE = { button: true, form: true, chosen: 1 };
+const NONE = { button: false, form: false, chosen: 0 }, ONE = { button: true, form: true, chosen: 1 };
+
+test('the panel’s button is there for one chosen block, not for none or several', {
+  skip, timeout: 60000,
+}, async (t) => {
+  const me = await author(t, LOOKS[0]), { evaluate } = me;
+  const shows = async (/** @type {string[]} */ ids) => {
+    await evaluate(`${EDITOR}.select(${JSON.stringify(ids)})`);
+    await me.settle();
+    return evaluate(SHOWN);
+  };
+  deepEqual([await shows([]), await shows(['p1-1']), await shows(['p1-1', 'p1-2']), await shows(['p1-2'])],
+    [NONE, ONE, { ...NONE, chosen: 2 }, ONE]);
+});
 
 test('after Reset, Undo reset, Load and a deletion the panel’s button is there only if a block is chosen', {
   skip, timeout: 120000,

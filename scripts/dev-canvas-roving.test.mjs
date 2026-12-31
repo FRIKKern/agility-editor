@@ -85,6 +85,43 @@ for (const width of [390, 1280]) {
     });
 }
 
+test('a section with one block: every navigation key keeps focus on it and Tab leaves', { timeout: 90000 },
+  async (t) => {
+    const tab = await openEditor(t, 1280, 'light', (section) => {
+      section.blocks = section.blocks.filter((/** @type {{ id: string }} */ b) => b.id === 'h1');
+      for (const frame of Object.values(section.layout.frames)) {
+        frame.places = { h1: frame.places.h1 };
+      }
+    }, CAPTURES);
+    const { press } = keyboard(tab);
+    const { state, enter, go } = driver(tab, press);
+    const rev = (await tab.draft()).rev;
+    await enter();
+    assert.deepEqual((await state()).ids, ['h1']);
+    assert.equal((await tab.ax()).description, '1 of 1, selected');
+    for (const key of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']) await go(key, 'h1');
+    await tab.shot('one-block');
+    assert.equal((await tab.draft()).rev, rev, 'no key wrote anything');
+    await press('Tab');
+    assert.equal((await state()).inCanvas, false);
+  });
+
+test('a long page of 19 blocks is still one Tab stop and End reaches the last block in view', { timeout: 90000 },
+  async (t) => {
+    const extra = Array.from({ length: 15 }, (_, i) =>
+      ({ type: 'paragraph', id: `long-${i + 1}`, text: `Note ${i + 1}` }));
+    const tab = await openEditor(t, 1280, 'light', (section) => { section.blocks.push(...extra); });
+    const { press, counts } = keyboard(tab);
+    const { state, enter, go } = driver(tab, press);
+    const toFirst = await enter();
+    assert.equal((await state()).ids.length, 19);
+    await go('End', 'long-15');
+    assert.equal((await tab.ax()).description, '19 of 19, selected');
+    await press('Tab');
+    assert.equal((await state()).inCanvas, false);
+    t.diagnostic(`${toFirst} Tabs to the first block, then 1 Tab stop for 19 blocks (${counts.tabs} Tabs in all)`);
+  });
+
 test('keyboard journey: add a Quote, edit it, return, move it with Alt+ArrowUp, then Tab to the inspector',
   { timeout: 90000 }, async (t) => {
     const tab = await openEditor(t, 1280, 'light', undefined, CAPTURES);

@@ -135,6 +135,19 @@ test('somebody else’s first alt text comes in, and stands until the author’s
   await me.settle();
 });
 
+test('an app that says no at once: the panel says so, the words stay, and Enter tries again', async (t) => {
+  for (const no of [() => { throw new Error('No room'); }, async () => { throw new Error('No room'); }]) {
+    const me = await chosen(t), { accept } = me.editor;
+    me.editor.accept = no;
+    await wrote(me);
+    deepEqual([me.now(), alt(), me.panel(), me.warns()], [PICTURE, 'A pier', ALT_NOT_IN, true]);
+    me.editor.accept = accept;
+    await me.press('Enter');
+    deepEqual([me.now(), me.stored(), me.panel()], [PIER, PIER, '']);
+    await me.settle();
+  }
+});
+
 test('an app that says no late: the same, and new words in the field are left alone', async (t) => {
   const me = await chosen(t, { late: true });
   await wrote(me);
@@ -336,6 +349,18 @@ test('the block deleted: Undo brings it back with its alt text, and refused word
     me.undo();
     await me.answer();
     deepEqual(me.block('two'), { ...PICTURE, id: 'two', ...no ? {} : { alt: 'A pier' } });
+    await me.settle();
+  }
+});
+
+test('a picture with an older key is still refused: the panel says so, and the words stay', async (t) => {
+  for (const older of [{ child: { alt: 'Older' } }, { content: { caption: 'Older' } }]) {
+    const block = { ...PICTURE, ...older }, me = await story(t, block);
+    await me.write('alt', 'A pier');
+    await me.leave('alt');
+    deepEqual([me.now(), alt(), me.panel(), me.sent], [block, 'A pier', ALT_NEVER, []]);
+    await me.write('alt', 'A pier at dawn');
+    equal(me.panel(), '', 'the author writes on');
     await me.settle();
   }
 });

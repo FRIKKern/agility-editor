@@ -6,7 +6,7 @@ import { startPage } from '../scripts/lib/start-page.mjs';
 import { own, quiet, view, WAYS } from '../test-support/held-saves.mjs';
 
 const { document } = view;
-const UNDO = { metaKey: true };
+const UNDO = { metaKey: true }, REDO = { metaKey: true, shiftKey: true };
 /** The start page, changed by `change`. @param {(section: any) => void} [change] */
 const page = (change) => {
   const section = startPage();
@@ -15,6 +15,24 @@ const page = (change) => {
 };
 const blockOf = (/** @type {any} */ el, /** @type {string} */ id) =>
   el.section.blocks.find((/** @type {any} */ block) => block.id === id);
+
+for (const [where, way] of Object.entries(WAYS)) {
+  test(`${where}: the same with two new paragraphs, and Redo and Undo after it`, async (t) => {
+    const me = await way(t);
+    await me.open('p1');
+    await me.key('Enter');
+    await me.type('First one.');
+    await me.key('Enter');
+    await me.type('Second one.');
+    me.undo();
+    await quiet();
+    assert.deepEqual(me.caret().slice(1), ['First one.', 10, 10]);
+    await me.key('z', REDO);
+    assert.deepEqual(me.caret().slice(1), ['Second one.', 11, 11]);
+    await me.key('z', UNDO);
+    assert.deepEqual(me.caret().slice(1), ['First one.', 10, 10]);
+  });
+}
 
 for (const [where, way] of Object.entries(WAYS).slice(0, 1)) {
   test(`${where}: Undo of a new paragraph that ends as the one above goes to the end of that one`, async (t) => {

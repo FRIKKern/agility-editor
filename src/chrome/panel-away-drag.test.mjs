@@ -66,3 +66,18 @@ test('a key or a wheel in the middle of a drag does not bring it up, and it come
     await i.land();
     equal(i.away(), false);
   });
+
+test('let go where it comes up, it waits until the hand has left, also after a key in the drag', async (t) => {
+  for (const key of ['', 'Alt']) {
+    const i = open(t);
+    await i.take();
+    if (key) i.canvas.dispatchEvent(new i.win.KeyboardEvent('keydown', { key, bubbles: true }));
+    await i.send('pointermove', 800);
+    await i.letGo(800);
+    await i.land();
+    await i.send('pointermove', 810, 0);
+    equal(i.away(), true, 'the hand is there');
+    await i.send('pointermove', 600, 0);
+    equal(i.away(), false);
+  }
+});

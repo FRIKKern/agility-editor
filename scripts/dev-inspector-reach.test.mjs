@@ -92,6 +92,18 @@ for (const width of [375]) {
   });
 }
 
+// Go to Check page comes first in the inspector, drawn only while focused (check-skip.js); Block content follows it.
+test('the Block content panel stays next after the canvas in tab and reading order', {
+  timeout: 60000, skip: !findChrome(),
+}, async (t) => {
+  const tab = await openEditor(t, 1280);
+  assert.deepEqual(await tab.evaluate(`(() => {
+    const aside = document.querySelector('main > .inspector');
+    return [aside.previousElementSibling.localName, aside.getAttribute('aria-label'),
+      [...aside.children].map((node) => node.id || node.dataset.slot), aside.nextElementSibling.className];
+  })()`), ['bp-agility', 'Inspector', ['check-skip', 'agility-block-inspector'], 'details']);
+});
+
 test('under the sheet, a block reached by focus scrolls clear of it', {
   timeout: 60000, skip: !findChrome(),
 }, async (t) => {

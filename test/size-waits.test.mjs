@@ -8,6 +8,7 @@ import { setTimeout as pause } from 'node:timers/promises';
 import { panelPage } from '../test-support/panel-page.mjs';
 import { mountAgilityEditor } from '@agility/editor';
 import { mountViewport } from '../src/chrome/viewport-mount.js';
+import { STANDALONE_HISTORY } from '../src/history/stack.js';
 
 const section = (p1 = [3, 5, 5, 15]) => {
   const blocks = [{ id: 'h1', type: 'heading', level: 1, heading: 'Lamp notes' },
@@ -339,6 +340,13 @@ test('Enter that can’t put it in the page ends nothing, and leaving the field 
   }
 });
 
+test('Escape ends the wait', async (t) => {
+  const i = await open(t, heading);
+  await i.sizes(390);
+  await i.key('Escape');
+  assert.deepEqual([i.shown(), i.applied()], [COMPACT, i.after]);
+});
+
 test('a save takes nothing from the field, and the layout goes on waiting', async (t) => {
   const i = await open(t, row);
   await i.sizes(390);
@@ -380,6 +388,19 @@ test('another block is chosen for the author, and the field goes with its own', 
   i.editor.select(['p1']);
   await pause(15);
   assert.deepEqual([i.shown(), i.applied()], [COMPACT, i.after]);
+});
+
+test('a new page has the layout for the window at once, with the cursor in a field that stays', async (t) => {
+  const i = await open(t, heading), page = () => i.editor[STANDALONE_HISTORY]().page;
+  await i.sizes(390);
+  i.waits();
+  const before = page();
+  i.editor.section = section();
+  await pause(15);
+  assert.notEqual(page(), before);
+  assert.equal(i.doc.activeElement, i.input, 'the field is there, with the cursor');
+  assert.equal(i.input.closest('[hidden]'), null, 'and can be seen');
+  assert.deepEqual(i.shown(), COMPACT);
 });
 
 /** An app that answers each step when told to. @param {any} editor */

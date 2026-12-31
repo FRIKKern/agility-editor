@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { openTab } from '../src/element/chrome-harness.mjs';
 import { createM1Page } from '../src/model/m1-page.js';
 import { keyboard, until } from '../test-support/dev-editor-tab.mjs';
+import { saveEvidence } from '../test-support/journey-tab.mjs';
 import { startDevServer } from './dev.mjs';
 import { findChrome, freePort, startTestChrome } from './lib/chrome.mjs';
 
@@ -141,6 +142,26 @@ test('A01: a named draft patch reaches the canvas and keyboard Undo restores it'
   equal((await write(result.rev, 'Stale')).status, 412);
   deepEqual(await get(), restored);
 });
+
+for (const scheme of ['light', 'dark']) {
+  test(`Screen size at 390 px in ${scheme} keeps keyboard focus and fits the page`, chrome, async (t) => {
+    const tab = await open(t, undefined, 390, scheme);
+    const { evaluate } = tab;
+    const { press } = keyboard(tab);
+    await checkFrame(tab, 'compact');
+    const focused = (frame) => evaluate(`document.activeElement.matches('${radio(frame)}:focus-visible')`);
+    for (let i = 0; i < 25 && !await focused('compact'); i++) await press('Tab');
+    ok(await focused('compact'));
+    await press('ArrowLeft');
+    await checkFrame(tab, 'wide');
+    ok(await focused('wide'));
+    await press('ArrowRight');
+    await checkFrame(tab, 'compact');
+    ok(await focused('compact'));
+    equal(await evaluate('document.documentElement.scrollWidth'), 390);
+    await saveEvidence(tab, `screen-size-390-${scheme}`);
+  });
+}
 
 const scheme = 'light';
 

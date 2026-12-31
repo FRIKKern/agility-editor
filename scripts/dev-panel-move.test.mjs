@@ -70,6 +70,27 @@ test('at 1700 px, beside the page, they are in sight with Layout closed', OPTION
   await shot('moves');
 });
 
+test('by key, press after press goes all the way, and the button keeps the focus as it dims', OPTIONS, async (t) => {
+  const { evaluate, press } = await open(t, 1440);
+  await evaluate(`${EDITOR}.select(['h1'])`);
+  const last = (await evaluate(ORDER)).length - 1, down = slot('Move down');
+  equal(await evaluate(`${slot('Move up')}.getAttribute('aria-disabled')`), 'true', 'the first block');
+  await evaluate(`${down}.focus()`);
+  let presses = 0;
+  for (; presses < 20 && await evaluate(`${down}.getAttribute('aria-disabled')`) !== 'true'; presses++) {
+    const was = (await evaluate(ORDER)).join();
+    await press('Enter');
+    await until(async () => (await evaluate(ORDER)).join() !== was, `step ${presses + 1}`);
+    equal(await evaluate(`document.activeElement === ${down}`), true, `the focus after press ${presses + 1}`);
+  }
+  equal((await evaluate(ORDER)).indexOf('h1'), last, `${presses} presses`);
+  const page = await evaluate(`JSON.stringify(${EDITOR}.section)`);
+  await press('Enter');
+  await new Promise((done) => setTimeout(done, 200));
+  equal(await evaluate(`JSON.stringify(${EDITOR}.section)`), page, 'one press more changes nothing');
+  equal(await evaluate(`document.activeElement === ${down}`), true);
+});
+
 test('on a phone with 200 % text nothing in the panel is wider than it is', OPTIONS, async (t) => {
   const tab = await open(t, 390), { evaluate, shot } = tab;
   // Under 384 px they are words in the form, one under the other if need be. From there they are arrows in the line.

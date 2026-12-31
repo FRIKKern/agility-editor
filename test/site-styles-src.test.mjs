@@ -15,7 +15,9 @@ import { createController } from '../src/element/controller.js';
 import { editorHistory } from '../src/element/editor-history.js';
 import { createProofState, requestPublish, SITE_STYLES_REFUSED } from '../src/element/proof.js';
 import { createM1Page } from '../src/model/m1-page.js';
-import { auditSiteStyles, siteStylesFindings, siteStylesSnapshot, withSiteStyles } from '../src/model/site-styles.js';
+import {
+  auditSiteStyles, contrastRatio, siteStylesFindings, siteStylesSnapshot, SITE_STYLE_FLOORS, withSiteStyles,
+} from '../src/model/site-styles.js';
 import { decodeHistoryOp, encodeHistoryOp } from '../src/ops/patch-block.js';
 import { applyOp } from '../src/ops/place.js';
 
@@ -28,6 +30,14 @@ const page = () => createM1Page();
 const set = (siteStyles, section = page()) => ({ op: 'set-site-styles', section: section.id, siteStyles });
 const clean = () => loadSnapshot(new URL('../judge/mutations/clean/snapshot.json', import.meta.url).pathname);
 const lawsFailed = (bundle) => bundle.laws.filter(({ status }) => status === 'fail').map(({ id }) => id);
+
+test('the floors are the judge’s: text 7:1, large text 4.5:1, controls and focus rings 3:1', () => {
+  assert.deepEqual(SITE_STYLE_FLOORS, { normal: 7, large: 4.5, ui: 3, ring: 3 });
+  assert.ok(Object.isFrozen(SITE_STYLE_FLOORS));
+  assert.equal(contrastRatio('#000', '#fff'), 21);
+  assert.equal(contrastRatio('#fff', '#fff'), 1);
+  for (const bad of ['', 'red', '#ffff', '#gggggg', null, 0, ['#fff']]) assert.equal(contrastRatio(bad, '#fff'), null);
+});
 
 test('passing pairs are accepted in light and dark, and a raised min is held too', () => {
   const audit = auditSiteStyles(passing);

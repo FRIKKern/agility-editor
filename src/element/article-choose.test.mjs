@@ -93,6 +93,41 @@ test('a free grid keeps Shift+Down for the size, and so does Alt+Shift in an art
   assert.deepEqual(article.el.selected, ['h1']);
 });
 
+test('in an article Alt+Shift never lays a block over other words', () => {
+  const { el, press, page, note, details } = open();
+  el.focusBlock('p1');
+  assert.ok(press('ArrowDown', { altKey: true }));
+  assert.match(note(), /^Paragraph .+ can't grow here\. It would cover another block\.$/);
+  el.select(['h1', 'p1']);
+  for (const key of ['ArrowDown', 'ArrowDown']) assert.ok(press(key, { altKey: true }));
+  assert.equal(note(), 'Alt+Up or Alt+Down moves the selected blocks together.');
+  dispatchFrom(el, 'keyup', { key: 'Alt' });
+  assert.deepEqual(el.section, page);
+  assert.deepEqual(details('ops'), []);
+  // The last block has nothing below it to cover.
+  el.focusBlock('a1');
+  press('ArrowDown', { altKey: true });
+  dispatchFrom(el, 'keyup', { key: 'Alt' });
+  assert.deepEqual(el.section.layout.frames.wide.places.a1.area, [9, 5, 11, 21]);
+});
+
+test('at a limit Alt+Shift says why nothing changes', () => {
+  for (const [frame, ids, key, words] of /** @type {const} */ ([
+    ['wide', ['a1'], 'ArrowUp', /is already 1 row tall\.$/],
+    ['compact', ['p1'], 'ArrowRight', /is already as wide as it can go\.$/],
+    ['wide', ['h1', 'p1'], 'ArrowUp', /^The selected blocks are already in row 1\.$/],
+    ['compact', ['h1', 'p1', 'img', 'a1'], 'ArrowLeft', /^The selected blocks are already at the left edge\.$/],
+  ])) {
+    const { el, block, press, page, note } = open(frame);
+    el.select([...ids]);
+    block(ids[0]).focus();
+    assert.ok(press(key, { altKey: true }));
+    dispatchFrom(el, 'keyup', { key: 'Alt' });
+    assert.match(note(), words);
+    assert.deepEqual(el.section, page);
+  }
+});
+
 test('a phone layout arranged by hand keeps Shift+Down for the size, while the wide article chooses', () => {
   const page = startPage(), { img, a1 } = page.layout.frames.compact.places;
   page.layout.compactOrder = 'separate';

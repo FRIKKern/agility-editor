@@ -158,6 +158,32 @@ function exposed(node) {
   }
 }
 
+test('expandables describe their own summary alongside position and selection', t => {
+  const [first, second] = editorCanvas(t).children;
+  const descriptions = [first, second].map(group => {
+    exposed(group);
+    assert.equal(group.getAttribute('aria-label'), 'Expandable');
+    const id = group.getAttribute('aria-describedby');
+    return group.ownerDocument.getElementById(id)?.textContent;
+  });
+  assert.deepEqual(descriptions, ['1 of 6, selected. Shipping', '2 of 6. Returns']);
+});
+
+test('the plain pullquote keeps its paragraph and accessible name', t => {
+  const group = editorCanvas(t).querySelector('[data-block-id=quote]');
+  const words = group.querySelector('blockquote p');
+  exposed(words);
+  assert.equal(words.textContent, 'Walk slowly');
+  assert.equal(group.getAttribute('aria-label'), 'Pullquote: Walk slowly');
+});
+
+test('gallery images expose the authored alt as their native accessible name', t => {
+  const photo = editorCanvas(t).querySelector('[data-block-id=photos] img');
+  exposed(photo);
+  assert.ok(!photo.matches('[aria-label], [aria-labelledby], [role]'));
+  assert.equal(photo.alt, 'Shore');
+});
+
 test('catalog summaries and links leave the Tab stop and activation with the block', t => {
   const canvas = editorCanvas(t);
   const previews = [...canvas.querySelectorAll('summary, a')];

@@ -168,3 +168,10 @@ test('a page locked and opened again: null takes a question again, a string does
   i.show();
   deepEqual([i.off(), i.says(), i.reached()], [true, LINE, true]);
 });
+
+test('Enter opens the next row as before when a list is stored', (t) => {
+  const i = mount(t, [NAME]);
+  i.type('form-label-', 'Full name');
+  i.enter('form-label-');
+  deepEqual([prompts(i.block()), i.rows()], [['Full name'], ['Full name', '']]);
+});

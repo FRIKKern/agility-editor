@@ -76,6 +76,16 @@ test('each block is described by its place and selection, keeping its own note',
   assert.equal(document.querySelectorAll('[data-slot=agility-block-positions] span').length, 3);
 });
 
+// Window 8 (PR 487) left out 3: a move changes the grid, not the block list, so arrows read where blocks are drawn now.
+test('blocks side by side go left to right, whatever order the page lists them in', () => {
+  const { to, canvas } = canvasOf({ right: [1, 13, 3, 25], left: [1, 1, 3, 12], below: [3, 1, 5, 25] });
+  assert.deepEqual(['left', 'right', 'below'].map((id) => to(id, 'ArrowDown')), ['right', 'below', null]);
+  assert.deepEqual(['left', 'right', 'below'].map((id) => to(id, 'ArrowUp')), [null, 'left', 'right']);
+  assert.deepEqual([to('below', 'Home'), to('left', 'End')], ['left', 'below']);
+  syncRoving(canvas);
+  assert.equal(canvas.querySelector('[tabindex="0"]')?.getAttribute('data-block-id'), 'left');
+});
+
 test('a block moved to the bottom is reached from the block drawn above it, and is last', () => {
   const { to, canvas, document, block } = canvasOf({ ...PAGE, h1: [10, 2, 12, 12] });
   assert.deepEqual([to('a1', 'ArrowDown'), to('h1', 'ArrowUp'), to('h1', 'ArrowDown')], ['h1', 'a1', null]);

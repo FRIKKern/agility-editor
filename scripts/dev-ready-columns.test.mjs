@@ -3,7 +3,8 @@
 // typeface: equal columns of 200 px or more where they stand side by side, else one below the other in the page's
 // order, 32 px of air round the row, and no words over other words. The editor, readers and the email.
 // With AGILITY_EVIDENCE_DIR set it saves columns-<surface>-<width>-<theme>.png there.
-import { equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
@@ -59,6 +60,43 @@ const READ = (root) => `(async () => { await document.fonts.ready;
     air: of('first', 'picture').inner.top - box('photo').inner.bottom,
     order: round(keys.flatMap((key) => [of(key, 'heading').top, of(key, 'text').top])), over, wide,
     sideways: document.documentElement.scrollWidth - document.documentElement.clientWidth }; })()`;
+
+test('two presses give three columns, the first heading is open for typing, and one Undo takes them back', {
+  timeout: 120000, skip: !findChrome(),
+}, async (t) => {
+  const { view, open, evaluate, click, capture, send } = await lookTab(t, START, CAPTURES);
+  await view(1440, 'light');
+  await open('/', READY, 'light');
+  await click(TRIGGER);
+  await until(() => evaluate(`!!${query('[data-group=side] [data-slot=button]')}?.checkVisibility()`), Boolean);
+  await capture('columns-menu-1440-light', '[data-slot=agility-block-palette]');
+  await click('[data-template-id=three-columns] [data-slot=button]');
+  await until(() => evaluate('document.activeElement?.localName'), (name) => name === 'textarea');
+  deepEqual(await evaluate(`[document.activeElement.closest('[data-block-id]').dataset.blockId,
+    document.activeElement.value, getSelection().toString().length || document.activeElement.selectionEnd]`),
+  [id('first', 'heading'), 'Write a heading', 15]);
+  await send('Input.insertText', { text: 'Rowing boats' });
+  await until(() => evaluate(`document.activeElement.value`), (value) => value === 'Rowing boats');
+  // Enter goes on in the text below, in the same column.
+  for (const type of ['keyDown', 'keyUp']) {
+    await send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13,
+      ...(type === 'keyDown' && { text: '\r' }) });
+  }
+  await until(() => evaluate("document.activeElement.closest('[data-block-id]')?.dataset.blockId"),
+    (at) => at === id('first', 'text'));
+  if (CAPTURES) { // The window as the author sees it, with the panel under the page.
+    const { data } = await send('Page.captureScreenshot', { format: 'png' });
+    await writeFile(join(CAPTURES, 'columns-typing-1440-light.png'), Buffer.from(data, 'base64'));
+  }
+  // What is written is in the window, over the panel and under the row at the top.
+  ok(await evaluate(`(() => { const r = document.activeElement.getBoundingClientRect();
+    return [[r.left + 4, r.top + 2], [r.left + 4, r.bottom - 2]].every(([x, y]) =>
+      document.elementFromPoint(x, y) === document.activeElement); })()`), 'the text being written is in sight');
+  const undo = '.top ui-button[aria-label^=Undo] [data-slot=button]';
+  await click(undo);
+  await click(undo);
+  await until(() => evaluate(`${query('bp-agility')}.section.blocks.length`), (count) => count === 2);
+});
 
 test('filled in, they stand side by side with 200 px or more, else one below the other, on every surface', {
   timeout: 300000, skip: !findChrome(),

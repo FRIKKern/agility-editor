@@ -6,7 +6,7 @@ import { openEditor } from './details.mjs';
 import { until } from './dev-editor-tab.mjs';
 import { mailBodyIn, pointerClick, pressSurface } from './mail-frame.mjs';
 
-export const LOOKS = /** @type {const} */ ([[390, 'light'], [1280, 'dark']]);
+export const LOOKS = /** @type {const} */ ([[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']]);
 /**
  * The look a one-look test file runs, read from its name, scripts/<test>-<width>-<scheme>.test.mjs; a name that is not
  * one of LOOKS throws.

@@ -49,6 +49,39 @@ function fixture() {
   return { doc, tabs, changes, build };
 }
 
+test('workspace dock matches the BarkUI tab, list, indicator and panel slots', () => {
+  const { tabs, build } = fixture();
+  const { dock } = build();
+  const [toggle, tabset] = dock.children;
+  const [list, ...panels] = tabset.children;
+  assert.equal(dock.getAttribute('aria-label'), 'Inspector');
+  assert.equal(tabset.tag, 'ui-tabs');
+  assert.equal(tabset.getAttribute('aria-label'), 'Inspector tabs');
+  assert.equal(tabset.dataset.slot, 'tabs');
+  assert.equal(tabset.getAttribute('value'), 'layout');
+  assert.equal(toggle.tag, 'ui-button');
+  assert.equal(toggle.children[0].getAttribute('aria-controls'), tabset.id);
+  assert.equal(list.tag, 'ui-tabs-list');
+  assert.equal(list.getAttribute('aria-label'), 'Inspector tabs');
+  assert.equal(list.dataset.slot, 'tabs-list');
+  assert.equal(list.children.at(-1).tag, 'ui-tabs-indicator');
+  assert.equal(list.children.at(-1).dataset.slot, 'tabs-indicator');
+  for (const [index, { id, label, panel }] of tabs.entries()) {
+    const tab = list.children[index];
+    const host = panels[index];
+    assert.equal(tab.tag, 'ui-tabs-tab');
+    assert.equal(tab.getAttribute('value'), id);
+    assert.equal(tab.children[0].dataset.slot, 'tabs-tab');
+    assert.equal(tab.children[0].children[0].textContent, label);
+    assert.equal(host.tag, 'ui-tabs-panel');
+    assert.equal(host.getAttribute('value'), id);
+    assert.equal(host.dataset.slot, 'tabs-panel');
+    assert.equal(host.hasAttribute('keep-mounted'), true);
+    assert.equal(host.hidden, id !== 'layout');
+    assert.equal(host.children[0], panel);
+  }
+});
+
 test('workspace dock applies partial selection and badge updates without replacing panels', () => {
   const { tabs, changes, build } = fixture();
   const { dock, sync } = build();
@@ -130,4 +163,10 @@ test('workspace dock falls back to the first tab and supports multiple or empty 
   assert.equal(empty.dock.children[1].getAttribute('value'), null);
   empty.sync({ activeTab: 'layout', badges: { layout: 1 } });
   assert.equal(empty.dock.children[1].getAttribute('value'), null);
+});
+
+test('workspace dock rejects duplicate tab values', () => {
+  const { tabs, build } = fixture();
+  assert.throws(() => build('content', [tabs[0], { ...tabs[1], id: 'content' }]), RangeError);
+  assert.throws(() => build('', [{ ...tabs[0], id: '' }]), RangeError);
 });

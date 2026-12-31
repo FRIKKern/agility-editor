@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { coalesceTyping, createBatch, runTransaction } from './batch.js';
-import { createStack, HistoryError } from './stack.js';
+import { createStack, HistoryError, PERSON } from './stack.js';
 
 /** Numbers as sections: an op adds itself, and its inverse takes it away. */
 const apply = (/** @type {any} */ section, /** @type {any} */ op) => ({ section: section + op, inverse: -op });
@@ -54,6 +54,19 @@ test('a stack getter never runs, and a hostile stack is a fresh HistoryError', (
     assert.throws(() => createBatch(/** @type {any} */ (bad), 0, 'x'), refused);
     assert.throws(() => coalesceTyping(/** @type {any} */ (bad), { apply }), refused);
   }
+  assert.equal(ran, 0);
+});
+
+test('typing reads its stack methods once, so a method swapped later never runs', () => {
+  const stack = createStack({ apply });
+  const typing = coalesceTyping(stack, { apply });
+  let ran = 0;
+  const swap = () => { ran++; return null; };
+  Object.assign(stack, { commit: swap, begin: swap, record: swap, isOpen: swap, undo: swap });
+  const section = typing.update(typing.update(0, 1, { ...EDIT, at: 0 }), 2, { ...EDIT, at: 10 });
+  assert.equal(section, 3);
+  assert.equal(typing.flush()?.actor, PERSON);
+  assert.equal(typing.undo(section)?.section, 0);
   assert.equal(ran, 0);
 });
 

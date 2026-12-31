@@ -349,6 +349,25 @@ test('somebody else’s version is told of, and the caret stays in the panel', a
   me.fail('');
 });
 
+test('somebody else’s version is told of, and the caret stays in "Edit paragraph"', async (t) => {
+  const me = await page(t);
+  await me.open('p2');
+  await me.type(' Earlier.');
+  await me.key('Escape');
+  await me.choose('p1');
+  await me.press('Edit paragraph');
+  await me.type(' And mo');
+  const input = me.box();
+  assert.equal(input.value, `${ONE} And mo`);
+  me.fail('conflict');
+  await me.answer();
+  assert.ok(!doc.querySelector('[data-slot=agility-conflict]').hidden, 'the page says so');
+  await me.type('re');
+  assert.ok(me.box() === input);
+  assert.equal(input.value, `${ONE} And more`);
+  me.fail('');
+});
+
 test('nobody writes: the message about somebody else’s version gets the focus, as before', async (t) => {
   const me = await page(t);
   await me.open('p2');

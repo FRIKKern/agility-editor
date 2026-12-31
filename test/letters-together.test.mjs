@@ -241,6 +241,24 @@ for (const layout of [false]) {
   });
 }
 
+// The text isn't asked about now, so the new layout finishes it, and the app is busy with the letters for h1.
+test('back in a refused text while the letters that waited are on their way, and another layout: the caret stays',
+  async (t) => {
+    const me = await page(t);
+    await me.begin();
+    me.fail('no');
+    await me.answer();
+    me.fail('');
+    await me.back();
+    await me.later(60);
+    equal(me.waiting(), 1, 'the letters for h1 are on their way');
+    await me.write('?');
+    await me.layout();
+    await me.write('w');
+    deepEqual(me.caret(), ['p1', 'Another!?w paragraph', 10, 10]);
+    deepEqual(await me.stored(), ['Draftxy', 'Another!?w paragraph', 'Last line']);
+  });
+
 // With two texts open, the one the author is in stays as the page is drawn again, and so does the one that waits.
 test('letters are on their way, the page is drawn again, and the app says no: they stay in their box',
   async (t) => {

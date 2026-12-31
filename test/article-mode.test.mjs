@@ -177,6 +177,23 @@ test('the starter saves its mode, and an identical unmarked page keeps normal gr
   assert.deepEqual(ctrl.section.layout.frames.wide.places[plan.blockIds[0]].area, [10, 5, 11, 13]);
 });
 
+test('the review table of arrow moves and resizes retains article tracks for every block in both frames', () => {
+  for (const frame of frames) {
+    for (const id of ['h1', 'p1', 'img', 'a1']) {
+      for (const shiftKey of [false, true]) {
+        for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) {
+          const ctrl = mount(frame, [id]);
+          ctrl.handleKey({ key: ' ' });
+          ctrl.handleKey({ key, shiftKey });
+          ctrl.handleKey({ key: ' ' });
+          ctrl.finishKeyRun();
+          check(ctrl.section);
+        }
+      }
+    }
+  }
+});
+
 test('two compact resize gestures grow the image to seven and eight rows without editing the action by hand', () => {
   const ctrl = mount('compact', ['img']);
   for (const rows of [7, 8]) {

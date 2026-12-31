@@ -86,6 +86,21 @@ for (const answer of ['yes', 'no']) {
   });
 }
 
+for (const [how, end] of /** @type {[string, (me: any) => Promise<any>][]} */ ([
+  ['Escape', ({ key }) => key('Escape')],
+  ['somebody else’s step', async ({ evaluate }) => ok(await evaluate(
+    `${editor}.apply({ op: 'patch-block', id: 'b20', set: { text: 'Theirs.' } }, 'Changed')`))]])) {
+  test(`${how} while it is carried: it goes home, and the browser may hold the page as ever`, OPTIONS, async (t) => {
+    const me = await start(t, 390, UP), { evaluate, mouse, order } = me, { from, to } = await path(me, UP);
+    await carry(me, from, to, 10);
+    const was = await evaluate(TOP);
+    await end(me);
+    await mouse('mouseReleased', to);
+    await still(t, me, was);
+    deepEqual([await order(), await evaluate(`given.includes('none')`)], [plain.join(), false]);
+  });
+}
+
 for (const copy of [false]) {
   test(`no text is open, and what stands after the page is in sight: a paragraph is ${copy ? 'copied' : 'moved'}`,
     OPTIONS, async (t) => {

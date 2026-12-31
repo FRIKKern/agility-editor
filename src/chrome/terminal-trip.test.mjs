@@ -109,15 +109,6 @@ test('keyboard entry focuses the rendered block and describes the item, keys and
   equal(a.q('[aria-controls=tui-preview]').getAttribute('aria-keyshortcuts'), 'Control+Shift+F8');
 });
 
-test('keyboard entry focuses the rendered block and names its keys', t => {
-  const a = setup(t);
-  const sheet = createShortcutSheet(a.win.document);
-  match(sheet.root.textContent, /Ctrl\+Shift\+F8/);
-  ok(a.go());
-  equal(a.active(), a.frame());
-  equal(a.q('[aria-controls=tui-preview]').getAttribute('aria-keyshortcuts'), 'Control+Shift+F8');
-});
-
 test('Escape restores the unfinished word and both scroll positions without changing the page', async t => {
   const a = setup(t), before = structuredClone(a.editor.section);
   await a.pick('tui');
@@ -278,6 +269,25 @@ test('writing in Item 3 ends the visit from Item 2, including its selection', as
   await a.web();
   equal(a.active(), a.block('kit'));
   deepEqual([a.box.value, third.value], ['Pack bottl', 'Maps']);
+});
+
+test('a save can remove the stepped-to block before Escape', t => {
+  const a = setup(t);
+  ok(a.go());
+  ok(a.key('ArrowDown'));
+  a.draw([intro, list]);
+  equal(a.frame().dataset.focusBlock, 'kit');
+  ok(a.back());
+  equal(a.active(), a.block('kit'));
+});
+
+test('Escape has its own route from a frame opened without the shortcut', async t => {
+  const a = setup(t);
+  await a.pick('tui');
+  a.frame().focus();
+  ok(a.back());
+  equal(a.region.hidden, true);
+  equal(a.active(), a.box);
 });
 
 test('if the whole picture disappears the heading still accepts Escape', t => {

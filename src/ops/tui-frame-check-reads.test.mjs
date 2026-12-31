@@ -31,9 +31,39 @@ const hostile = () => new Proxy({}, {
 });
 const revoked = () => { const r = Proxy.revocable([], {}); r.revoke(); return r.proxy; };
 
+/** Runs `body` with `keys` defined on `owner`, then puts back what they replaced and Array.prototype's length.
+ * @param {object} owner @param {Record<PropertyKey, unknown>} keys @param {() => unknown} body */
+function planted(owner, keys, body) {
+  const names = Reflect.ownKeys(keys), before = [], length = Array.prototype.length;
+  for (let i = 0; i < names.length; i += 1) before[i] = Object.getOwnPropertyDescriptor(owner, names[i]);
+  try {
+    for (let i = 0; i < names.length; i += 1) Object.defineProperty(owner, names[i],
+      { value: keys[names[i]], writable: true, enumerable: false, configurable: true });
+    return body();
+  } finally {
+    for (let i = 0; i < names.length; i += 1) {
+      Reflect.deleteProperty(owner, names[i]);
+      if (before[i]) Object.defineProperty(owner, names[i], /** @type {PropertyDescriptor} */ (before[i]));
+    }
+    Array.prototype.length = length;
+  }
+}
+
 test('the baseline frame meets its spec', () => {
   deepEqual(check(spec()), []);
   ok(check({ blocks: blocks(), focusId: 'p' }).length);
+});
+
+test('Object.prototype supplies no label, detail, alt, focus, fields or pane block', () => {
+  /** @type {unknown} */ let findings, pane;
+  planted(Object.prototype, { label: 'Planted', detail: ['Planted part'], alt: 'Planted alt', focusId: 'p',
+    fields: [{ name: 'x', title: 'X' }], block: { level: 9 } }, () => {
+    findings = check(spec());
+    pane = expect({ id: 'p', type: 'paragraph' });
+  });
+  deepEqual(findings, []);
+  deepEqual(pane, { id: 'p', type: 'paragraph', level: undefined, fieldKey: undefined, destination: '',
+    list: undefined });
 });
 
 test('a hostile or revoked proxy anywhere in the spec is a spec finding and throws nothing', () => {

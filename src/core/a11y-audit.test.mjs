@@ -126,6 +126,16 @@ test('plants catch positive tab stops that jump ahead of positive or default sto
   }
 });
 
+test('bound display and editable, required, and readonly inputs preserve their field semantics', () => {
+  const doc = { blocks: [
+    input('edit'),
+    { id: 'code', type: 'input', ariaLabel: 'Reference code', readonly: true, binding: { field: 'contact.code' } },
+    { id: 'display', type: 'field-bound', binding: { field: 'contact.email' } },
+    { id: 'unbound', type: 'input', label: 'First name' },
+  ] };
+  expectIssues(doc, [], { schema });
+});
+
 test('plants catch invalid and absent binding keys', () => {
   const view = (binding) => ({ blocks: [{ id: 'field', type: 'field-bound', binding }] });
   for (const binding of [undefined, {}, { field: ' ' }, { field: 'contact.__proto__.email' }])
@@ -149,6 +159,21 @@ test('plants catch lost labels, malformed flags, and mismatched field semantics'
   for (const [properties, code] of planted) {
     expectIssues({ blocks: [input('edit', properties)] }, [['edit', code]], { schema });
   }
+});
+
+test('findings are sorted repeatably and the audit accepts frozen input', () => {
+  const doc = Object.freeze({
+    blocks: Object.freeze([
+      Object.freeze(action('z', { text: ' ', tabIndex: -1 })),
+      Object.freeze(heading('a', 4, '')),
+    ]),
+  });
+  const opts = Object.freeze(/** @type {const} */ ({ surface: 'mail', requireH1: true }));
+  expectIssues(doc, [
+    [null, 'missing-h1'], ['a', 'empty-heading'], ['a', 'skipped-heading-level'],
+    ['z', 'keyboard-unreachable'], ['z', 'unlabelled-control'],
+  ], opts);
+  assert.deepEqual(auditUniversalA11y(doc, opts), auditUniversalA11y(structuredClone(doc), { ...opts }));
 });
 
 test('empty and malformed input produces findings', () => {

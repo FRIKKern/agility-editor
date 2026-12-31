@@ -78,6 +78,19 @@ test('on a no everything stays in the text, with the reason, and can be sent aga
   });
 });
 
+test('on a no to Enter with nothing written after it, the text is as it was', async (t) => {
+  for (const at of [18, 7]) {
+    const me = await slow(t);
+    await me.open('p1');
+    await me.type('!');
+    me.box().setSelectionRange(at, at);
+    await me.key('Enter');
+    me.fail('no');
+    await me.answer();
+    deepEqual(me.caret(), ['p1', 'Another paragraph!', at, at]);
+  }
+});
+
 test('Enter in the middle of a text: the letters stand before its last half, on a yes and on a no', async (t) => {
   for (const well of [true, false]) {
     const me = await slow(t);
@@ -134,6 +147,17 @@ test('no to the second paragraph: the first is on the page, and the rest is in t
   await later();
   deepEqual([me.texts(), me.boxes()], [['Draft', 'Another paragraph!'], ['One\nTwo']]);
   match(me.said(), /not saved/);
+});
+
+test('Enter, words and Escape before the answer: the words are stored too', async (t) => {
+  const me = await slow(t);
+  await me.open('p1');
+  await me.type('!');
+  await me.key('Enter');
+  await me.type('New');
+  await me.key('Escape');
+  await me.all();
+  deepEqual([me.texts(), me.boxes()], [['Draft', 'Another paragraph!', 'New'], []]);
 });
 
 test('Escape, and then Enter and words before the answer: they are a new paragraph, also when the author leaves',

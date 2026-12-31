@@ -89,6 +89,22 @@ test('uses explicit reading order when present and detects authored moves withou
   assert.deepEqual(findings(buildSurfaceDiff(checkpoint, candidate).comparisons[1]), findings(email));
 });
 
+test('keeps additions and removals visible without calling a shift of shared blocks a reorder', () => {
+  const candidate = stage();
+  candidate.tui.blocks.splice(0, 1, { id: 'arrival', prose: 'Doors open soon.', bindings: [], visual: {} });
+  const [, , tui] = buildSurfaceDiff(stage(), candidate).comparisons;
+  assert.deepEqual(tui.blocks.map(({ id, checkpoint, candidate }) => [id, checkpoint?.id, candidate?.id]), [
+    ['intro', 'intro', undefined], ['details', 'details', 'details'], ['visit', 'visit', 'visit'],
+    ['arrival', undefined, 'arrival'],
+  ]);
+  assert.equal(tui.blocks[0].candidate, null);
+  assert.equal(tui.blocks[3].checkpoint, null);
+  assert.deepEqual(findings(tui), [['missing-block', 'intro', undefined], ['added-block', 'arrival', undefined]]);
+  assert.equal(statuses(tui)['block-identity'], 'failed');
+  assert.equal(statuses(tui)['reading-order'], 'passed');
+  assert.deepEqual(tui.visualDeltas, []);
+});
+
 test('blocks exact prose edits, additions and erasure alongside legitimate visual changes', () => {
   const candidate = stage();
   const [intro, details, visit] = candidate.web.blocks;

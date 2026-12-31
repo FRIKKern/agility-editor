@@ -132,6 +132,25 @@ cases('nothing written: nothing is said until the first letter', async (me) => {
   me.untouched();
 }, APP);
 
+cases('typed back to what it was, it is over, and written again it isn’t read out again', async (me) => {
+  await me.open('p1');
+  const box = me.box(), was = box.value;
+  const put = async (/** @type {string} */ value) => {
+    box.value = value;
+    box.dispatchEvent(new view.Event('input', { bubbles: true }));
+    await heard();
+  };
+  await put('Other words');
+  await me.lock();
+  await put(was);
+  ok(!me.bar().includes(SAID));
+  await put('');
+  ok(me.bar().includes(ONLY), 'no words are there, and that isn’t said');
+  await put('Third');
+  deepEqual([me.bar(), me.times()], [[SAID], 1]);
+  me.untouched();
+});
+
 cases('finished while it is locked, the text says it itself, and the bar doesn’t say it twice', async (me) => {
   await me.open('p1');
   await me.type('!');

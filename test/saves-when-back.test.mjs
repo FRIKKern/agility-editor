@@ -289,6 +289,23 @@ test('an open text keeps its words, its cursor and focus through a try, and goes
   await good(p, ['Draft mine', `${SECOND} half!`]);
 });
 
+test('a field in the panel keeps its words and focus through a try', async (t) => {
+  const p = await open(t);
+  await p.fail();
+  p.editor.focusBlock('p1');
+  await settled();
+  const field = p.field('text');
+  ok(field, 'there is a field');
+  field.focus();
+  await p.type(' more');
+  field.setSelectionRange(2, 4);
+  await p.wait(5 * S);
+  await p.s.settle();
+  equal(p.stored()[0], 'Draft mine');
+  deepEqual([p.at() === field, field.isConnected, field.readOnly, field.disabled, field.value, field.selectionStart,
+    field.selectionEnd], [true, true, false, false, `${SECOND} more`, 2, 4]);
+});
+
 test('“Edit paragraph” keeps its words and focus through a try that ends in a conflict', async (t) => {
   const p = await open(t);
   await p.fail();
@@ -371,6 +388,20 @@ function scrolls(t) {
   prototype.scrollIntoView = function () { note(this); };
   return seen;
 }
+
+test('Retry save is refused, and the page’s own try works: focus goes to the block, nothing scrolls', async (t) => {
+  const p = await open(t);
+  await p.fail();
+  await p.retry();
+  await p.s.answer('before');
+  ok(p.byId('retry-save').contains(p.at()), 'focus is still on the button');
+  const seen = scrolls(t); // The author scrolls on, and presses nothing.
+  await p.wait(5 * S);
+  await p.s.settle();
+  equal(p.byId('retry-save').hidden, true);
+  deepEqual([p.at().dataset.blockId, seen], ['h1', []]);
+  await good(p, ['Draft mine', SECOND]);
+});
 
 test('the author’s own Retry save works: focus goes to the block, and it is scrolled to', async (t) => {
   const p = await open(t);

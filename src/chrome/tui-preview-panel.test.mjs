@@ -275,3 +275,26 @@ test('reports empty and invalid previews and renders sparse data', () => {
   deepEqual([p.pre.textContent, p.pre.hidden, p.pre.tabIndex], ['', true, -1]);
   deepEqual([p.summary.textContent, p.summary.hidden, p.disabled(next)], ['', true, true]);
 });
+
+test('destroy detaches before clearing and leaves reattached controls inert', (t) => {
+  const p = mount();
+  p.sync({ section });
+  const remove = t.mock.method(p.element, 'remove', () => {
+    equal(p.summary.textContent, 'Block 1 of 3: Trail guide');
+    equal(p.status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
+    MockElement.prototype.remove.call(p.element);
+  });
+  p.destroy();
+  p.destroy();
+  equal(remove.mock.callCount(), 1);
+  remove.mock.restore();
+  equal(p.element.isConnected, false);
+  deepEqual([p.summary.textContent, p.status.textContent], ['', '']);
+  p.root.append(p.element);
+  p.sync({ section });
+  p.columns('120');
+  p.click(next);
+  equal(p.key('ArrowDown'), false);
+  deepEqual(p.calls, []);
+  equal(p.pre.textContent, '');
+});

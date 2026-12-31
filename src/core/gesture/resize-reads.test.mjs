@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { startResize, updateResize, endResize } from './resize.js';
 import { snapshot } from '../../geometry/snapshot.js';
 
-const isArray = Array.isArray;
+const describe = Object.getOwnPropertyDescriptor, define = Object.defineProperty, isArray = Array.isArray;
 const SavedError = Error, isNaN = Number.isNaN;
 const m = snapshot({ left: 0, cols: Array(8).fill(100), rows: Array(6).fill(40), columnGap: 20, rowGap: 10 });
 /** @returns {any} */
@@ -20,6 +20,23 @@ const section = () => ({
 const east = () => startResize(section(), 'wide', 'b1', 'e', { x: 580, y: 140 }, m);
 /** @returns {any} */
 const corner = () => startResize(section(), 'wide', 'b1', 'se', { x: 580, y: 140 }, m);
+const derived = () => ({ b1: { area: [1, 1, 3, 9] } });
+
+/** Runs `fn` with each [obj, key, value] set, then puts back what was there, an array's length too.
+ * @param {[any, PropertyKey, unknown][]} list @param {() => any} fn @returns {any} */
+function patched(list, fn) {
+  if (list.length === 0) return fn();
+  const obj = list[0][0], key = list[0][1], value = list[0][2];
+  const was = describe(obj, key), length = isArray(obj) ? describe(obj, 'length') : undefined;
+  define(obj, key, { value, writable: true, configurable: true });
+  try {
+    return patched(list.slice(1), fn);
+  } finally {
+    if (was) define(obj, key, was);
+    else delete obj[key];
+    if (length) define(obj, 'length', length);
+  }
+}
 
 /** A proxy that counts every get and own-property read per key. @param {object} target */
 function counted(target) {
@@ -40,6 +57,28 @@ const thrower = () => /** @type {any} */ (new Proxy([], {
 }));
 const revoked = () => { const r = Proxy.revocable([], {}); r.revoke(); return /** @type {any} */ (r.proxy); };
 const none = [NaN, NaN, NaN, NaN];
+
+test('a prototype gives a pull no Alt, no Shift, no floor, no derived boxes and no column edge', () => {
+  const alt = patched([[Object.prototype, 'alt', true]], () => updateResize(east(), { x: 710, y: 140 }).target);
+  const shift = patched([[Object.prototype, 'shift', true]], () => updateResize(corner(), { x: 710, y: 160 }).target);
+  const floor = patched([[Object.prototype, 'leastCols', 3]], () => east().leastCols);
+  const kept = patched([[Object.prototype, 'derived', derived()]], east);
+  const width = patched([[Array.prototype, 20, 1000]],
+    () => updateResize({ ...east(), leastCols: 20 }, { x: 710, y: 140 }).ghost.width);
+  let sets = 0;
+  define(Object.prototype, 'target', { configurable: true, set() { sets++; } });
+  try {
+    updateResize(east(), { x: 710, y: 140 });
+  } finally {
+    delete /** @type {any} */ (Object.prototype).target;
+  }
+  assert.deepEqual([alt, shift, floor], [[2, 3, 4, 7], [2, 3, 4, 7], 1]);
+  assert.equal(Object.hasOwn(kept, 'derived'), false);
+  assert.ok(isNaN(width), `a column edge from Array.prototype drew the ghost ${width} wide`);
+  assert.equal(sets, 0);
+  assert.equal(Array.prototype.length, 0);
+  assert.equal(Object.hasOwn(Array.prototype, 20), false);
+});
 
 test('each (object, key) is read once per call, shared objects and lists too', () => {
   const pointer = counted({ x: 580, y: 140 }), opts = counted({ leastCols: 1 });

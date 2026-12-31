@@ -48,6 +48,18 @@ test('pressing Use a web address stops the photo on its way, before a letter is 
   assert.deepEqual([sources(i), at()], [[], 'src']);
 });
 
+test('a photo that lands takes the focus only from where it was chosen', async () => {
+  const stays = mount();
+  await stays.open(await stays.choose(picture(1)));
+  assert.equal(panel(stays).at(), 'alt', 'the empty description is next');
+  const i = mount(), at = await i.choose(picture(1)), { body } = i.window.document;
+  body.dispatchEvent(new i.window.Event('pointerdown', { bubbles: true })); // the empty ground, or a preview
+  await i.open(at);
+  assert.deepEqual([sources(i).length, panel(i).at()], [1, 'body']);
+  await i.open(await i.choose(picture(2)));
+  assert.equal(panel(i).at(), 'alt', 'the next one chosen is followed again');
+});
+
 test('each picture keeps its own old words, also after another one is changed', async () => {
   const i = mount(), { offers, press } = panel(i);
   i.set(START.map((block) => ({ ...block, caption: `By ${block.id}` })));

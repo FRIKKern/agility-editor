@@ -244,11 +244,19 @@ test('shows findings without selection controls when the callback is omitted', (
   assert.deepEqual(buttons(panel), []);
 });
 
-test('finds heading, keyboard and field problems', () => {
+test('uses editorial language for heading, keyboard and field findings', () => {
   const { sync, accessibility } = mount();
   sync({ doc: { schema: { fields: [] } }, section: { blocks: [
     { id: 'heading', type: 'heading', text: 'Guide', level: 9, binding: { field: 'missing' }, tabIndex: 1.5 },
     { id: 'input', type: 'input', readonly: 'yes', required: 'yes', binding: { field: '-' } },
   ] } });
-  assert.equal(messages(accessibility).length, 7);
+  assert.deepEqual(messages(accessibility), [
+    'This block uses a missing field. Choose an existing field.',
+    'Level must be 1 to 6.',
+    'Use a whole number for tab order.',
+    'Choose a valid field for this block.',
+    'Check whether people should be able to edit this field.',
+    'Check whether people need to fill in this field.',
+    'Give this form field a label.',
+  ]);
 });

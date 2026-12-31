@@ -171,6 +171,20 @@ test('focus that reaches the email after the 250 ms look fits the region to its 
   assert.deepEqual(seen(), FIT, 'in the email at last, as Shift+Tab also enters it without the region\'s focus');
 });
 
+test('a look that finds focus in the region cancels the pending one, which wipes no fit or ring later', (t) => {
+  const { document, window, region, frame, move, seen } = boxed(t);
+  move(region, region, 'focus');
+  move(region, region, 'focusin');
+  move(document.body, region, 'focusout', 100);
+  move(frame, window, 'blur', 100);
+  assert.deepEqual(seen(), FIT, 'in the email before the 250 ms look');
+  // Out of the email again, a pass over the body opens a fresh 250 ms: the first look, due at 250 ms, must not run.
+  move(document.body, window, 'focus', 100);
+  assert.deepEqual(seen(), { ...FIT, ringed: false }, 'at 300 ms, the fit kept while focus passes');
+  move(frame, window, 'blur', 1000);
+  assert.deepEqual(seen(), FIT, 'back in the email, and long after');
+});
+
 // Main run 49367770124: the ring was present and its top visible, but the dock cut its bottom.
 test('scrolling to a link inside the email leaves the ring whole when the dock observes focus first', async (t) => {
   const { document, window, box, region, frame, dispatch, move, seen, tick } = boxed(t);

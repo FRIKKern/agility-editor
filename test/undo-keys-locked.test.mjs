@@ -88,6 +88,19 @@ for (const [way, open] of Object.entries(OPEN)) {
   });
 }
 
+test('after the button has said it, a key says it in its place, and not beside it', async (t) => {
+  const p = await OPEN['Agility’s own page'](t);
+  p.editor.readOnly = true;
+  await settled();
+  const undo = /** @type {any} */ (view.document.querySelector(
+    '[data-slot=toolbar] ui-button[aria-label=Undo] [data-slot=button]'));
+  undo.click();
+  await settled();
+  deepEqual([p.line(), await p.times(LOCKED)], [LOCKED, 1]);
+  await p.key(undo, 'z', { ctrlKey: true });
+  deepEqual([p.line(), await p.times(LOCKED)], [LOCKED, 2], 'two presses, one line');
+});
+
 test('with nothing to redo, and no lock, the key says nothing', async (t) => {
   const p = await OPEN['Agility’s own page'](t), was = p.line();
   for (const from of [p.block, p.outside]) await p.key(from(), 'y', { ctrlKey: true });

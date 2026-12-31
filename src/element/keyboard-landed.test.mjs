@@ -63,6 +63,14 @@ test('Alt+Down twice moves the top heading two rows; held on, it passes the bloc
   assert.deepEqual(places(), { h1: [7, 2, 10, 12], p1: [1, 2, 4, 12], img: [1, 14, 5, 22], a1: [5, 2, 7, 8] });
 });
 
+test('a Space lift dropped two rows down lands there and says the overlap it makes', () => {
+  const { said, places, press } = mount('wide', 'h1');
+  press([{ key: ' ' }, { key: 'ArrowDown' }, { key: 'ArrowDown' }, { key: ' ' }]);
+  assert.equal(said.at(-1), `Dropped ${H}. Row 3, column 2. Lies under Paragraph. Undo takes it back.`);
+  assert.deepEqual(places().h1.slice(0, 2), named(said));
+  assert.deepEqual(places().p1, [4, 2, 7, 12]);
+});
+
 test('on a phone, Alt+Down on a block alone in its rows moves it onto the image, which stays', () => {
   const { ctrl, said, places } = mount('compact', 'p1');
   ctrl.handleKey(altDown);
@@ -111,6 +119,23 @@ test('Alt+Down on a block with another below it in other columns moves that bloc
     press([{ key: ' ' }, { key: 'ArrowDown' }, { key: ' ' }]);
     assert.deepEqual(places(), { ...BESIDE, h1: [2, 1, 3, 3] }, `${frame}: the drop moved only the heading`);
   }
+});
+
+test('a key that has nowhere to go says so in few words too, for a phone', () => {
+  /** @type {[string, any][]} */ const said = [];
+  const ctrl = createController({
+    getFrame: () => 'wide', isReadOnly: () => false, onRender() {}, onSyncChrome() {}, onSyncSelection() {},
+    onFocusSelected() {}, onEmit() {}, onSay: (text, how) => said.push([text, how?.short]), onPreview() {},
+  });
+  const page = createM1Page();
+  page.layout.frames.wide.places.h1.area = [1, 1, 2, 25];
+  ctrl.setSection(page);
+  ctrl.select(['h1']);
+  for (const [key, shiftKey] of /** @type {[string, boolean][]} */ ([['ArrowRight', true], ['ArrowUp', true],
+    ['ArrowUp', false], ['ArrowLeft', false]])) ctrl.handleKey({ key, shiftKey, altKey: true });
+  assert.deepEqual(said, [[`${H} is already as wide as it can go.`, 'Already as wide as it can go.'],
+    [`${H} is already 1 row tall.`, 'Already 1 row tall.'], [`${H} is already in row 1.`, 'Already in row 1.'],
+    [`${H} is already at the left edge.`, 'Already at the left edge.']]);
 });
 
 test('rows that close are left out where there is little room: by a key and by a drop with Space', () => {

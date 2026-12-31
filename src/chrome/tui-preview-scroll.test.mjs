@@ -160,6 +160,20 @@ test('moves the frame only as far as the focused pane needs', () => {
   equal(p.pre.scrollTop, (bottom + 1 - ROWS) * LINE, 'a pane below the box lands on its last line');
 });
 
+test('keeps the focused pane shown across width changes and read-only syncs', () => {
+  const p = mount();
+  p.sync({ section, readOnly: true, selectedBlockId: 'p13' });
+  assertShown(p);
+  for (const width of ['120', '100', '80']) {
+    p.columns(width);
+    assertShown(p);
+    ok(p.pre.textContent.split('\n').every((line) => line.length === Number(width)));
+  }
+  p.sync({ section, readOnly: true, selectedBlockId: 'p9' });
+  assertShown(p);
+  deepEqual(p.calls, []);
+});
+
 test('a re-sync of the same block and width keeps the reader\'s own scroll', () => {
   const p = mount();
   p.sync({ section, selectedBlockId: 'p9' });

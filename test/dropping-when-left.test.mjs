@@ -41,10 +41,12 @@ async function lifted(t) {
 
 /** Each way to leave it, and where the author is then. */
 /** @type {[string, (me: Lifted) => unknown, (me: Lifted) => unknown][]} */ const WAYS = [
+  ['left for a button outside, as Tab does', (me) => me.outside.focus(), (me) => me.outside],
+  ['left with focusBlock', (me) => me.editor.focusBlock('p2'), (me) => me.canvas.querySelector('[data-block-id=p2]')],
   ['dropped with Space, and an arrow at once', async (me) => { await me.key(' '); await me.key('ArrowDown'); },
     (me) => me.canvas.querySelector('[data-block-id=p1]')]];
 
-for (const [way, leave, at] of WAYS) {
+for (const [way, leave, at] of WAYS.slice(2)) {
   const there = (/** @type {Lifted} */ me) => equal(me.box().closest('[data-block-id], button'), at(me));
 
   test(`${way}: a yes after 300 ms`, async (t) => {
@@ -69,6 +71,16 @@ for (const [way, leave, at] of WAYS) {
     equal(me.editor.section.layout.frames.wide.places.h1.area[1], 5, 'it is where it was');
     deepEqual(me.texts(), was.map(({ text }) => text));
     there(me);
+  });
+}
+
+for (const [way, leave] of WAYS) {
+  test(`${way}: an answer that is there at once is all that is said`, async (t) => {
+    const me = await lifted(t);
+    me.editor.accept = async () => ({ rev: '7' });
+    await leave(me);
+    await later(300);
+    deepEqual(me.ever, [DROPPED]);
   });
 }
 

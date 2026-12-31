@@ -90,6 +90,49 @@ for (const [items, item] of ONE) {
   });
 }
 
+test('when the item moves and the note says the same, its Show stays, and leads to where the item is now', (t) => {
+  const i = open(t, [MINE, 'Second point', LAST]), show = i.inNote(LIST), said = i.note.textContent;
+  i.editor.apply({ op: 'patch-block', id: i.list, set: { items: [MINE, LAST, 'Second point'] } });
+  deepEqual(i.block(i.list).items, [MINE, LAST, 'Second point']);
+  show.focus();
+  i.save();
+  equal(i.note.textContent, said);
+  equal(i.inNote(LIST), show, 'the note is not written again');
+  equal(i.doc.activeElement, show, 'so its Show keeps the focus');
+  deepEqual(i.land(show), ['Item 3', 'Second point']);
+});
+
+const FIRST = 'List “First point” still says its starter words.';
+
+test('an item removed and written again in a new row is found there', (t) => {
+  const i = open(t, ['First point', MINE]);
+  i.select(i.list);
+  i.press('Details');
+  i.key(i.rows()[0], 'Enter');
+  i.press('Remove item 1');
+  deepEqual(i.words(), ['', MINE]);
+  i.put(0, 'First point');
+  /** @type {HTMLElement} */ (i.doc.activeElement).blur();
+  deepEqual(i.words(), i.block(i.list).items, 'the panel says what the page says');
+  equal(i.steps.length, 0, 'so nothing went into the page');
+  i.everyShow(FIRST, ['Item 1', 'First point']);
+});
+
+test('a row that was emptied, and stays while the focus is in it, is not counted', (t) => {
+  const i = open(t, [MINE, 'Second point', LAST]);
+  i.select(i.list);
+  i.press('Details');
+  i.put(0, '');
+  const remove = i.button('Remove blank item 1');
+  remove.tabIndex = 0; // as BarkUI makes it
+  remove.focus();
+  equal(i.doc.activeElement, remove);
+  deepEqual(i.block(i.list).items, ['Second point', LAST], 'the item is gone from the page');
+  deepEqual(i.words(), ['', 'Second point', LAST], 'and its row is left');
+  i.save();
+  i.everyShow('List “Second point” still says its starter words.', ['Item 1', 'Second point']);
+});
+
 test('changes that can’t go into the page yet: Show finds the item where it stands in the panel', (t) => {
   const i = open(t, [MINE, 'Second point', LAST]);
   i.editor.apply({ op: 'patch-block', id: i.list, set: { ordered: true } });

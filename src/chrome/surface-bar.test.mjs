@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { SHELL_PROFILES } from '../core/shell-profile.js';
 import { createTasteJournal, recordTasteIteration } from '../history/taste-journal.js';
+import { TASTE_PRESETS } from '../ops/taste-presets.js';
 import { createSurfaceBar } from './surface-bar.js';
 
 /** @template T @param {T} data @returns {T} */
@@ -88,6 +90,29 @@ function mount({ upgraded = true, onPresetChange } = {}) {
   const [indicator, ...items] = control.children;
   return { sync, control, select, status, indicator, items, calls };
 }
+
+test('builds named BarkUI controls with the supported surface IDs and preset labels', () => {
+  const { control, select, status, indicator, items } = mount();
+  assert.equal(control.tag, 'ui-segmented-control');
+  assert.equal(control.getAttribute('aria-label'), 'Preview surface');
+  assert.equal(indicator.tag, 'ui-segmented-control-indicator');
+  assert.deepEqual(items.map((item) => item.getAttribute('value')), SHELL_PROFILES['page-builder'].previewTargets);
+  assert.deepEqual(items.map((item) => item.tag), Array(3).fill('ui-segmented-control-item'));
+  assert.deepEqual(items.map((item) => item.textContent), ['Web', 'Email', 'Terminal']);
+  assert.equal(select.tag, 'ui-select');
+  assert.equal(select.getAttribute('aria-label'), 'Style preset');
+  const trigger = select.firstElementChild;
+  assert.equal(trigger.tag, 'ui-select-trigger');
+  assert.equal(trigger.firstElementChild.tag, 'button');
+  assert.equal(trigger.firstElementChild.getAttribute('data-slot'), 'select-trigger');
+  assert.equal(trigger.firstElementChild.getAttribute('aria-label'), 'Style preset');
+  const options = /** @type {{ items: { value: string, label: string }[] }} */ (/** @type {unknown} */ (select)).items;
+  assert.deepEqual(options.map(({ value }) => value), Object.keys(TASTE_PRESETS));
+  assert.deepEqual(options.map(({ label }) => label), ['Editorial', 'Feature', 'Compact']);
+  assert.equal(status.getAttribute('aria-live'), 'polite');
+  assert.deepEqual([control.value, select.value], ['web', 'editorial']);
+  assert.equal(status.textContent, 'Showing the Web page.');
+});
 
 test('seeds values in attributes before BarkUI upgrades', () => {
   const { control, select, sync } = mount({ upgraded: false });

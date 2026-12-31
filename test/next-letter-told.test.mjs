@@ -198,6 +198,17 @@ test('an app says no to the Undo: the row goes on, and is not read out again', a
   deepEqual(letters(heard), ['“q']);
 });
 
+test('a screen reader hears the first letter, and not each one', async (t) => {
+  const me = await own(t);
+  await deleted(me);
+  const heard = hears(t);
+  await slowly(me, 'qwe');
+  const all = heard.join('\n');
+  equal(all.match(/was not written/g)?.length, 1, all);
+  match(all, /“q” was not written/);
+  equal(note(), unwritten('“qwe”'));
+});
+
 test('a space first, a dead key, a composed letter and many letters', async (t) => {
   const me = await own(t);
   await deleted(me);

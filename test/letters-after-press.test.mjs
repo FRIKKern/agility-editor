@@ -85,6 +85,20 @@ for (const id of [PICTURE]) {
   });
 }
 
+test('on a locked page the reason stays, and no letter is told to press Enter', async (t) => {
+  const me = await open(t);
+  me.editor.readOnly = true;
+  await quiet();
+  await me.press('p1');
+  equal(me.note(), 'This page can’t be edited now.');
+  await me.key('Z');
+  await me.paste('Two words');
+  equal(me.note(), 'This page can’t be edited now.');
+  await me.press(PICTURE);
+  await me.key('Z');
+  doesNotMatch(me.note(), /press Enter/);
+});
+
 test('the page is locked after the press: no letter, and nothing pasted, is told to press Enter', async (t) => {
   const me = await open(t);
   await me.press(PICTURE);
@@ -111,6 +125,25 @@ for (const [platform, key, how, named] of /** @type {[string, string, object, bo
   equal(me.note(), named ? said(key) : '');
   await me.key('Z');
   equal(me.note(), said(named ? `${key}Z` : 'Z'), 'the letter after it is named');
+});
+
+test('Alt with an arrow or a letter, in a window without a navigator: nothing throws or is said', async (t) => {
+  const me = await open(t), had = Object.getOwnPropertyDescriptor(view, 'navigator') ?? {};
+  /** @type {string[]} */ const thrown = [];
+  // The window hears of what a listener throws. Whoever sends the key doesn't.
+  const hear = (/** @type {any} */ ev) => { thrown.push(ev.message); };
+  await me.press(PICTURE);
+  view.addEventListener('error', hear);
+  Object.defineProperty(view, 'navigator', { configurable: true, value: undefined });
+  t.after(() => {
+    view.removeEventListener('error', hear);
+    Object.defineProperty(view, 'navigator', had);
+  });
+  await me.key('ArrowUp', { altKey: true });
+  await me.key('f', { altKey: true });
+  deepEqual(thrown, []);
+  doesNotMatch(me.note(), /was not written/);
+  await me.settle();
 });
 
 for (const way of ['a click']) {

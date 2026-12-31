@@ -237,6 +237,15 @@ async function mounted(t, held = false) {
 const ends = (/** @type {Promise<any>} */ saving) => saving.then(() => 'saved', ({ message }) => message);
 const HEARD = ['draft', 'read'], MADE = [...HEARD, 'rehearsal', 'first'];
 
+test('SDK: the next call after the message is sent, whoever makes it: no button and no key is needed', async (t) => {
+  const { server, app, write, draft } = await mounted(t);
+  write('My words');
+  assert.equal(await ends(app.save()), AGAIN);
+  assert.deepEqual([steps(server), draft()], [HEARD, undefined]);
+  assert.equal(await ends(app.save()), 'saved');
+  assert.deepEqual([steps(server), draft()], [MADE, 'My words']);
+});
+
 test('SDK: saves that wait while the first is refused hear the same, and make no draft', async (t) => {
   const { server, app, write, reading, go, draft } = await mounted(t, true);
   write('First');

@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { backToProof } from './show-label.js';
 import { mountSurfaceParity } from './surface-parity.js';
+import { richLetterSection } from '../../test-support/rich-letter-page.mjs';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 
@@ -44,6 +45,30 @@ test('Email and Terminal Show buttons share one rule: a short visible label, the
     ['Image', 'Show Image', 'Show Image on the Web canvas'],
     [CUT, 'Show Start with a shape…', `Show ${CUT} on the Web canvas`],
   ]);
+});
+
+test('Terminal\'s one stacking note names each group by the words its blocks\' Show buttons use', async () => {
+  const { document } = new JSDOM(`<!doctype html><div data-slot="agility-surface-bar"><ui-segmented-control
+    aria-label="Preview surface"></ui-segmented-control></div>${['mail-preview', 'tui-preview'].map((id) =>
+    `<section id="${id}"><p role="status"></p></section>`).join('')}`).window;
+  const region = (/** @type {string} */ id) => ({ region: /** @type {HTMLElement} */ (document.getElementById(id)) });
+  const parity = mountSurfaceParity(/** @type {HTMLElement} */ (document.querySelector('[data-slot]')),
+    { email: region('mail-preview'), tui: region('tui-preview') }, () => {});
+  parity.sync(richLetterSection());
+  await parity.settled();
+  const rows = [...document.querySelectorAll('#tui-preview li')];
+  const notes = rows.filter((li) => /side by side/.test(li.textContent ?? ''));
+  deepEqual(notes.map((li) => [li.querySelector(':scope > span')?.textContent, li.querySelector('ui-button')]), [[
+    'Web places these side by side; here they stack in one column: “Read the full issue” and “Add to calendar”; '
+    + '“The east beds on Monday.” and “This month on the plots”; “42, plots tended”, “3.1 t, compost made” and '
+    + '“18, new members”; “See the plots” and “Past letters”.', null]]);
+  // The image row and its button name the block alike: the caption, cut short on the button.
+  const image = rows.find((li) => li.textContent?.startsWith('The east beds'));
+  deepEqual([image?.querySelector(':scope > span')?.textContent,
+    image?.querySelector('[data-slot=button]')?.textContent],
+  ['The east beds on Monday — Shown as a text stand-in.', 'Show The east beds on Monday.']);
+  equal(image?.querySelector('ui-button')?.getAttribute('aria-label'),
+    'Show The east beds on Monday on the Web canvas');
 });
 
 test('Back to Proof brings the entire Show button back into the window', () => {

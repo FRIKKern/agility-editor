@@ -50,6 +50,30 @@ test('Escape says the block is put back, where it started', () => {
   assert.deepEqual(area(ctrl, 'p1'), [4, 2, 7, 12]);
 });
 
+test('Alt+Down onto another block says the overlap when it happens, and the move stands as with a mouse drag', () => {
+  const { ctrl, said } = mount();
+  ctrl.handleKey(altDown);
+  assert.deepEqual(said, ['Row 5, column 2.'], 'one row down still clears the action');
+  ctrl.handleKey(altDown);
+  assert.equal(said.length, 2);
+  assert.match(said[1], /^Row 6, column 2\. /);
+  assert.match(said[1], OVERLAP);
+  ctrl.finishKeyRun();
+  assert.deepEqual(area(ctrl, 'p1'), [6, 2, 9, 12]);
+});
+
+test('a lifted move onto another block says the overlap too, and a resize says its size', () => {
+  const { ctrl, said } = mount();
+  ctrl.handleKey(space);
+  ctrl.handleKey({ key: 'ArrowDown' });
+  ctrl.handleKey({ key: 'ArrowDown' });
+  assert.match(said.at(-1) ?? '', OVERLAP);
+  ctrl.handleKey(space);
+  said.length = 0;
+  ctrl.handleKey({ key: 'ArrowLeft', shiftKey: true });
+  assert.deepEqual(said, ['9 columns wide, 3 rows tall.'], 'a resize that keeps the overlap does not say it again');
+});
+
 // Window 8 (PR 487) left out 4: moving a block past others said an overlap on every key until it was clear.
 test('moved past three blocks, the overlap is said once as it begins and once as it ends', () => {
   const { ctrl, said } = mount('compact');

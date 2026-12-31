@@ -3,7 +3,7 @@
 // app hasn't said no. (test/lines-stay-lines.test.mjs has the no.)
 import { deepEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { later, slow } from '../test-support/slow-app.mjs';
+import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
 
 const LAST = 'The first boats go out.';
 const BODY = { id: 'p1', type: 'paragraph', text: LAST };
@@ -11,6 +11,7 @@ const TITLE = { id: 'h1', type: 'heading', level: 1, heading: 'Net' };
 const PIER = { id: 'h1', type: 'figure', src: 'https://a.example/a.png', alt: 'A pier', caption: 'Net' };
 /** @type {[string, any[], string[]][]} the page, and the words over the text it is about */
 const PAGES = [['a paragraph', [{ id: 'h1', type: 'paragraph', text: 'Net' }, BODY], []],
+  ['the title', [TITLE, BODY], []], ['a heading', [{ ...TITLE, level: 2 }, BODY], []],
   ['a caption', [{ ...TITLE, id: 'h0', heading: 'Top' }, PIER, BODY], ['Top']]];
 
 /** `Nets` and `xy` on a line below it, Enter once more and Escape, all before the first answer. That one is yes, and
@@ -30,7 +31,7 @@ async function finished(t, blocks = PAGES[0][1], enters = 1) {
 /** @param {any} me */ async function yes(me) { await me.answer(); await later(); }
 /** @param {any} me */ async function no(me) { me.fail('no'); await yes(me); me.fail(''); }
 
-for (const [name, blocks, over] of PAGES) {
+for (const [name, blocks, over] of [PAGES[0], PAGES[3]]) {
   test(`below ${name}: letters after Escape on the empty line are a text of their own`, async (t) => {
     for (const enters of [1, 4]) for (const letters of ['q', 'e\u0301👩‍💻 å']) {
       const me = await finished(t, blocks, enters);
@@ -43,6 +44,43 @@ for (const [name, blocks, over] of PAGES) {
     }
   });
 }
+
+for (const [name, blocks, over] of PAGES) {
+  test(`${name}: the same right below it, when letters came after a first Escape`, async (t) => {
+    const me = await slow(t, blocks);
+    await me.open('h1');
+    await me.type('s');
+    await me.key('Escape');
+    await me.type('!');
+    await me.key('Enter');
+    await me.key('Escape');
+    await yes(me);
+    await me.type('q');
+    await yes(me);
+    deepEqual([me.texts(), me.boxes()], [[...over, 'Nets!', LAST], ['q']]);
+    await me.key('Escape');
+    await me.all();
+    deepEqual([me.texts(), me.boxes()], [[...over, 'Nets!', 'q', LAST], []]);
+  });
+}
+
+test('Enter, Escape, or going elsewhere after the letters', async (t) => {
+  for (const how of ['Enter', 'Escape', 'elsewhere']) {
+    const me = await finished(t);
+    await me.type('q');
+    if (how === 'elsewhere') {
+      const button = view.document.createElement('button');
+      view.document.body.append(button);
+      button.focus();
+      await quiet();
+    } else await me.key(how);
+    if (how === 'Enter') await me.type('r');
+    await me.all();
+    deepEqual(me.boxes(), how === 'Enter' ? ['r'] : [], how);
+    if (how === 'Enter') await me.ends();
+    deepEqual(me.texts(), ['Nets', 'xy', 'q', ...(how === 'Enter' ? ['r'] : []), LAST], how);
+  }
+});
 
 test('the app says no to the line above: both stay, and are sent again apart', async (t) => {
   for (const early of [true, false]) {
@@ -93,7 +131,7 @@ test('the page is replaced with somebody else\'s meanwhile: the letters are name
 
 // As before.
 test('without a letter nothing opens, and no empty paragraph comes', async (t) => {
-  for (const [name, blocks, over] of PAGES) {
+  for (const [name, blocks, over] of [PAGES[0], PAGES[3]]) {
     const me = await finished(t, blocks);
     await me.all();
     deepEqual([me.texts(), me.boxes()], [[...over, 'Nets', 'xy', LAST], []], name);

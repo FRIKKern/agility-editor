@@ -31,6 +31,18 @@ function editing(t) {
   return { ...page, form, box, link, note, write, mark, shown: () => editor.querySelector('[data-block-id=p1] p') };
 }
 
+test('Italic speaks twice when the second selection is partly italic, then announces removal', t => {
+  const { mark, shown } = editing(t);
+  const one = mark('Italic', 0, 3);
+  equal(shown().querySelector('em').textContent, 'One');
+  const both = mark('Italic', 0, 7);
+  equal(shown().querySelector('em').textContent, words);
+  const off = mark('Italic', 0, 7);
+  equal(shown().querySelector('em'), null);
+  equal(shown().textContent, words);
+  deepEqual([one, both, off], ['Italics applied.', 'Italics applied for this selection.', 'Italics removed.']);
+});
+
 test('Apply link distinguishes a new address, the same address, removal and an already plain selection', t => {
   const { mark, shown, write, link, note } = editing(t);
   write(link, href);
@@ -138,6 +150,25 @@ test('new words that come as the caret returns to the box get no result from the
   equal(shown().textContent, 'Two');
   equal(shown().querySelector('em'), null);
   equal(said.textContent, '');
+});
+
+test('words written as the caret returns to the box get no result, and the next press and typing work as before', t => {
+  const { box, mark, note, write, shown } = editing(t);
+  let came = 0;
+  box.addEventListener('focus', () => {
+    came++;
+    write(box, 'New day');
+  }, { once: true });
+  const during = mark('Italic', 4, 7);
+  equal(came, 1);
+  equal(box.value, 'New day');
+  equal(shown().textContent, 'New day');
+  equal(shown().querySelector('em'), null);
+  equal(during, '');
+  equal(mark('Italic', 4, 7), 'Italics applied.');
+  equal(shown().querySelector('em').textContent, 'day');
+  write(box, 'New days');
+  equal(note.textContent, '');
 });
 
 /** Cancel dropped “Added”. The form is open again, and says that it added https:// to an address. */

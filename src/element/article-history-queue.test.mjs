@@ -59,6 +59,18 @@ for (const host of ['Core', 'standalone']) {
     assert.deepEqual(steps(keys), ['move', 'undo', 'redo', 'undo']);
   });
 
+  test(host + ' Escape cancels only requests still waiting, including mixed history', async t => {
+    const keys = await hold(t);
+    move(keys);
+    undo(keys);
+    redo(keys);
+    keys.key('Escape');
+    waits(keys, host, /cancelled.*undo.*redo/i);
+    await finish(keys);
+    assert.deepEqual(steps(keys), host === 'Core' ? ['move'] : ['move', 'undo', 'redo']);
+    assert.equal(order(keys), 'p1,h1,img,a1');
+  });
+
   test(host + ' holding Undo through nine repeats submits only one inverse', async t => {
     const keys = await hold(t, 6);
     for (const dir of ['Down', 'Down', 'Down', 'Up', 'Up']) {

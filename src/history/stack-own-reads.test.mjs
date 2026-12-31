@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createStack, HistoryError, PERSON } from './stack.js';
-import { coalesceTyping } from './batch.js';
+import { coalesceTyping, runTransaction } from './batch.js';
 
 /** Numbers as sections: an op adds itself, and its inverse takes it away. */
 const apply = (/** @type {any} */ section, /** @type {any} */ op) => ({ section: section + op, inverse: -op });
@@ -105,4 +105,17 @@ test('typing takes no window, actor, label or selection from Object.prototype', 
     assert.deepEqual(h.steps().map(({ label, actor, after }) => ({ label, actor, after })),
       [{ label: 'Typed', actor: PERSON, after: null }, { label: 'Typed', actor: PERSON, after: null }]);
   });
+});
+
+test('typing refuses unreadable options and edits as a HistoryError, and never runs a getter', () => {
+  let ran = 0;
+  const h = createStack({ apply });
+  for (const bad of [throwing(), revoked(), { get apply() { ran++; return apply; } }])
+    assert.throws(() => coalesceTyping(h, /** @type {any} */ (bad)), HistoryError);
+  const typing = coalesceTyping(h, { apply });
+  for (const bad of [throwing(), revoked(), { blockId: 'b', field: 'f', at: 0, get actor() { ran++; return 'x'; } }])
+    assert.throws(() => typing.update(0, 1, /** @type {any} */ (bad)), HistoryError);
+  assert.equal(ran, 0);
+  assert.equal(h.isOpen(), false);
+  assert.equal(runTransaction(h, 0, 'after', [1]).section, 1);
 });

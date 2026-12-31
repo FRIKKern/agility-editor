@@ -71,6 +71,17 @@ test('Escape completes an address that is typed, and leaves a stored one as it i
   }
 });
 
+test('Escape in Alt text asks for a description again where the picture has none', async (t) => {
+  const i = panelPage(t, { img: { src: '/pier.png', alt: '' } });
+  i.select('img');
+  match(await i.said(), /^This picture has no description yet/);
+  i.type('alt', 'A pier');
+  equal(await i.said(), '');
+  i.type('alt', '');
+  i.key(i.box('alt'), 'Escape');
+  match(await i.said(), /^This picture has no description yet/);
+});
+
 test('with the form open one wrong field holds back the others, as before', (t) => {
   const i = panelPage(t);
   i.select('h1');

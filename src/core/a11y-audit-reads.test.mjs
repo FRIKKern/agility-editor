@@ -42,6 +42,15 @@ test('a key planted on Object.prototype is never read', () => {
   assert.deepEqual(read, []);
 });
 
+test('getters and setters on the view or options never run', () => {
+  let ran = 0;
+  const trap = { get() { ran += 1; return 'Shown'; }, enumerable: true, configurable: true };
+  const block = Object.defineProperty({ id: 'pic', type: 'image' }, 'alt', trap);
+  const opts = Object.defineProperty({}, 'surface', trap);
+  assert.deepEqual(codes({ blocks: [block] }, opts), ['pic:missing-alt']);
+  assert.equal(ran, 0);
+});
+
 test('a list whose length lies, holds extra keys or a getter item is no list', () => {
   const good = { id: 'go', type: 'button', text: 'Go' };
   const hiding = new Proxy([{}], { get: (t, k) => (k === 'length' ? 0 : Reflect.get(t, k)) });
@@ -69,6 +78,21 @@ test('revoked and throwing proxies are unreadable, never a raw TypeError', () =>
   assert.deepEqual(codes({ blocks: [{ id: 'go', type: 'button', text: 'Go' }] }, proxy), []);
 });
 
+test('each object is described once, even when shared', () => {
+  /** @type {Record<string, number>} */ const seen = {};
+  const counted = (/** @type {object} */ target, /** @type {string} */ name) => new Proxy(target, {
+    getOwnPropertyDescriptor(t, k) {
+      seen[`${name}.${String(k)}`] = (seen[`${name}.${String(k)}`] ?? 0) + 1;
+      return Reflect.getOwnPropertyDescriptor(t, k);
+    },
+  });
+  const shared = counted({ id: 'go', type: 'button', text: 'Go' }, 'block');
+  const doc = counted({ blocks: counted([shared, shared], 'list') }, 'doc');
+  auditUniversalA11y(doc);
+  assert.ok(Object.keys(seen).length > 0);
+  for (const [key, count] of Object.entries(seen)) assert.equal(count, 1, key);
+});
+
 test('cycles and deep or shared chains stop at the depth cap without throwing', () => {
   /** @type {Node} */ const loop = { id: 'loop', type: 'section' };
   loop.blocks = [loop];
@@ -85,4 +109,12 @@ test('cycles and deep or shared chains stop at the depth cap without throwing', 
   /** @type {Node} */ let dag = { id: 'base', type: 'section' };
   for (let i = 0; i < 8; i += 1) dag = { id: `g${i}`, type: 'section', blocks: [dag, dag] };
   assert.deepEqual(codes({ blocks: [dag] }), []);
+});
+
+test('null-prototype values are never coerced', () => {
+  const bare = Object.create(null);
+  assert.throws(() => auditUniversalA11y({ blocks: [] }, { surface: bare }), RangeError);
+  const doc = { blocks: [{ id: 'f', type: 'input', label: 'Mail', binding: { field: bare, mode: bare },
+    tabIndex: bare }] };
+  assert.deepEqual(codes(doc), ['f:binding-path', 'f:invalid-tab-index']);
 });
