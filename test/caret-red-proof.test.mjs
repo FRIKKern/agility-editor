@@ -1,6 +1,8 @@
 // The app answers only when the author has gone back to the already selected paragraph.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { instantiateTemplate } from '../src/core/block-templates.js';
+import { insertionOps } from '../src/chrome/palette-insertion.js';
 import { mount } from '../src/chrome/palette-mount.js';
 import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
 import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
@@ -84,6 +86,110 @@ function checkPage(me, original, index, at, letters, caret) {
   const end = at + letters.length;
   deepEqual(caret, [target, expected[index], end, end], 'the caret stays after the last letter in the chosen text');
 }
+
+test('Enter in p1, app.apply Heading h2, click in the open text, yes: X stays at the click in p1', async t => {
+  const me = await page(t, true), box = me.box();
+  await insert(me, 'apply');
+  await me.hand.click(box, placeOf(me.canvas, 'p1', 8));
+  deepEqual(me.caret(), ['p1', paragraph, 8, 8]);
+  const caret = await write(me, '', 'X');
+  checkPage(me, ['Draft', paragraph, heading], 1, 8, 'X', caret);
+});
+
+test('app.apply two columns while writing: the same text stays open without another click', async t => {
+  const me = await page(t, true), { section } = me.editor, box = me.box();
+  box.setSelectionRange(3, 3);
+  const plan = instantiateTemplate('two-columns', { section, doc: {}, schema: { type: 'page', fields: [] } });
+  ok(me.editor.apply(insertionOps(section, plan, 'p1'), plan.label, plan.blockIds[1]));
+  equal(me.waiting(), 1);
+  await me.answer();
+  equal(me.box() === box, true);
+  deepEqual(me.editor.selected, ['p1']);
+  deepEqual(me.caret(), ['p1', paragraph, 3, 3]);
+  await me.press('X');
+  const caret = me.caret();
+  await me.press('Escape');
+  await me.settle();
+  checkPage(me, ['Draft', paragraph, ...column, ...column], 1, 3, 'X', caret);
+});
+
+test('Tab back to p1 before yes: Enter after yes opens p1', async t => {
+  const me = await page(t, false);
+  await insert(me, 'heading');
+  equal((await me.press('Tab')).defaultPrevented, false);
+  // jsdom leaves the browser's Tab traversal to the test.
+  me.canvas.querySelector('[data-block-id][tabindex="0"]').focus();
+  deepEqual(me.caret(), ['p1']);
+  await me.answer();
+  deepEqual(me.caret(), ['p1']);
+  await me.press('Enter');
+  deepEqual(me.caret(), ['p1', paragraph, paragraph.length, paragraph.length]);
+});
+
+test('app.apply while p1 has focus: Enter without a click keeps X and Y in p1', async t => {
+  const me = await page(t, false);
+  await insert(me, 'apply');
+  await me.press('Enter');
+  const caret = await write(me, 'X', 'Y');
+  checkPage(me, ['Draft', paragraph, heading], 1, paragraph.length, 'XY', caret);
+});
+
+test('click a third block while the heading waits: X and Y go into Draft', async t => {
+  const me = await page(t, false);
+  await insert(me, 'heading');
+  await me.hand.click(me.canvas.querySelector('[data-block-id=h1] p'), placeOf(me.canvas, 'h1', 2));
+  deepEqual(me.editor.selected, ['h1']);
+  const caret = await write(me, 'X', 'Y');
+  checkPage(me, ['Draft', paragraph, heading], 0, 2, 'XY', caret);
+});
+
+test('a sidebar field keeps focus and both letters when the heading arrives', async t => {
+  const me = await page(t, false), doc = view.document;
+  const field = doc.body.appendChild(doc.createElement('aside')).appendChild(doc.createElement('textarea'));
+  await insert(me, 'heading');
+  field.focus();
+  await me.press('X');
+  await me.answer();
+  await me.press('Y');
+  equal(me.box() === field, true);
+  equal(field.value, 'XY');
+  deepEqual(me.texts(), ['Draft', paragraph, heading]);
+});
+
+async function copyDraft(me) {
+  const { canvas, hand } = me, drag = { buttons: 1, altKey: true }, to = { x: 150, y: 140 };
+  hand.send(canvas.querySelector('[data-block-id=h1]'), 'pointerdown', { x: 150, y: 5 }, drag);
+  hand.send(canvas, 'pointermove', to, drag);
+  equal(canvas.hasPointerCapture(1), true);
+  hand.send(canvas, 'pointerup', to, { altKey: true });
+  await quiet();
+  equal(me.waiting(), 1);
+  deepEqual(me.editor.selected, ['h1']);
+}
+
+test('Alt-drag then click the original: X and Y stay in the original', async t => {
+  const me = await page(t, false);
+  await copyDraft(me);
+  await me.hand.click(me.canvas.querySelector('[data-block-id=h1] p'), placeOf(me.canvas, 'h1', 5));
+  const caret = await write(me, 'X', 'Y');
+  deepEqual(me.editor.selected, ['h1']);
+  checkPage(me, ['Draft', 'Draft', paragraph], 0, 5, 'XY', caret);
+});
+
+test('late yes after giving up on Alt-drag: the copy appears and p1 keeps X and Y', async t => {
+  const me = await page(t, false);
+  await copyDraft(me);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    me.editor.rev = 'other';
+    t.mock.timers.tick(10_000);
+    equal(me.editor.rev, 'other');
+  } finally { t.mock.timers.reset(); }
+  await me.open('p1');
+  deepEqual(me.boxes(), [paragraph]);
+  const caret = await write(me, 'X', 'Y');
+  checkPage(me, ['Draft', 'Draft', paragraph], 2, paragraph.length, 'XY', caret);
+});
 
 for (const source of ['heading', 'two-columns', 'apply']) for (const open of [false, true]) {
   const name = source === 'apply' ? 'app.apply' : `+ Block ${source}`;
