@@ -225,8 +225,10 @@ editor.acceptor = async (ops, { ifRev, ifFieldRev }) => {
 - Without an answer 10 seconds after the first of these new revisions, the block is shown where it was, the author is
   told that no answer came, and the element has the revisions that came last. The answer is still heard. A success puts
   the step in then too. It brings its own revisions, unless the element has got others in the meantime: then those
-  stay. If a step has moved, added or deleted a block since, the step stays out, and nothing more is said. A rejection
-  that late changes nothing. Another `section`, `doc-id`, `dataset` or `contract` ends the waiting.
+  stay. If a step has moved, added or deleted a block since, the step stays out. If that was another block, and the
+  blocks of this step are on the page, the author is told as below for a success that can't be shown. Otherwise nothing
+  more is said. Nor is it of the first new order of the blocks on a phone, of a copy, or if that order was made since. A
+  rejection that late changes nothing. Another `section`, `doc-id`, `dataset` or `contract` ends the waiting.
 - An answer that comes while an editor of the app's own (`data-agility-unsaved`) stands on the canvas isn't taken, in
   time or later. After a success the author is told what is true when the page is opened again. A host stores each step
   it accepts: the block is moved, but this page can't show it now. In an app that mounts with `mountAgilityEditor`, and
