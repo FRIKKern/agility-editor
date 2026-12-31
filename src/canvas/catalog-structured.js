@@ -3,6 +3,7 @@
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { shortLabel } from '../model/short-label.js';
+import { mergeCells } from './table-spans.js';
 import { measuredStyle } from './reader-type.js';
 import { apply, copy, figureOf, put, words } from './page-render-catalog-read.js';
 import { add, draw, line, MAX_DEPTH, nested, part } from './catalog-tree.js';
@@ -198,14 +199,17 @@ function table(data, c) {
   const root = part('table', [['style', INK + TABLE]]);
   const head = cells(data.head ?? data.header, c), labels = head.length ? head : cells(data.columns, c);
   const first = !labels.length && (data.header === true || data.head === true);
-  const body = part('tbody');
+  const body = part('tbody'), spans = c.read(data.spans).items;
+  /** @type {Part[][]} */ const grid = [];
   let name = words(data.title) || words(data.caption);
   // Keep blank cells in place so later values still belong to the right headers.
   for (let i = labels.length ? -1 : 0; i < rows.length; i++) {
     const list = i < 0 ? labels : cells(rows[i], c);
-    if (!list.length) continue;
     const heading = i < 0 || (first && i === 0);
-    const tr = add(heading ? add(root, part('thead')) : body, part('tr'));
+    const tr = part('tr');
+    if (spans.length && !heading) put(grid, grid.length, tr.children);
+    if (!list.length) continue;
+    add(heading ? add(root, part('thead')) : body, tr);
     for (let j = 0; j < list.length; j++) {
       const header = i < 0 && !head.length ? cellText(c.read(list[j]).data.header, c) : '';
       const text = header || cellText(list[j], c);
@@ -215,6 +219,7 @@ function table(data, c) {
       name ||= text;
     }
   }
+  if (spans.length) mergeCells(grid, spans, c.read);
   if (body.children.length) add(root, body);
   return named(root, name || 'Table');
 }
