@@ -16,6 +16,9 @@ export function mountUndoKeys(target, undo, redo) {
     const { dataset } = /** @type {HTMLElement} */ (ev.target);
     if (!run || (isTextInput(ev) && dataset?.untouched === undefined)) return;
     ev.preventDefault();
+    // A confirmation describes the page as it was when the question opened.
+    const dialog = /** @type {Element} */ (ev.target).closest?.('[data-slot="dialog-content"]');
+    if (dialog?.querySelector('[data-dialog-actions] ui-dialog-close')) return;
     if (!ev.repeat) run();
   });
 }

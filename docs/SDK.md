@@ -363,8 +363,9 @@ retry by itself.
 Warn before the page is left only while something is unsaved. `app.unsaved` is true for edits that aren't saved, for
 words in an editor that is still open, for a number typed under Layout that isn't applied, valid or not, for the name or
 title of a new field that isn't added, while a changed page is on its way, and after a save nobody confirmed. It is
-also true when a save has ended and a move or a new size made on the canvas before that still waits for your `accept`
-([SEAMS.md](SEAMS.md#accepting-edits-in-02)). An edit
+also true when a save or a publish has given the page a new `rev` and a move or a new size made on the canvas before
+that still waits for your `accept` ([SEAMS.md](SEAMS.md#accepting-edits-in-02)). A move that waits while the page
+keeps its `rev` is not counted. An edit
 undone during a save still counts until the answer comes, as Barkpark may have stored it. `app.dirty` counts only the
 edits, and `app.typing` only the words in an open editor, so don't say "Saved" from one of them alone. The answer is
 worked out when you ask.

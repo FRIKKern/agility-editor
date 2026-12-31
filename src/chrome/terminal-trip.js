@@ -1,5 +1,5 @@
 import { endForm } from '../canvas/open-form.js';
-import { anchor, pageOf, rememberPlace, returnToPage } from './terminal-place.js';
+import { afterDraft, anchor, pageOf, rememberPlace, returnToPage } from './terminal-place.js';
 
 const OVERLAY = 'dialog[open], [role=dialog], [role=menu], [role=listbox], ui-popover-content, [popover]';
 const ENTRY = 'Ctrl+Shift+F8';
@@ -131,7 +131,7 @@ export function terminalTrip(nav, bar, editor, aside, { region, heading }, choos
         clear();
         return { selectedBlockId: '' };
       }
-      const target = moved ?? from;
+      const target = moved ?? afterDraft(editor, from);
       return { selectedBlockId: target?.id, previousIds: target?.before,
         selectedItem: moved ? undefined : from?.mark?.row };
     },

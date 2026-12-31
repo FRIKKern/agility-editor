@@ -9,7 +9,7 @@ import { fieldFlow } from './field-flow.js';
 import { fieldsSaid, holdTyped, keptFields, panelFields } from './binding-kept.js';
 import { narrow } from './binding-narrow.js';
 import { createBindingPanel } from './binding-panel.js';
-import { locked } from './save-lock.js';
+import { locked, watchLock } from './save-lock.js';
 
 export { compatibleTypes, fieldIssue };
 
@@ -212,9 +212,7 @@ export function mountBindingPanel(editor, parent, {
 
   for (const name of EVENTS) editor.addEventListener(name, sync);
   // Only lock the paragraph buttons. Disabling a focused field would take the caret away.
-  const Observer = doc.defaultView?.MutationObserver;
-  const watch = Observer && new Observer(() => locked(editor) ? paragraph.lock() : sync());
-  watch?.observe(editor, { attributeFilter: ['readonly'] });
+  const watch = watchLock(editor, paragraph.lock, () => sync());
   sync();
 
   /** @param {{ section?: { blocks?: unknown } | null, fields?: unknown }} draft */

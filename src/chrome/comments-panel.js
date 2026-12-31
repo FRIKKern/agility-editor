@@ -1,4 +1,5 @@
 import { blockLabel } from '../canvas/grid.js';
+import { shortLabel } from '../model/short-label.js';
 import { createCommentAnchor } from '../ops/comment-anchors.js';
 import { createChromeButton } from './button.js';
 
@@ -49,12 +50,6 @@ function editorialLabel(block) {
   return label === block.id ? '' : label.replace(/\s+/g, ' ');
 }
 
-/** @param {string} label */
-function shortLabel(label) {
-  const characters = Array.from(label);
-  return characters.length > LABEL_LIMIT ? `${characters.slice(0, LABEL_LIMIT - 1).join('').trimEnd()}…` : label;
-}
-
 /**
  * Builds a comments panel. The host supplies comment snapshots and applies action requests.
  * A filter passed to sync overrides the panel's current filter.
@@ -101,6 +96,7 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
   /** @type {PanelState['section']} */ let prevSection;
   /** @type {string | undefined} */ let prevSectionId;
   /** @type {ReturnType<typeof createChromeButton>[]} */ const rowButtons = [];
+  const present = new Set();
   let currentGen = 0;
   let destroyed = false;
   let readOnly = false;
@@ -159,7 +155,10 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
     const content = doc.createElement('p');
     content.textContent = body ?? text ?? '';
     const status = doc.createElement('p');
-    const notes = [resolved && 'Resolved', orphaned && 'Original block was removed.'];
+    const textGone = orphaned === 'range-missing' && anchor.kind === 'range'
+      && anchor.spans.some(({ blockId }) => present.has(blockId));
+    const missing = textGone ? 'Original text was removed.' : 'Original block was removed.';
+    const notes = [resolved && 'Resolved', orphaned && missing];
     status.textContent = notes.filter(Boolean).join(' · ');
     status.hidden = !status.textContent;
     const action = resolved ? 'Reopen' : 'Resolve';
@@ -176,7 +175,7 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
       const block = directBlocks.get(ids.find((blockId) => directBlocks.has(blockId)));
       if (block) {
         const label = editorialLabel(block);
-        const name = label ? `Select block “${shortLabel(label)}”` : 'Select block';
+        const name = label ? `Select block “${shortLabel(label, LABEL_LIMIT)}”` : 'Select block';
         const select = rowButton(row, 'Select block', name, () => onSelectBlock(block.id));
         select.host.title = select.slot.title = label ? `Select block “${label}”` : 'Select block';
         select.setDisabled(false);
@@ -230,6 +229,15 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
     comments = nextComments;
     readOnly = Boolean(locked);
     directBlocks = new Map((section?.blocks ?? []).map((block) => [block.id, block]));
+    present.clear();
+    if (comments.some(c => c.orphaned === 'range-missing')) {
+      const all = new Set(directBlocks.values());
+      for (const block of all) {
+        present.add(block.id);
+        if (block.type !== 'section' || !Array.isArray(block.blocks)) continue;
+        for (const child of block.blocks) if (child) all.add(child);
+      }
+    }
     const next = selectedIds.length === 1 ? directBlocks.get(selectedIds[0]) : undefined;
     const sectionId = section?.id;
     const sectionChanged = sectionId == null || prevSectionId == null
@@ -245,7 +253,7 @@ export function createCommentsPanel(doc, { onSelectBlock, onAddComment, onToggle
     input.disabled = Boolean(addIssue);
     field.toggleAttribute('disabled', input.disabled);
     const label = selected ? editorialLabel(selected) : '';
-    const context = label ? `Commenting on “${shortLabel(label)}”` : 'Commenting on this block.';
+    const context = label ? `Commenting on “${shortLabel(label, LABEL_LIMIT)}”` : 'Commenting on this block.';
     addStatus.textContent = addIssue || context;
     syncPost();
 

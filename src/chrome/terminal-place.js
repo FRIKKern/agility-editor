@@ -1,14 +1,16 @@
 // A visit remembers a position, never a patch. On return only the editor can open the current words.
 import { alike } from '../canvas/changed-words.js';
 import { FORM } from '../canvas/open-form.js';
+import { placeNow } from '../canvas/words-went.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { openForm } from './panel-line.js';
 
 const BLOCK = '[data-slot=agility-block]', TEXT = '[data-slot=agility-text]';
 const ITEM = 'input[name=list-item]';
 /** @typedef {HTMLInputElement | HTMLTextAreaElement} Box */
-/** @typedef {HTMLElement & { selected?: string[], focusBlock?: (id: string) => boolean,
- *   section?: import('../model/types.js').Section, [STANDALONE_HISTORY]?: () => { page: number } }} Editor */
+/** @typedef {HTMLElement & { selected?: string[], select?: (ids: string[]) => void,
+ *   focusBlock?: (id: string) => boolean, section?: import('../model/types.js').Section,
+ *   [STANDALONE_HISTORY]?: () => { page: number } }} Editor */
 /** @typedef {ReturnType<typeof rememberPlace>} Place */
 
 export const pageOf = (/** @type {Editor} */ editor) => editor[STANDALONE_HISTORY]?.().page;
@@ -30,19 +32,36 @@ export function rememberPlace(editor, aside) {
   const doc = editor.ownerDocument, view = doc.defaultView;
   const active = doc.activeElement, block = active?.closest(BLOCK);
   const focused = editor.contains(block) && block.getAttribute('data-block-id');
-  const chosen = editor.selected?.[0]
+  const selected = editor.selected, group = selected?.length > 1 ? selected : undefined;
+  const chosen = selected?.[0]
     || editor.querySelector(BLOCK + '[aria-selected=true]')?.getAttribute('data-block-id');
-  const id = (editor.selected && focused) || chosen || focused || '';
+  const id = (selected && focused) || chosen || focused || '';
   const rows = items(aside), row = rows.findIndex(input => input === active);
-  const inline = editor.contains(active) && active?.matches(TEXT + ':not([data-draft]), ' + FORM + ' textarea');
+  const inline = editor.contains(active) && active?.matches(TEXT + ', ' + FORM + ' textarea');
   const box = /** @type {Box | null} */ (row >= 0 || inline ? active : null);
   const mark = box && { box, value: box.value, start: box.selectionStart, end: box.selectionEnd,
     direction: box.selectionDirection, row, words: row < 0 ? [] : rows.map(input => input.value),
     left: box.scrollLeft, top: box.scrollTop };
   const rect = blocks(editor).find(b => b.getAttribute('data-block-id') === id)?.getBoundingClientRect();
   const visible = rect?.height && rect.bottom > 0 && rect.top < view.innerHeight;
-  return { ...anchor(editor, id), visible, page: pageOf(editor), mark, x: view?.scrollX, y: view?.scrollY,
+  return { ...anchor(editor, id), group, visible, page: pageOf(editor), mark, x: view?.scrollX, y: view?.scrollY,
     left: aside?.scrollLeft, top: aside?.scrollTop };
+}
+
+/** A draft borrows the block above it until the editor records where its words went.
+ * @param {Editor} editor @param {Place} from */
+export function afterDraft(editor, from) {
+  const mark = from?.mark;
+  if (!mark?.box.hasAttribute('data-draft')) return from;
+  const { box, start, end, value } = mark;
+  const { id, at } = placeNow(/** @type {HTMLTextAreaElement} */ (box), start, value);
+  const block = id && editor.section?.blocks.find(b => b.id === id);
+  if (at === undefined || block?.type !== 'paragraph' || block.binding || block.text !== value.trim()) {
+    return { ...from, mark: null };
+  }
+  const skip = value.length - value.trimStart().length;
+  return { ...from, ...anchor(editor, id), mark: { ...mark, value: value.trim(),
+    start: Math.max(0, start - skip), end: Math.max(0, end - skip) } };
 }
 
 /** Follow a surviving row, or its unique words after a redraw. If just that row changed, its neighbours identify it.
@@ -75,15 +94,28 @@ function resume(box, mark) {
  * @param {ReturnType<typeof anchor> | undefined} moved */
 export function returnToPage(editor, aside, from, moved) {
   if (!from || pageOf(editor) !== from.page) return false;
+  if (!moved) from = afterDraft(editor, from);
   const doc = editor.ownerDocument, view = doc.defaultView;
   const target = moved ?? from;
   const byId = new Map(blocks(editor).map(node => [node.getAttribute('data-block-id'), node]));
-  const id = [target.id, ...target.before].find(key => key && byId.has(key));
+  // focusBlock selects just one. A visit without a step keeps the group, even across removals.
+  const group = !moved && from.group?.filter(key => byId.has(key));
+  const id = group ? (group.includes(target.id) ? target.id : group[0])
+    : [target.id, ...target.before].find(key => key && byId.has(key));
+  if (group) {
+    const selected = editor.selected;
+    if (selected?.length !== group.length || group.some((key, i) => selected[i] !== key)) editor.select?.(group);
+    if (!id) {
+      const canvas = /** @type {HTMLElement | null} */ (editor.querySelector('[data-slot=agility-canvas]'));
+      canvas?.focus();
+      return true;
+    }
+  }
   if (!id) return false;
   const same = !moved && id === from.id;
-  const mark = same ? from.mark : null;
+  const mark = same && !group ? from.mark : null;
   const node = /** @type {HTMLElement} */ (byId.get(id));
-  if (editor.focusBlock) {
+  if (!group && editor.focusBlock) {
     try {
       if (!editor.focusBlock(id) || (editor.selected && editor.selected[0] !== id)) return false;
     } catch { return false; }
