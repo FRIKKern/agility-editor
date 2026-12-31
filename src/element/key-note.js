@@ -1,7 +1,6 @@
 // A polite status in the bar from the first selection sync, so screen readers hear its first words.
 // It empties on a new selection or page, or when focus leaves the canvas. Unread words can stay (still-said.js).
-// Undo and Redo take focus on mouse down. Keep the note until they answer on mouse up, so the page doesn't
-// show through where the words hung (../chrome/said-hang.js).
+// Undo and Redo take focus on mouse down. Keep the note until they answer on mouse up (said-hang.js).
 import { stopMark } from '../canvas/chosen-frame.js';
 import { letForm } from '../canvas/open-form.js';
 import { stepName } from '../model/block-said.js';
@@ -13,16 +12,16 @@ import { announce } from './canvas-said.js';
 import { saidNow, stillSaid, untilRead } from './still-said.js';
 
 /** `said`: what sayKey was last given. `turn`: a new number when it speaks, and when the page is replaced.
- * `aside`: how many of those `sayReplaced` doesn't count. `reply`: keep this beside a failed attempt to write.
+ * `advice`: Enter advice for this selection. `reply`: keep beside lost letters.
  * @type {WeakMap<HTMLElement, import('./still-said.js').Said & { ids: string, section?: object | null, frame?: string,
- *   said: string, turn: number, aside: number, reply?: boolean }>} */
+ *   said: string, turn: number, aside: number, reply?: boolean, advice?: (keep?: boolean) => void }>} */
 const notes = new WeakMap();
 const STEPS = 'ui-button[aria-label=Undo], ui-button[aria-label=Redo]';
 /** How long the old words wait for those of Undo or Redo, in ms. */
 const ANSWER = 1000;
 
 /** @param {HTMLElement} canvas */
-function noteOf(canvas) {
+export function noteOf(canvas) {
   let entry = notes.get(canvas);
   if (!entry) {
     const note = canvas.ownerDocument.createElement('p');
@@ -59,7 +58,7 @@ export const standing = (canvas) => stillSaid(noteOf(canvas));
  * wait still stand, and it is only read out.
  * @param {HTMLElement | null} canvas @param {string} text
  * @param {import('../chrome/said-fit.js').Fewer & {
- *   section?: object | null, words?: boolean, quiet?: boolean, stale?: boolean, help?: boolean,
+ *   section?: object | null, words?: boolean, quiet?: boolean | 'advice', stale?: boolean, help?: boolean,
  *   later?: import('./still-said.js').Later, over?: string, aside?: boolean }} [how] */
 export function sayKey(canvas, text, { section = null, words = false, quiet = false, stale = false, help = false,
   later, over, aside = false, ...fewer } = {}) {
@@ -82,10 +81,11 @@ export function sayKey(canvas, text, { section = null, words = false, quiet = fa
   if (text) entry.turn++;
   // Then it stands beside what went wrong, and isn't covered by it (said-place.js).
   entry.note.toggleAttribute('data-words', words);
-  entry.note.toggleAttribute('data-quiet', quiet);
-  entry.reply = !!over || aside || words || (quiet && !later);
+  entry.note.toggleAttribute('data-quiet', !!quiet);
+  entry.reply = !!over || aside || words || (quiet === true && !later);
   entry.note.toggleAttribute('data-help', help);
   sayIn(entry.note, text, fewer);
+  if (!quiet || !later) entry.advice?.(entry.reply || !!later);
 }
 
 /** A step was refused: the canvas alert reads it out at once, and here it can be seen. It stands beside refused words
@@ -125,9 +125,6 @@ export function sayStale(canvas, text) {
 
 /** What stands in the note now. @param {HTMLElement} canvas */
 export const keySaid = (canvas) => notes.get(canvas)?.note.textContent ?? '';
-
-/** @param {HTMLElement} canvas */
-export const hasReply = (canvas) => notes.get(canvas)?.reply && !!keySaid(canvas);
 
 /** Says which of the author's words are lost. The next thing said doesn't take that away before it is read.
  * @param {HTMLElement} canvas @param {string} text
@@ -196,6 +193,10 @@ export function syncKeyNote(canvas, selected, section = null) {
   const entry = noteOf(canvas), ids = selected.join('\0');
   const moved = entry.section && (section !== entry.section || canvas.dataset.frame !== entry.frame);
   if (entry.note.textContent && (ids !== entry.ids || moved || entry.gone) && !stillSaid(entry)) sayIn(entry.note, '');
+  if (ids !== entry.ids) {
+    entry.advice?.();
+    entry.advice = undefined;
+  }
   entry.ids = ids;
 }
 
@@ -220,7 +221,9 @@ export const stopWith = (canvas, stop) => { following.set(canvas, stop); };
 
 /** The editor is taken down: nothing of it looks at the page any more. @param {HTMLElement | null} canvas */
 export function stopLooking(canvas) {
-  if (canvas) following.get(canvas)?.();
-  if (canvas) stopMark(canvas);
-  if (canvas) stopSaid(canvas.parentElement);
+  if (!canvas) return;
+  following.get(canvas)?.();
+  notes.get(canvas)?.advice?.();
+  stopMark(canvas);
+  stopSaid(canvas.parentElement);
 }
