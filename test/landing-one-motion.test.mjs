@@ -211,6 +211,40 @@ async function halfwayAndSlow(t, yes) {
   return { page, clock, async answers() { answer(); await quiet(); await sleep(60); } };
 }
 
+test('another page replaces a pending drop: even reused block ids start at rest without paper', async (t) => {
+  const { page, clock, answers } = await halfwayAndSlow(t, true);
+  page.editor.select(['b4']);
+  await page.letGo(...await carry(page, 'b4', 0, 50));
+  equal(page.held(), true);
+  equal(look(clock, page.node('b1')).papers.length, 1);
+  page.editor.section = { ...article(6), id: 's2' };
+  await quiet();
+  await sleep(60);
+  equal(page.order(), 'b0,b1,b2,b3,b4,b5');
+  still(page, clock);
+  await answers();
+  still(page, clock);
+});
+
+test('the words move in while a card lands: a late answer never sends it sideways', async (t) => {
+  const { page, clock, answers } = await halfwayAndSlow(t, true);
+  // The words, but not their block, are now set 40 px further in, also when the page is drawn again.
+  const { prototype } = view.Element, { getBoundingClientRect } = prototype;
+  prototype.getBoundingClientRect = /** @type {any} */ (function rect() {
+    const box = getBoundingClientRect.call(this);
+    if (this === page.node('b1')?.firstElementChild) box.left += 40;
+    return box;
+  });
+  page.editor.select(['b4']);
+  await page.letGo(...await carry(page, 'b4', 0, 50));
+  equal(page.held(), true);
+  clock.to(500);
+  equal(look(clock, page.node('b1')).papers.length, 0);
+  await answers();
+  equal(page.order(), 'b0,b2,b3,b1,b5,b4');
+  asOne(page, clock, { b4: [0, -30], b5: [0, 80] }, ['b4'], 500);
+});
+
 for (const yes of [true, false]) {
   test(`the first lands while an app thinks of the next, and says ${yes ? 'yes' : 'no'}: it stays where it lies`,
     async (t) => {
