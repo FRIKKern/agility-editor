@@ -103,6 +103,21 @@ test('the check that counts frames runs before the others and by itself, and the
   assert.equal(Math.round(wall([FEEL, 'a', 'b'], { [FEEL]: 20, a: 10, b: 5 })), 31);
 });
 
+test('four files run at once, however many cores there are', (t) => {
+  // Each says it is here, and waits for the other three.
+  const names = ['a.test.mjs', 'b.test.mjs', 'c.test.mjs', 'd.test.mjs'];
+  const meet = (/** @type {string} */ name) => `import { existsSync, writeFileSync } from 'node:fs';
+    import { test } from 'node:test';
+    test('meet', { timeout: 20000 }, async () => {
+      writeFileSync('${name}.here', '');
+      while (!${JSON.stringify(names)}.every((one) => existsSync(one + '.here'))) {
+        await new Promise((go) => setTimeout(go, 20));
+      }
+    });`;
+  const { status, stdout } = run(folder(t, Object.fromEntries(names.map((name) => [name, meet(name)]))), ...names);
+  assert.equal(status, 0, stdout);
+});
+
 test('a part that is not there is refused', () => {
   for (const part of ['0/10', '11/10', 'x', '']) {
     const { status, stderr } = spawnSync(process.execPath, ['scripts/ci-tests.mjs', part], { encoding: 'utf8', env });

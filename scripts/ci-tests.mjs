@@ -17,8 +17,9 @@ const TIMES = fileURLToPath(new URL('./ci-times.json', import.meta.url));
 const REPORTER = fileURLToPath(new URL('./lib/file-times.mjs', import.meta.url));
 // Seconds: a file nobody timed, the start of each file, and the shortest time worth a line in the list.
 const SHORT = 0.5, START = 0.4, WORTH = 4;
-// Node runs one file fewer at once than the machine has cores: 4 on GitHub's.
-const AT_ONCE = 3;
+// Files at once: one for each core of GitHub's machine. Node's own number is one fewer, and left the cores idle for a
+// third of the time.
+const AT_ONCE = 4;
 // Counts the frames of a drag (LAT-1). It runs first and by itself: another Chrome beside it takes frames too, and the
 // editor would get the blame.
 const ALONE = ['judge/browser/m1-feel.test.mjs'];
@@ -88,7 +89,8 @@ function runTogether(files, root) {
     const names = files.map((file) => file.replace(/[[*?(]/g, '[$&]').replaceAll('{', '?'));
     const reports = ['tap', 'stdout', REPORTER, report].map((value, i) =>
       `--test-reporter${i % 2 ? '-destination' : ''}=${value}`);
-    const { status } = spawnSync(process.execPath, ['--test', ...reports, ...names], { cwd: root, stdio: 'inherit' });
+    const { status } = spawnSync(process.execPath, ['--test', `--test-concurrency=${AT_ONCE}`, ...reports, ...names],
+      { cwd: root, stdio: 'inherit' });
     /** @type {Record<string, number>} */
     const ran = {};
     for (const line of existsSync(report) ? readFileSync(report, 'utf8').split('\n').filter(Boolean) : []) {
