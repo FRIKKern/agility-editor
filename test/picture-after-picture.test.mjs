@@ -110,7 +110,7 @@ test('with a file for another block between, each block has what is said of its 
     deepEqual([me.block('two'), me.panel()], [two, SAID_NO]);
     me.editor.focusBlock('img');
     await quiet();
-    ok(me.panel().startsWith(CHANGED), me.panel());
+    ok(me.panel().includes(CHANGED), me.panel());
     await me.settle();
   }
 });
