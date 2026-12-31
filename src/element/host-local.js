@@ -54,11 +54,11 @@ export function createSubmission(host, epoch, emit, settled) {
    * @typedef {{ abort?: (() => any) | null, text?: (reason: string) => void, move?: string, held?: string,
    *   take?: () => void, over?: () => void, set?: (rev: string) => void, fields?: ReturnType<typeof copyFieldRevs>,
    *   timer?: ReturnType<typeof setTimeout>, missed?: number, told?: string, ids?: string[],
+   *   drop?: (failed: boolean) => (() => void) | undefined,
    *   late?: import('./late-answer.js').Late | null }} Pending */
   /** @type {Pending | null} */ let pending = null;
   /** @type {Parameters<typeof acceptBatch>[0]} */ let accept = null;
-  // Enter opens the next draft immediately. Its commit can wait for the standalone write
-  // that saved the preceding words, using that write's new revision.
+  // Enter opens a draft while the preceding words are saved.
   /** @type {{ promise: Promise<boolean>, finish: (ok: boolean) => void } | null} */
   let writing = null;
   function finishWriting(failed) {
@@ -79,7 +79,7 @@ export function createSubmission(host, epoch, emit, settled) {
   /** The move that waits is given up. The block is shown where it is. @param {Pending} req
    * @param {boolean} [silent] the app hasn't answered. It still can. @param {typeof refusedSaid} [said] */
   function giveUp(req, silent = false, said = silent ? unansweredSaid : refusedSaid) {
-    const more = request.clear(true);
+    const more = request.clear(true, true);
     if (!req.move) return;
     if (silent) req.missed = turns;
     req.told = lost(req.move, more, said);
@@ -118,6 +118,7 @@ export function createSubmission(host, epoch, emit, settled) {
     },
     local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
+    get drop() { return !!pending?.drop; },
     /** What moves and waits for an answer, or ''. */ get moving() { return pending?.move ?? ''; },
     /** The revision that waits with it. */ get held() { return pending?.over && pending.held; },
     lost,
@@ -166,7 +167,6 @@ export function createSubmission(host, epoch, emit, settled) {
       fields = next;
       return true;
     },
-    // A pending inline edit keeps its box until the server decides. Rejection leaves the draft editable.
     finishWriting,
     get writing() { return writing?.promise; },
     textResult(insert = false) {
@@ -179,18 +179,19 @@ export function createSubmission(host, epoch, emit, settled) {
       if (!req) return '';
       return new Promise(/** @param {(reason: string) => void} resolve */ (resolve) => { req.text = resolve; });
     },
-    clear(abort = false) {
+    clear(abort = false, glide = false) {
       finishWriting(true);
       const req = pending;
       pending = null;
       fields = {};
       clearTimeout(req?.timer);
+      const back = req?.drop?.(true);
+      if (glide) back?.();
       req?.take?.();
       req?.text?.('the document was replaced');
       queueMicrotask(answers.next);
       if (abort && req) {
         const more = req.abort?.() ?? '';
-        // A block in the hand is let go (when-answered.js).
         host.editor?.dispatchEvent(new Event('bp-agility:given-up'));
         settled(true);
         return more;
@@ -201,8 +202,8 @@ export function createSubmission(host, epoch, emit, settled) {
      * @param {(post: import('./commit.js').PostEvent, rev: string) => void} onAccepted
      * @param {(post: import('./commit.js').PostEvent, err: unknown) => void} onRejected
      * @param {Pending['abort']} [abort] what went with it, in words @param {string} [move] its name, if it is a move or
-     * a new size @param {Pending['late']} [putLate] */
-    submit(ops, rev, onAccepted, onRejected, abort = null, move = '', putLate = null) {
+     * a new size @param {Pending['late']} [putLate] @param {() => Pending['drop']} [drop] */
+    submit(ops, rev, onAccepted, onRejected, abort = null, move = '', putLate = null, drop = null) {
       const at = epoch();
       never = false;
       /** @type {Pending} */ const req = { abort, move, late: putLate, ids: ops.map((o) => o.id ?? o.afterId) };
@@ -218,7 +219,9 @@ export function createSubmission(host, epoch, emit, settled) {
         // Before anything is drawn: that can send words, and they go by the new revision.
         if (failed) req.take?.();
         if (at !== epoch()) return;
+        const after = req.drop?.(failed);
         settle(at, body);
+        if (after && at === epoch()) after();
         answers.next();
         if (at === epoch()) settled(failed);
       };
@@ -236,7 +239,7 @@ export function createSubmission(host, epoch, emit, settled) {
         req.text?.(NO);
         onRejected(post, err);
       }, true));
-      if (live()) host.onSyncChrome();
+      if (live()) { req.drop = drop?.(); host.onSyncChrome(); }
       return st.ok;
     },
   };

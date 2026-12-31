@@ -65,7 +65,8 @@ export function isAway(canvas, waiting) {
  * being composed in its text is done. A text that is put back in a moment comes first. @param {HTMLElement} canvas
  * @param {Controller} ctrl
  * @param {Press[]} waiting */
-export const mustWait = (canvas, ctrl, waiting) => ctrl.busy() || comesBack(canvas)
+export const mustWait = (canvas, ctrl, waiting) => (ctrl.busy() && !ctrl.history().request.drop)
+  || comesBack(canvas)
   || (isAway(canvas, waiting) && (!!ctrl.writing
   || !!waiting[0].box?.hasAttribute(COMPOSING)
   || !!selectionFocusTarget(canvas, waiting[0].id, null)?.querySelector(`${TEXT}[${COMPOSING}]`)));

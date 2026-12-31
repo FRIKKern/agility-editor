@@ -55,7 +55,10 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0, hang = 0
   let scrolled = 0;
   const bands = () => {
     let top = TOP - scrolled;
-    return [...canvas.children].filter((node) => node.dataset.blockId).map(({ dataset: { blockId: id } }) => {
+    const blocks = [...canvas.children].filter(node => node.dataset.blockId);
+    // A waiting drop moves the grid tracks before the document order changes.
+    if (accept) blocks.sort((a, b) => parseInt(a.style.gridRow) - parseInt(b.style.gridRow));
+    return blocks.map(({ dataset: { blockId: id } }) => {
       top += highOf(id);
       return { id, top: top - highOf(id), high: highOf(id) };
     });

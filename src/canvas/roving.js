@@ -13,7 +13,6 @@ import { areaOf, invoke, isObject, items, later, member, numberOf, plan, put, ru
 
 const apply = Reflect.apply;
 
-
 const BLOCK = '[data-slot="agility-block"]';
 const KEYS = Object.freeze({ __proto__: null, ArrowUp: true, ArrowDown: true, ArrowLeft: true, ArrowRight: true,
   Home: true, End: true });
@@ -56,14 +55,16 @@ function drawnOf(node) {
 }
 
 /** The canvas's blocks in the page's order, each read once. @param {unknown} canvas @returns {Drawn[]} */
-function readBlocks(canvas) {
+function readBlocks(canvas, all = false) {
   const kids = items(member(canvas, 'childNodes'));
   if (!kids) return /** @type {Drawn[]} */ (sized(0));
   const found = sized(kids.length);
   let n = 0;
   for (let i = 0; i < kids.length; i++) {
     const kid = kids[i];
-    if (isObject(kid) && invoke(kid, 'matches', [BLOCK]) === true) put(found, n++, drawnOf(kid));
+    if (!isObject(kid) || invoke(kid, 'matches', [BLOCK]) !== true) continue;
+    const block = drawnOf(kid);
+    if (all || block.attr('aria-hidden') !== 'true') put(found, n++, block);
   }
   const out = sized(n);
   for (let i = 0; i < n; i++) put(out, i, found[i]);
@@ -127,7 +128,7 @@ function nodesOf(blocks) {
 /** The canvas's blocks in the page's order. @param {HTMLElement} canvas @returns {HTMLElement[]} */
 export function canvasBlocks(canvas) {
   try {
-    return nodesOf(readBlocks(canvas));
+    return nodesOf(readBlocks(canvas, true));
   } catch {
     return /** @type {HTMLElement[]} */ (sized(0));
   }

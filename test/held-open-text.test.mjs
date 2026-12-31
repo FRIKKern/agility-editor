@@ -46,11 +46,12 @@ for (const [what, meanwhile] of Object.entries(MEANWHILE)) {
     await page.move(420, y);
     await page.letGo(420, y);
     ok(box.isConnected && page.node(id).contains(box), 'the text is still open, with its words');
-    equal(page.held(), true, 'it waits where it was let go');
+    deepEqual([page.held(), page.node(id).dataset.area.split(',')[1]], [false, '9']);
     equal(waiting.length, 1);
     await meanwhile(page);
     await quiet();
-    equal(page.held(), true, 'the app has not answered');
+    equal(page.held(), false, 'it stays on the page while the app decides');
+    equal(editor.section.layout.frames.wide.places[id].area[1], 5);
     waiting[0](answer === 'yes');
     await sleep(100);
     equal(page.held(), false, 'the app has answered');

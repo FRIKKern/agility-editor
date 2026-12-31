@@ -2,6 +2,7 @@
 // on to another block or to another view by the time the move is lost. The canvas then shows what a fresh drawing of the
 // page shows, and the bar still says that the move is lost.
 import assert from 'node:assert/strict';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { test } from 'node:test';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { readingOrder } from '../src/model/place.js';
@@ -60,9 +61,11 @@ for (const [frame, ways] of Object.entries(WAYS)) for (const [way, [who, keys]] 
       editor.focusBlock(who);
       block(who).focus();
       for (const [name, how, type] of keys) { key(name, how, type); await flush(); }
-      if (way === 'pointer') { page.drag(100); await flush(); }
+      if (way === 'pointer') { page.drag(100); await sleep(40); await flush(); }
       assert.equal(asked.length, 1, 'the app is asked');
-      assert.equal(page.held(), way === 'pointer', 'the hand has it until the app answers');
+      assert.equal(page.held(), false, 'the hand lets go before the app answers');
+      if (way === 'pointer') assert.notEqual(block(who).dataset.area,
+        editor.section.layout.frames.wide.places[who].area.join());
       const { section } = editor;
       await go(page, frame);
       await flush();

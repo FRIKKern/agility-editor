@@ -105,12 +105,12 @@ export function editorKeys(host, run, commit, read, callbacks) {
     /** The pointer's step. No steps: `label` is why it was not made.
      * @param {any} ops one, or a list @param {string} label
      * @param {import('../canvas/pointer.js').Planned} [planned] they are the very steps the dashed box was drawn
-     * from */
-    drag(ops, label, planned) {
+     * from @param {Parameters<import('../canvas/pointer.js').Commit>[3]} [drop] */
+    drag(ops, label, planned, drop) {
       const { section, ids, frame, locked } = read(), list = [ops].flat();
       if (!section || locked) return;
       if (!list.length) { say(label, planned?.how); return; }
-      commit(section, label, list, '', planned ? 'planned' : true, { report(error) {
+      commit(section, label, list, '', planned ? 'planned' : true, { drop, report(error) {
         if (error) { refused(label, error); return; }
         const said = dropWords(section, read().section, frame, ids, list, label, planned, host.getFields?.());
         if (said) say(said.text, said.how);

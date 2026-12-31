@@ -20,7 +20,8 @@ export { measureGrid };
 /** @typedef {import('../core/gesture/drag.js').DragOp | import('./article-flow.js').FlowOp} DragOp */
 /** `how`: what stands for the words in little room, for a drop that is not made.
  * @typedef {{ left?: number, how?: { short: string } }} Planned */
-/** @typedef {(ops: DragOp | DragOp[], label: string, planned?: Planned) => void} Commit */
+/** @typedef {(ops: DragOp | DragOp[], label: string, planned?: Planned,
+ *   drop?: ReturnType<typeof holdBlocks>['preview']) => void} Commit */
 
 const HANDLE = '[data-resize]';
 const THRESHOLD = 4;
@@ -71,7 +72,7 @@ export function createPointer(canvas, host) {
     if (press || !ev.isPrimary || ev.button !== 0 || ev.defaultPrevented) return;
     const source = /** @type {Element} */ (ev.target);
     const block = liveBlock(canvas, source);
-    // A selection commit can repaint during pointerdown. Keep the focus already set on the new block.
+    // A selection commit can repaint during pointerdown.
     if (!block && !canvas.contains(source)) { ev.preventDefault(); return; }
     const context = host.context(id);
     if (!context || !block) return;
@@ -101,7 +102,7 @@ export function createPointer(canvas, host) {
     const origin = state ? { x: state.x0, y: state.y0 } : { x: ev.clientX, y: ev.clientY };
     try { canvas.setPointerCapture(ev.pointerId); } catch { return; }
     if (!canvas.hasPointerCapture(ev.pointerId)) return;
-    // Several blocks on a host that can't take a new order still never land on others: they only go sideways.
+    // A group on a host with fixed order only goes sideways.
     const flow = (group || context.flow !== false) && !dir && !ev.altKey && articleFlow(section, frame, ids);
     press = { id: ev.pointerId, blockId: id, block, context, state, previews, measurement, origin, flow,
       from: { x: ev.clientX, y: ev.clientY, page: canvas.ownerDocument.defaultView.scrollY ?? 0 },
@@ -188,8 +189,7 @@ export function createPointer(canvas, host) {
     if (!active?.dragged) return;
     // Another button of the mouse, or none: it goes home.
     if (ev.pointerType === 'mouse' && ev.buttons !== 1) { cancel(); return; }
-    // Taking it up is work enough for one frame. In an article the block is in the hand at once, and where it lands is
-    // found in the next. Elsewhere the frame comes at once, and the block right after.
+    // In an article take it first, then draw the line. Elsewhere draw the frame first.
     const { hold, flow, drawn } = active;
     if (flow || drawn) take(active);
     if (flow && hold !== active.hold) active.frame.later(); else active.frame.now();
@@ -201,10 +201,10 @@ export function createPointer(canvas, host) {
     const active = track(ev);
     if (!active) return;
     const { dragged, blockId } = active;
-    // A resize still follows the pointer.
     if (dragged && active.state && (!active.drawn || 'dir' in active.state)) draw(active);
-    const { state } = active, held = active.hold ?? active.size;
-    // The size of a block is kept wherever it is let go.
+    const { state } = active;
+    if (dragged && state && !active.hold) take(active);
+    const { hold } = active, held = hold ?? active.size;
     if (dragged && state && !('dir' in state) && !inWindow(active)) { cancel(); return; }
     active.hold = active.size = undefined;
     cancel();
@@ -215,7 +215,7 @@ export function createPointer(canvas, host) {
       }
       return;
     }
-    const store = () => storeDrop(active, host.commit);
+    const store = () => storeDrop(active, (ops, label, plan) => host.commit(ops, label, plan, hold?.preview));
     if (held) held.letGo(store, () => !host.context(blockId)); else store();
   });
   const cancelPress = (/** @type {PointerEvent} */ ev) => { if (ev.pointerId === press?.id) cancel(); };

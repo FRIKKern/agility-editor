@@ -121,7 +121,7 @@ export function createController(host) {
       if (late) { put(late, next); post('ops', { ops: structuredClone(ops), rev }); }
       if (late || stopped) syncView(at, stopped && 'key');
       return { shown: !!late, stopped };
-    });
+    }, target?.drop && (() => target.drop(base, plan)));
   }
 
   function dropLift(focus = false) {
@@ -174,7 +174,6 @@ export function createController(host) {
     }, input.clear);
   }
 
-  // On the server already. A new epoch, the same page.
   function receive({ prevRev, rev: next, actor, patch }) {
     if (!request.local() || locked() || !section || rev !== prevRev) return false;
     stop();
@@ -183,8 +182,7 @@ export function createController(host) {
     return syncView(++epoch, true);
   }
 
-  /** `over`: after a save or a publish (host-local.js, `turn`). Held keys go on.
-   * @param {unknown} v @param {() => void} [over] */
+  /** @param {unknown} v @param {() => void} [over] */
   function setRev(v, over) {
     const next = editorRev(v);
     if (next === rev || !request.turn(next, over, setRev)) return;

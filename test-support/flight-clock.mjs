@@ -32,6 +32,7 @@ export function startClock() {
     if (!['ease', 'linear'].includes(easing)) throw new Error(`No such curve here: ${easing}`);
     const run = { on: this, keys, start: now, duration, delay, easing, fill, told: false,
       onfinish: /** @type {(() => void) | null} */ (null), oncancel: /** @type {(() => void) | null} */ (null),
+      get startTime() { return run.start; }, set startTime(ms) { run.start = ms; },
       cancel() {
         if (runs.includes(run)) broken.push(run);
         runs = runs.filter((each) => each !== run);

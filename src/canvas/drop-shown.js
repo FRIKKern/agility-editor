@@ -9,8 +9,8 @@ import { runSteps } from '../ops/run-steps.js';
 import { articleFlow } from './article-order.js';
 import { refusal, wouldCover } from './covered.js';
 import { articleColumn } from './frames.js';
-import { frameAt, keepRoom, paintArea, renderCanvas } from './grid.js';
-import { moveSpace } from './moved-space.js';
+import { keepRoom, renderCanvas } from './grid.js';
+import { paintPlaces } from './moved-space.js';
 import { dropRows } from './row-flow.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */
@@ -119,13 +119,7 @@ export function rehearsal(canvas, changed) {
   /** @param {Section} page @param {Context} context @param {string[]} ids */
   function read(page, context, ids) {
     const next = withWords(page, context.section), stage = drawn(next, context);
-    const rows = moveSpace(stage, next, context.frame, frameAt(next, context.frame).cols);
-    const nodes = /** @type {HTMLElement[]} */ ([...stage.children]);
-    const at = new Map(next.blocks.map(({ id }, i) => [id, rows[i].area]));
-    for (const node of nodes) {
-      const area = at.get(node.dataset.blockId);
-      if (node.dataset.area !== area.join()) paintArea(node, area);
-    }
+    paintPlaces(stage, next, context.frame);
     return boxesIn(stage, ids);
   }
 

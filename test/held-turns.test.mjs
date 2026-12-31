@@ -138,7 +138,7 @@ test('a page that scrolls under a still hand carries the block, and never flicke
   equal(page.order(), 'b0,b2,b1,b3,b4');
 });
 
-test('after a no from an app the block flies home once, from the hand', async (t) => {
+test('a block lands, then flies home once from its new place after a no', async (t) => {
   /** @type {() => void} */ let no = () => {};
   const page = open(t, 6, { accept: () => new Promise((_, fail) => { no = () => fail(new Error('No room')); }) });
   const { top } = page.band('b1'), was = page.order();
@@ -147,13 +147,13 @@ test('after a no from an app the block flies home once, from the hand', async (t
   await page.move(310, top + 60);
   await page.move(310, top + 250);
   await page.letGo(310, top + 250);
-  equal(page.held(), true, 'it waits where it was let go');
+  deepEqual([page.held(), page.node('b1').style.gridRow, page.order()], [false, '5 / 6', was]);
   no();
   await sleep(100);
   deepEqual([page.order(), page.held()], [was, false]);
   // The words, and the sheet they lie on.
-  deepEqual(page.flights.filter(({ id }) => id === 'b1'), ['p', 'div'].map((what) =>
-    ({ id: 'b1', what, from: 'translate(10px, 240px)' })));
+  deepEqual(page.flights.filter(({ id }) => id === 'b1'), ['10px, 0px', '0px, 240px'].flatMap(delta =>
+    ['p', 'div'].map(what => ({ id: 'b1', what, from: 'translate(' + delta + ')' }))));
 });
 
 test('while blocks glide their own paper is away, so none hides the words of another', async (t) => {

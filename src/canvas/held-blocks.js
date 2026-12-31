@@ -1,19 +1,14 @@
 // Ported from fluid-editor@7ad69c00e85dc80323fa14896e551b712e2c337e app/src/editor.js
 // Adapted: updateMove's held block, and the Layers list's row, whose copy follows the pointer and flies home while
 // the others slide. There the block itself is moved. Here a picture of it is, over the whole page, since the block's
-// own box is measured to find the place under the pointer: it stays, dashed, where the block was. An app may have to
-// approve the drop, and until it does the picture stays where it was let go. Only what is seen: nothing here is stored.
-// On purpose it follows the hand further than Fluid, which stops the block at its grid. At 1440 px:
-// the hand 330 px down, the block 316 (its grid grows), 330 px up, the block 39, and 250 px to the right, the block
-// 107. A grid that is an article ends right under its last words, so the hand lost it here on every short page.
-// The pointer alone says where it lands (article-flow.js).
+// own box is measured to find the place under the pointer. Once let go, only the display gets ahead of the app.
 import { dragAxis } from '../core/gesture/drag-axis.js';
 import { pageShown } from './composing.js';
 import { letPageStand } from './drop-in-sight.js';
 import { endFlight, endFlights, flightOf, takeOff } from './flights.js';
 import { isCalm } from './motion.js';
 import { PAPER } from './prose.js';
-import { whenAnswered } from './when-answered.js';
+import { pendingDrop } from './pending-drop.js';
 
 /** @typedef {{ left: number, top: number, right: number, bottom: number, carried?: boolean }} Edges */
 /** The air on the sheet round the words, in px. `BESIDE`: how much of a level line is seen beside it, `RIM`: and how
@@ -148,21 +143,20 @@ export function holdBlocks(canvas, nodes, copy) {
     }
   });
   show(false);
-  /** @type {(() => void) | undefined} */ let stopWaiting;
+  /** @type {ReturnType<typeof pendingDrop>} */ let pending;
 
   function release() {
-    stopWaiting?.();
-    stopWaiting = undefined;
     layer.remove();
     above.remove();
     show(true);
   }
 
-  /** @param {Map<string, Edges>} was @param {boolean} late */
-  function land(was, late) {
+  /** @param {Map<string, Edges>} was */
+  function land(was) {
     const carried = copies.map((each) => boxOf(contentOf(each)));
     release();
     if (page !== pageShown(canvas)) return;
+    pending?.paint();
     if (!copy) nodes.forEach((node, i) => { if (carried[i]) was.set(idOf(node), carried[i]); });
     else {
       // The ones that were taken never left. The new ones come from the hand, in the same order.
@@ -170,7 +164,7 @@ export function holdBlocks(canvas, nodes, copy) {
       const fresh = blocksOf(canvas).filter((node) => !was.has(idOf(node)));
       fresh.forEach((node, i) => { if (carried[i]) { was.set(idOf(node), carried[i]); held.add(idOf(node)); } });
     }
-    slide(canvas, was, held, late);
+    slide(canvas, was, held);
   }
 
   return {
@@ -192,12 +186,17 @@ export function holdBlocks(canvas, nodes, copy) {
       const dots = win?.devicePixelRatio || 1, whole = (/** @type {number} */ at) => Math.round(at * dots) / dots;
       layer.style.transform = `translate(${whole(x)}px, ${whole(y - down)}px)`;
     },
-    /** They are let go. `store` stores the drop; without it they fly home.
-     * @param {() => void} [store] @param {() => boolean} [waits] whether an app has the drop, and hasn't answered */
-    letGo(store, waits) {
+    /** @param {import('../model/types.js').Section} base @param {any[]} plan */
+    preview(base, plan) {
+      pending = pendingDrop(canvas, nodes, held, base, plan, seen, slide);
+      return pending.end;
+    },
+    /** @param {() => void} [store] */
+    letGo(store) {
       const was = seen(canvas), landed = store && letPageStand(canvas);
       store?.();
-      stopWaiting = whenAnswered(canvas, nodes[0], store && waits, (late) => { land(was, late); landed?.(); });
+      const draw = () => { land(was); landed?.(); };
+      if (win?.requestAnimationFrame) win.requestAnimationFrame(draw); else draw();
     },
     release,
   };

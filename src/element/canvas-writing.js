@@ -32,7 +32,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
   function open(node, key = '', mode = 'edit', undoable = mode === 'quote', added = '', late = undefined) {
     const continuation = mode === 'draft';
     let id = node.dataset.blockId ?? '';
-    const context = late ? pageOf(id) : ctrl.pointerContext(id);
+    const context = late || (ctrl.history().request.drop && !ctrl.isReadOnly() && ctrl.selected.join() === id)
+      ? pageOf(id) : ctrl.pointerContext(id);
     if (context?.ids.length !== 1) return false;
     if (!continuation && node.querySelector('[data-slot="agility-text"]')) return false;
     const block = context.section.blocks.find((b) => b.id === id), field = textField(block);

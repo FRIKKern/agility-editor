@@ -207,6 +207,7 @@ export function acceptBatch(accept, ops, ifRev, { requireAccept = false, ifField
 }
 
 /** @typedef {{ after?: string[], focus?: boolean, group?: symbol, palette?: boolean,
+ *   drop?: Parameters<import('../canvas/pointer.js').Commit>[3],
  *   report: (e?: ReturnType<typeof errorDetail>) => void }} FocusPlan */
 
 /** An explicit focus plan wins. A pointer copy selects the blocks it inserted.
