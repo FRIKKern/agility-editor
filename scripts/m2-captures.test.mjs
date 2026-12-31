@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { plan } from './ci-list.mjs';
 
 const script = fileURLToPath(new URL('./m2-signoff.mjs', import.meta.url));
 const check = (input) => spawnSync(process.execPath, [script, '-'], { input, encoding: 'utf8' });
@@ -17,6 +18,13 @@ function fails(input, reason) {
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stderr, reason);
 }
+
+test('every PR and main run the standalone M2.3 proof once', () => {
+  for (const changed of [null, ['docs/CAPTURES.md'], ['src/element/keyboard.js']]) {
+    const jobs = plan(changed).matrix.include;
+    assert.equal(jobs.filter(job => job.run === 'node --test scripts/m2-captures.mjs').length, 1);
+  }
+});
 
 test('three owner signatures with evidence pass', () => {
   const result = check(ledger.replace('proof/run.md', 'https://example.org/runs/1'));

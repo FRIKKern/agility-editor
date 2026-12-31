@@ -1,7 +1,7 @@
-// The last step of the keyboard journey, on a phone, a tablet and a desk: after a clean Check page, Publish request
+// The last step of the keyboard journey, at every width, light and dark: after a clean Check page, Publish request
 // is at most 2 key presses from the result, where Show result goes: it carries one of its own, which presses the bar's.
 // The bar's stays beside Check page, so the header keeps its height and the canvas stays. A check that blocks
-// keeps focus on the result and hides the result's. On Email and Terminal as on Web, the result's is one Tab from the
+// keeps focus on the result and hides the result's. On Web, Email and Terminal alike, the result's is one Tab from the
 // result and the bar's two from the top. At 1680, Tab from Layout, the block inspector's last control after Delete
 // block, onto Field name scrolls only as far as needed.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -41,63 +41,65 @@ function proofFor(_origin, { section, rev }) {
 const STEADY = `[document.querySelector('.top').getBoundingClientRect().height,
   ${EDITOR}.getBoundingClientRect().top + scrollY]`;
 
-for (const [width, theme] of [[390, 'dark'], [768, 'light'], [1680, 'light']]) {
-  const at = `${width}-${theme}`;
-  test(`Check page, then Publish request in at most 2 key presses at ${at}`, { timeout: 60000 }, async (t) => {
-    const look = await lookTab(t, [HEAD, NOTES, BODY], CAPTURES, { prove: proofFor });
-    const { evaluate, send } = look;
-    const { press } = keyboard(look);
-    const shot = async (name) => {
-      const where = await evaluate(`JSON.stringify([document.activeElement.getBoundingClientRect(), innerHeight,
+for (const width of [390, 768, 1440, 1680]) {
+  for (const theme of ['light', 'dark']) {
+    const at = `${width}-${theme}`;
+    test(`Check page, then Publish request in at most 2 key presses at ${at}`, { timeout: 60000 }, async (t) => {
+      const look = await lookTab(t, [HEAD, NOTES, BODY], CAPTURES, { prove: proofFor });
+      const { evaluate, send } = look;
+      const { press } = keyboard(look);
+      const shot = async (name) => {
+        const where = await evaluate(`JSON.stringify([document.activeElement.getBoundingClientRect(), innerHeight,
           scrollY, document.documentElement.scrollHeight])`);
-      deepEqual(await evaluate(SEEN), [true, true, true], `${name}: focus shows, whole and on top ${where}`);
-      if (!CAPTURES) return;
-      await evaluate(PAINT);
-      const { data } = await send('Page.captureScreenshot', { format: 'png' });
-      await writeFile(join(CAPTURES, `${name}-${at}.png`), Buffer.from(data, 'base64'));
-    };
-    const tabTo = async (selector) => {
-      for (let i = 0; i < 40 && !(await evaluate(is(selector))); i++) await press('Tab');
-      ok(await evaluate(is(selector)), `Tab reached ${selector}`);
-    };
-    const check = async (state) => {
-      await tabTo(CHECK);
+        deepEqual(await evaluate(SEEN), [true, true, true], `${name}: focus shows, whole and on top ${where}`);
+        if (!CAPTURES) return;
+        await evaluate(PAINT);
+        const { data } = await send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(CAPTURES, `${name}-${at}.png`), Buffer.from(data, 'base64'));
+      };
+      const tabTo = async (selector) => {
+        for (let i = 0; i < 40 && !(await evaluate(is(selector))); i++) await press('Tab');
+        ok(await evaluate(is(selector)), `Tab reached ${selector}`);
+      };
+      const check = async (state) => {
+        await tabTo(CHECK);
+        await press('Enter');
+        await until(() => evaluate(`${query('#proof-state')}.textContent`), (text) => state.test(text ?? ''));
+        ok(await evaluate(SHOW_RESULT), 'Show result goes to it');
+      };
+      await look.view(width, theme, 844);
+      await look.open('/', `${EDITOR}?.readOnly === false`, theme);
+      await evaluate('document.fonts.ready.then(() => true)');
+      if (process.env.CI_FONT === '1') ok(await evaluate(`getComputedStyle(${EDITOR}).fontFamily.includes('Verdana')`));
+
+      const before = await evaluate(STEADY);
+      await check(/^Clean/);
+      let presses = 0;
+      for (; presses < 2 && !(await evaluate(is(PUBLISH))); presses++) await press('Tab');
+      const reached = await evaluate(is(PUBLISH));
+      t.diagnostic(`${at}: result → Publish request ${reached ? `in ${presses} key presses` : 'not in 2 Tabs'}`);
+      ok(reached, 'Publish request is within 2 key presses of the result');
+      ok(await evaluate(is(`${HERE} [data-slot=button]`)), 'the result\'s own Publish request');
+      equal(await evaluate(`${query('#proof-status')}.nextElementSibling.dataset.slot`), 'agility-publish-here');
+      const beside = `${query('#check')}.nextElementSibling.dataset.slot`;
+      equal(await evaluate(beside), 'agility-publish', 'the bar keeps its own');
+      deepEqual(await evaluate(STEADY), before, 'the header keeps its height and the canvas stays');
+      await shot('9-publish-focus');
       await press('Enter');
-      await until(() => evaluate(`${query('#proof-state')}.textContent`), (text) => state.test(text ?? ''));
-      ok(await evaluate(SHOW_RESULT), 'Show result goes to it');
-    };
-    await look.view(width, theme, 844);
-    await look.open('/', `${EDITOR}?.readOnly === false`, theme);
-    await evaluate('document.fonts.ready.then(() => true)');
-    if (process.env.CI_FONT === '1') ok(await evaluate(`getComputedStyle(${EDITOR}).fontFamily.includes('Verdana')`));
+      await until(() => evaluate(`${query('#proof-next')}.textContent`), (text) => /ready to publish/.test(text));
+      equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no sideways scroll');
 
-    const before = await evaluate(STEADY);
-    await check(/^Clean/);
-    let presses = 0;
-    for (; presses < 2 && !(await evaluate(is(PUBLISH))); presses++) await press('Tab');
-    const reached = await evaluate(is(PUBLISH));
-    t.diagnostic(`${at}: result → Publish request ${reached ? `in ${presses} key presses` : 'not in 2 Tabs'}`);
-    ok(reached, 'Publish request is within 2 key presses of the result');
-    ok(await evaluate(is(`${HERE} [data-slot=button]`)), 'the result\'s own Publish request');
-    equal(await evaluate(`${query('#proof-status')}.nextElementSibling.dataset.slot`), 'agility-publish-here');
-    const beside = `${query('#check')}.nextElementSibling.dataset.slot`;
-    equal(await evaluate(beside), 'agility-publish', 'the bar keeps its own');
-    deepEqual(await evaluate(STEADY), before, 'the header keeps its height and the canvas stays');
-    await shot('9-publish-focus');
-    await press('Enter');
-    await until(() => evaluate(`${query('#proof-next')}.textContent`), (text) => /ready to publish/.test(text));
-    equal(await evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no sideways scroll');
-
-    // A heading that skips a level blocks the check: the result keeps focus, and Publish request its place.
-    await look.seed([HEAD, { ...NOTES, level: 3 }, BODY]);
-    await look.open('/', `${EDITOR}?.readOnly === false`, theme);
-    const blocked = await evaluate(STEADY);
-    await check(/^Blocked$/);
-    equal(await evaluate(`${query('#check')}.nextElementSibling.dataset.slot`), 'agility-publish');
-    equal(await evaluate(`${query(HERE)}?.hidden ?? true`), true, 'a blocked result carries no Publish request');
-    deepEqual(await evaluate(STEADY), blocked, 'a blocked result moves nothing either');
-    await shot('9-blocked-result');
-  });
+      // A heading that skips a level blocks the check: the result keeps focus, and Publish request its place.
+      await look.seed([HEAD, { ...NOTES, level: 3 }, BODY]);
+      await look.open('/', `${EDITOR}?.readOnly === false`, theme);
+      const blocked = await evaluate(STEADY);
+      await check(/^Blocked$/);
+      equal(await evaluate(`${query('#check')}.nextElementSibling.dataset.slot`), 'agility-publish');
+      equal(await evaluate(`${query(HERE)}?.hidden ?? true`), true, 'a blocked result carries no Publish request');
+      deepEqual(await evaluate(STEADY), blocked, 'a blocked result moves nothing either');
+      await shot('9-blocked-result');
+    });
+  }
 }
 
 /** Tabs from the focused node to a Publish request, at most 60: the count, and whether the result's own is reached. */

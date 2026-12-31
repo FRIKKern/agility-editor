@@ -3,6 +3,7 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { instantiateTemplate } from '../core/block-templates.js';
+import { blockName, canvasLabel } from '../model/block-name.js';
 import { createM1Page } from '../model/m1-page.js';
 import { CALLOUT_GAP } from '../ops/mail-callout-gap.js';
 import { CALLOUT_CELL } from '../ops/mail-cells.js';
@@ -17,6 +18,28 @@ const LABEL = 'Say what this figure counts';
 
 const strip = () => instantiateTemplate('metric-strip', {
   section: createM1Page(), schema: { type: 'document', fields: [] }, doc: {},
+});
+
+test('a Metric strip inserts three metrics: honest placeholder figures over labels, each named by both', () => {
+  const { state, blockIds } = strip();
+  const metrics = blockIds.map((id) => state.section.blocks.find((block) => block.id === id));
+  deepEqual(metrics.map(({ type, tone, title, text }) => [type, tone, title, text]),
+    FIGURES.map((figure) => ['callout', 'metric', figure, LABEL]));
+  const names = FIGURES.map((figure) => `${figure}, ${LABEL}`);
+  deepEqual(metrics.map((block) => canvasLabel(block)), names);
+  deepEqual(metrics.map((block) => blockName(block)), names);
+  equal(canvasLabel({ id: 'm', type: 'callout', tone: 'metric', title: '48%', text: ' ' }), '48%', 'a lone figure');
+  const note = { id: 'n', type: 'callout', title: 'Take note', text: 'Read this.' };
+  equal(canvasLabel(note), 'Take note', 'other callouts keep their title as their name');
+});
+
+test('the metric strip starts at the page edge and each metric spans one row', () => {
+  const plan = strip();
+  const { wide, compact } = plan.state.section.layout.frames;
+  deepEqual(plan.blockIds.map((id) => wide.places[id].area),
+    [[10, 2, 11, 9], [10, 9, 11, 16], [10, 16, 11, 23]]);
+  deepEqual(plan.blockIds.map((id) => compact.places[id].area),
+    [[14, 1, 15, 9], [15, 1, 16, 9], [16, 1, 17, 9]]);
 });
 
 test('Email keeps three metric columns, each figure large over its label on a tile, and reads them back', () => {

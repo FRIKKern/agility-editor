@@ -175,6 +175,34 @@ test('turn-into exposes allowed types and losses', () => {
   assert.equal(invalid.reason, 'map');
 });
 
+test('lossless conversions need no confirmation', () => {
+  const ctx = { ...context({ id: 'hero', type: 'heading', text: 'Welcome' }), doc: undefined };
+  const intent = success(plan(ctx, 'turn-into', { type: 'quote', map: { text: 'text' } }));
+  assert.equal(intent.kind, 'preview-turn-into');
+  assert.equal(intent.requiresConfirmation, false);
+});
+
+test('taste inspection goes both ways on Email and TUI and references Web', () => {
+  for (const surface of /** @type {const} */ (['email', 'tui'])) {
+    for (const stage of /** @type {const} */ ([1, 2])) {
+      const result = planShellCommand(PAGE, surface, { tasteStage: stage }, { id: INSPECT });
+      assert.deepEqual(success(result), { kind: INSPECT, referenceSurface: 'web', surface,
+        fromStage: stage, toStage: 3 - stage });
+    }
+  }
+});
+
+test('surface switches allow recovery from an unavailable active surface', () => {
+  for (const [i, from] of SURFACES.entries()) {
+    const to = SURFACES[(i + 1) % SURFACES.length];
+    assert.deepEqual(success(planShellCommand(PAGE, from, {}, { id: switchId(to) })),
+      { kind: 'switch-surface', from, to });
+  }
+  assert.deepEqual(success(planShellCommand('email-composer', 'web', {}, { id: 'switch-surface:email' })),
+    { kind: 'switch-surface', from: 'web', to: 'email' });
+  assert.deepEqual(plan({}, 'switch-surface:web'), refusal('already-on-surface'));
+});
+
 test('shortcut conflicts count only enabled commands', () => {
   const ctx = { ...context(), shortcuts: { 'new-field': ' SHIFT + Control + K ', 'turn-into': 'Ctrl+Shift+k',
     [INSPECT]: 'ctrl+shift+K' } };

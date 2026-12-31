@@ -69,8 +69,6 @@ test('a block with another below it in other columns moves down by a key or a dr
       assert.equal(await sideways(), true, 'no sideways page');
       await shot('beside-alt-down');
     });
-  }
-  for (const at of [LOOKS[0], LOOKS[2]]) {
 
     await t.test(`${lookName(at)}: a mouse drag one row down on the heading`, async () => {
       await beside(at);

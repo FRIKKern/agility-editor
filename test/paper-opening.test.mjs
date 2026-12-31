@@ -1,4 +1,5 @@
-// The Paper app when a file it needs is lost, and what the text-owner cases say of a page that never opens. No browser.
+// The Paper app when a file it needs is lost, and what the text-owner cases say of a page that never opens. No browser:
+// the same with a real one is scripts/dev-paper-opening.test.mjs.
 import { deepEqual, equal, match } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createServer, get } from 'node:http';

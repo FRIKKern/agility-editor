@@ -106,7 +106,7 @@ test('nothing written after it: no paragraph is left behind, and Redo has the ol
   assert.deepEqual(below(me), ['One.']);
 });
 
-/** Something between, and no article. */
+/** Something between, no article, and another box that crosses the heading's column. */
 const UNCERTAIN = /** @type {[string, string, (section: any) => void][]} */ ([
   ['a divider between', 'd1', (section) => {
     section.blocks.push({ type: 'divider', id: 'd1' });
@@ -114,6 +114,7 @@ const UNCERTAIN = /** @type {[string, string, (section: any) => void][]} */ ([
     if (section.layout.frames.compact.places) section.layout.frames.compact.places.d1 = { area: [41, 1, 42, 9] };
   }],
   ['no article', 'h2', (section) => { section.layout.article = false; }],
+  ['a box across its column', 'h2', (section) => { section.layout.frames.wide.places.img = { area: [30, 14, 34, 24] }; }],
 ]);
 for (const [what, after, change] of UNCERTAIN) test(`${what}: the heading is chosen, and no text opened`, async (t) => {
   const me = await own(t, [], page(change)), before = me.editor.section;

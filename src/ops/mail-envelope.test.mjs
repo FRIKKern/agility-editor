@@ -38,6 +38,15 @@ test('subject and preheader budgets keep combining marks and joined emoji intact
   ]);
 });
 
+test('subject recommendations and hard caps are inclusive at their boundaries', () => {
+  const cluster = '👨‍👩‍👧‍👦';
+  for (const [length, warnings] of [[45, 0], [46, 1], [78, 1], [79, 2]]) {
+    const plan = planMailEnvelope(empty, { ...settings, subject: cluster.repeat(length) });
+    assert.equal(plan.warnings.length, warnings);
+    assert.equal(plan.headers.Subject, cluster.repeat(Math.min(length, 78)));
+  }
+});
+
 test('the preheader opens the HTML as one hidden element and leads the text part', () => {
   const doc = { blocks: [{ type: 'text', text: 'Site navigation' }] };
   const plan = planMailEnvelope(doc, { ...settings, preheader: '  Inbox   brief  ' });

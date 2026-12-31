@@ -45,16 +45,16 @@ function story(section) {
     put: (/** @type {Record<string, unknown>} */ set) => step(() => el.apply({ op: 'patch-block', id: 'p1', set })) };
 }
 
-test('an empty address is drawn as a missing one', () => {
-  for (const block of EMPTY) for (const article of [false, true]) {
-    const without = page(block, article), empty = page({ ...block, src: '' }, article);
-    deepEqual(drawn(empty), drawn(without));
-    deepEqual(validateSection(empty), validateSection(without));
-  }
-});
-
 for (const block of EMPTY) {
   const name = JSON.stringify(block);
+  test(`an empty address is drawn as a missing one, on ${name}`, () => {
+    for (const article of [false, true]) {
+      const without = page(block, article), empty = page({ ...block, src: '' }, article);
+      deepEqual(drawn(empty), drawn(without));
+      deepEqual(validateSection(empty), validateSection(without));
+    }
+  });
+
   test(`the first picture is stored, with Undo, Redo and another picture after Undo, on ${name}`, async () => {
     const start = page(block), { put, undo, redo, host } = story(start), before = start.blocks[1];
     for (const src of [ADDRESS, FILE]) {
@@ -167,15 +167,15 @@ test('an app changes a key before or after the first picture, and as many Undos 
   }
 });
 
-test('a block that holds something else refuses the picture before it is sent', async () => {
-  for (const [block, set = { src: FILE }] of REFUSED) {
-    const start = page(block), { el, errors, host } = app(start), what = JSON.stringify([block, set]);
-    equal(el.apply({ op: 'patch-block', id: 'p1', set }), false, what);
+for (const [block, set = { src: FILE }] of REFUSED) {
+  test(`${JSON.stringify(set)} is refused before it is sent, on ${JSON.stringify(block)}`, async () => {
+    const start = page(block), { el, errors, host } = app(start);
+    equal(el.apply({ op: 'patch-block', id: 'p1', set }), false);
     await setImmediate();
-    deepEqual([errors.length, errors[0].code, host.sent], [1, 'patch', []], what);
-    deepEqual([el.section, host.page], [start, start], what);
-  }
-});
+    deepEqual([errors.length, errors[0].code, host.sent], [1, 'patch', []]);
+    deepEqual([el.section, host.page], [start, start]);
+  });
+}
 
 test('a page of our own still gets the key taken away', () => {
   const start = page(EMPTY[0]), { el } = app(start, '0.1');

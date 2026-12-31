@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeOutlineReadingOrder, detectHeadingSkips, extractOutline, resolveOutlineAnchor } from './outline.js';
+import {
+  computeOutlineReadingOrder, detectHeadingSkips, extractOutline, resolveOutlineAnchor,
+} from './outline.js';
 
 const heading = (id, level, text) => ({ type: 'heading', id, level, heading: text });
 const paragraph = (id) => ({ type: 'paragraph', id, text: 'Body copy' });
 const section = (id, ...blocks) => ({ type: 'section', id, blocks });
+const place = (...area) => ({ area });
 
 test('flow follows authored order and nests headings across section boundaries', () => {
   const doc = {
@@ -26,6 +29,47 @@ test('flow follows authored order and nests headings across section boundaries',
   assert.equal(outline.tree[0].children[0].children[0].blockId, 'b');
   assert.deepEqual(outline.tree[0].children[1].children, []);
   assert.ok(outline.flat.every((entry) => !Object.hasOwn(entry, 'children')));
+});
+
+test('a framed section defaults to authored order and offers explicit visual order by row bands', () => {
+  const doc = {
+    ...section('s', heading('right', 2, 'Intro'), heading('loose', 2, 'Loose'),
+      heading('middle', 2, 'Middle'), heading('left', 1, 'Intro'), paragraph('second-left'),
+      heading('below', 2, 'Below'), paragraph('tail')),
+    layout: {
+      mode: 'place',
+      frames: {
+        wide: {
+          ref: true,
+          places: {
+            right: place(1, 17, 3, 25), middle: place(2, 9, 5, 17),
+            left: place(4, 1, 6, 9), 'second-left': place(4, 1, 5, 9),
+            below: place(6, 1, 8, 9), orphan: place(1, 1, 2, 5),
+          },
+        },
+        compact: { places: { below: place(1, 1, 2, 9), right: place(2, 1, 3, 9) } },
+        derived: {},
+      },
+    },
+  };
+  const authored = ['right', 'loose', 'middle', 'left', 'second-left', 'below', 'tail'];
+  const wide = ['left', 'second-left', 'middle', 'right', 'below', 'loose', 'tail'];
+  const visual = { order: /** @type {const} */ ('visual'), frame: 'wide' };
+  const before = structuredClone(doc);
+  assert.deepEqual(computeOutlineReadingOrder(doc, { frame: 'wide' }), authored);
+  assert.deepEqual(computeOutlineReadingOrder(doc, visual), wide);
+  assert.deepEqual(computeOutlineReadingOrder(doc, { ...visual, frame: 'derived' }), wide);
+  assert.deepEqual(computeOutlineReadingOrder(doc, { ...visual, frame: 'missing' }), wide);
+  assert.deepEqual(computeOutlineReadingOrder(doc, { ...visual, frame: 'compact' }), [
+    'below', 'right', 'loose', 'middle', 'left', 'second-left', 'tail',
+  ]);
+  const outline = extractOutline(doc, visual);
+  assert.deepEqual(outline.flat.map((h) => h.blockId), ['left', 'middle', 'right', 'below', 'loose']);
+  assert.deepEqual(outline.tree.map((h) => h.blockId), ['left']);
+  assert.deepEqual(outline.tree[0].children.map((h) => h.blockId), ['middle', 'right', 'below', 'loose']);
+  assert.equal(outline.flat[0].slug, 'intro-2');
+  assert.equal(outline.flat[2].slug, 'intro');
+  assert.deepEqual(doc, before);
 });
 
 test('anchors fold Latin text and reserve every emitted slug, including numeric suffixes', () => {
@@ -101,4 +145,25 @@ test('a direct anchor resolves to its measured coordinates and returns a detache
   assert.notEqual(target.bounds, exact);
   assert.deepEqual(outline, before);
   assert.equal(resolveOutlineAnchor(outline, 'missing', bounds), null);
+});
+
+test('anchor fallbacks use visible section, neighboring block, or frame bounds', () => {
+  const outline = extractOutline(section('s', paragraph('before'), heading('title', 1, 'Title'), paragraph('after')));
+  const box = { x: 12, y: 20, w: 240, h: 48 };
+  const blocks = {
+    title: { ...box, visible: false },
+    before: { ...box, y: 0 },
+    after: { ...box, y: 100 },
+  };
+  assert.deepEqual(resolveOutlineAnchor(outline, 'title', { blocks, sections: { s: box } }), {
+    slug: 'title', blockId: 'title', targetId: 's', x: 12, y: 20, bounds: box,
+  });
+  assert.equal(resolveOutlineAnchor(outline, 'title', { blocks }).targetId, 'before');
+  assert.equal(resolveOutlineAnchor(outline, 'title', { blocks: { ...blocks, before: { ...box, w: 0 } } })
+    .targetId, 'after');
+  assert.deepEqual(resolveOutlineAnchor(outline, 'title', { frame: box }), {
+    slug: 'title', blockId: 'title', targetId: null, x: 12, y: 20, bounds: box,
+  });
+  assert.equal(resolveOutlineAnchor(outline, 'title', { frame: { ...box, y: Infinity } }), null);
+  assert.equal(resolveOutlineAnchor(outline, 'title'), null);
 });

@@ -82,66 +82,71 @@ test('the saved rich paragraph reads alike across surfaces and stays intact on A
     await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(shot.data, 'base64'));
   };
 
-  const width = 375;
-  await send('Emulation.setDeviceMetricsOverride', { width, height: 1150, deviceScaleFactor: 1, mobile: false });
-  const theme = 'light';
-  const name = `${width}-${theme}`;
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-  await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
-  deepEqual(await evaluate(`[${query(BLOCK + ' p')}.innerText, ${query(BLOCK)}.ariaLabel]`),
-    [WORDS, `Paragraph: ${WORDS}`]);
-  await click(BLOCK + ' p');
-  const inspector = await evaluate(`(() => {
+  for (const width of [375, 1280]) {
+    await send('Emulation.setDeviceMetricsOverride', { width, height: 1150, deviceScaleFactor: 1, mobile: false });
+    for (const theme of ['light', 'dark']) {
+      const name = `${width}-${theme}`;
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);
+      deepEqual(await evaluate(`[${query(BLOCK + ' p')}.innerText, ${query(BLOCK)}.ariaLabel]`),
+        [WORDS, `Paragraph: ${WORDS}`]);
+      await click(BLOCK + ' p');
+      const inspector = await evaluate(`(() => {
         const input = ${query(TEXT)};
         const note = input.closest('ui-field').querySelector('ui-field-description');
         return [input.value, input.readOnly, input.hasAttribute('data-disabled'),
           note.hidden ? '' : note.textContent, ${query(APPLY)}.hasAttribute('disabled'),
           input.getAttribute('aria-describedby')?.split(' ').includes(note.id)];
       })()`);
-  deepEqual(inspector, [WORDS, true, false, 'Rich text is view-only here.', true, true]);
-  // The visible line is what a reader copies (#306 splits it into spoken and shown parts).
-  equal(await evaluate(`(() => {
+      deepEqual(inspector, [WORDS, true, false, 'Rich text is view-only here.', true, true]);
+      // The visible line is what a reader copies (#306 splits it into spoken and shown parts).
+      equal(await evaluate(`(() => {
         const selection = getSelection();
         selection.selectAllChildren(${query(SUMMARY)});
         const shown = selection.toString();
         selection.removeAllRanges();
         return shown;
       })()`), `${withoutStop(WORDS)} — not filled from a field`);
-  await capture(`web-${name}`, BLOCK);
-  await capture(`inspector-${name}`, TEXT);
-  await evaluate(`(() => {
+      await capture(`web-${name}`, BLOCK);
+      await capture(`inspector-${name}`, TEXT);
+      await evaluate(`(() => {
         const input = ${query(TEXT)};
         input.value = 'Replace the rich text';
         input.dispatchEvent(new Event('input', { bubbles: true }));
         ${query(APPLY + ' [data-slot=button]')}.click();
       })()`);
-  equal(await evaluate(`${query(APPLY)}.hasAttribute('disabled')`), true);
-  deepEqual(await readDraft(), saved);
+      equal(await evaluate(`${query(APPLY)}.hasAttribute('disabled')`), true);
+      deepEqual(await readDraft(), saved);
 
-  await choose('email');
-  await pressInView(tab, '#mail-preview ui-segmented-control[aria-label="Email width"] [value=mobile]');
-  const email = () => evaluate(`${mailBodyIn()}.textContent`);
-  await until(email, (words) => words.includes(WORDS));
-  equal((await email()).includes(ID), false);
-  await capture(`email-${name}`, '#mail-preview [data-slot=agility-mail-stage]');
-  await choose('tui');
-  const terminal = '#tui-preview pre';
-  const frame = await until(() => evaluate(`${query(terminal)}?.innerText ?? ''`),
-    (words) => words.includes(WORDS));
-  // The frame protocol keeps IDs in dedicated rows for focus and integrity checks.
-  const labels = frame.split('\n').filter((line) => !line.includes('data-block-id='));
-  equal(labels.some((line) => line.includes(ID)), false);
-  // The paragraph chosen on Web is already marked. Step back to the heading before testing Next.
-  equal(await evaluate(`${query(terminal)}.dataset.focusBlock`), ID);
-  await pressInView(tab, '#tui-preview ui-button[aria-label="Previous block"] [data-slot=button]');
-  const next = '#tui-preview ui-button[aria-label="Next block"] [data-slot=button]';
-  await pressInView(tab, next);
-  const focus = '#tui-preview [data-slot=agility-tui-focus]';
-  equal(await evaluate(`${query(focus)}.innerText`), `Block 2 of 4: ${WORDS}`);
-  await capture(`terminal-${name}`, terminal);
+      await choose('email');
+      if (width === 375) {
+        const mobile = '#mail-preview ui-segmented-control[aria-label="Email width"] [value=mobile]';
+        await pressInView(tab, mobile);
+      }
+      const email = () => evaluate(`${mailBodyIn()}.textContent`);
+      await until(email, (words) => words.includes(WORDS));
+      equal((await email()).includes(ID), false);
+      await capture(`email-${name}`, '#mail-preview [data-slot=agility-mail-stage]');
+      await choose('tui');
+      const terminal = '#tui-preview pre';
+      const frame = await until(() => evaluate(`${query(terminal)}?.innerText ?? ''`),
+        (words) => words.includes(WORDS));
+      // The frame protocol keeps IDs in dedicated rows for focus and integrity checks.
+      const labels = frame.split('\n').filter((line) => !line.includes('data-block-id='));
+      equal(labels.some((line) => line.includes(ID)), false);
+      // The paragraph chosen on Web is already marked. Step back to the heading before testing Next.
+      equal(await evaluate(`${query(terminal)}.dataset.focusBlock`), ID);
+      await pressInView(tab, '#tui-preview ui-button[aria-label="Previous block"] [data-slot=button]');
+      const next = '#tui-preview ui-button[aria-label="Next block"] [data-slot=button]';
+      await pressInView(tab, next);
+      const focus = '#tui-preview [data-slot=agility-tui-focus]';
+      equal(await evaluate(`${query(focus)}.innerText`), `Block 2 of 4: ${WORDS}`);
+      await capture(`terminal-${name}`, terminal);
 
-  await open('/live', "!!document.querySelector('[data-block=prich]')", theme);
-  const live = '[data-block=prich]';
-  equal(await evaluate(`${query(live)}.innerText`), WORDS);
-  await capture(`live-${name}`, live);
+      await open('/live', "!!document.querySelector('[data-block=prich]')", theme);
+      const live = '[data-block=prich]';
+      equal(await evaluate(`${query(live)}.innerText`), WORDS);
+      await capture(`live-${name}`, live);
+    }
+  }
 });

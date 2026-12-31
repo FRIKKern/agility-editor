@@ -38,6 +38,15 @@ test('both M0 scores choose a pinned suggestion', () => {
   assert.equal(chooseCompactMode(100), 'derive');
 });
 
+test('custom cutoffs include their boundaries and may be equal', () => {
+  const cutoffs = { suggestAbove: 15, deriveAbove: 30 };
+  assert.equal(chooseCompactMode(14.9, cutoffs), 'author-only');
+  assert.equal(chooseCompactMode(15, cutoffs), 'pin-suggestion');
+  assert.equal(chooseCompactMode(30, cutoffs), 'derive');
+  assert.equal(chooseCompactMode(0, { suggestAbove: 0, deriveAbove: 0 }), 'derive');
+  assert.equal(chooseCompactMode(100, { suggestAbove: 100, deriveAbove: 100 }), 'derive');
+});
+
 test('scores and cutoffs must be finite numbers in range and cutoffs must be ordered', () => {
   /** @type {any[]} */
   const scores = [-0.1, 100.1, NaN, Infinity, -Infinity, '56.7', null, undefined];
@@ -74,6 +83,19 @@ test('the default pins a full-width suggestion with loose children last', () => 
   assert.deepEqual(original, example());
   assert.notEqual(section.layout.frames.wide, original.layout.frames.wide);
   assert.notEqual(section.blocks[0], original.blocks[0]);
+});
+
+test('derive mode stores only the width and still returns the suggestion', () => {
+  const original = example();
+  original.layout.frames.compact = { cols: 5, places: { left: { area: [1, 2, 2, 4] } } };
+  const before = structuredClone(original);
+  const { section, mode, suggestion } = initCompactFrame(original, { mode: 'derive', cols: 4 });
+
+  assert.equal(mode, 'derive');
+  assert.deepEqual(section.layout.frames.compact, { cols: 4 });
+  assert.deepEqual(suggestion, suggestCompact(original, original.layout.frames.wide, 4));
+  assert.deepEqual(validateSection(section), []);
+  assert.deepEqual(original, before);
 });
 
 test('author-only mode pins an empty frame with the supplied pin details', () => {

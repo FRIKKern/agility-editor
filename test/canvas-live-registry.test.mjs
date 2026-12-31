@@ -177,6 +177,16 @@ test('the plain pullquote keeps its paragraph and accessible name', t => {
   assert.equal(group.getAttribute('aria-label'), 'Pullquote: Walk slowly');
 });
 
+// A literal string in content takes a different path from text and rich runs.
+// Check the exposed paragraph against authored words, independent of /live.
+test('pullquote string content stays readable with type names hidden', { timeout: 2000 }, t => {
+  const quote = { content: 'One < two & more' };
+  const group = editorCanvas(t, { quote, showTypeNames: false }).querySelector('[data-block-id=quote]');
+  const words = group.querySelector('blockquote p');
+  exposed(words);
+  assert.equal(words.textContent, 'One < two & more');
+});
+
 test('gallery images expose the authored alt as their native accessible name', t => {
   const photo = editorCanvas(t).querySelector('[data-block-id=photos] img');
   exposed(photo);

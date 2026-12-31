@@ -10,6 +10,7 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { runQuery } from '../scripts/lib/dev-query.mjs';
 import { blockHtml, renderPageShape } from '../src/canvas/page-render.js';
 import { CATALOG_TYPES } from '../src/canvas/page-render-catalog.js';
+import { TYPE_CONTRACTS } from '../src/model/type-contracts.js';
 
 const draw = (block) => blockHtml(block, [], new Set(), undefined);
 /** The drawn markup as a fragment, so assertions read elements, not strings. */
@@ -41,6 +42,11 @@ const FULL = {
     { src: 'https://img.example/a.png', alt: 'Stones', caption: 'Low tide' },
     { src: 'https://img.example/b.png', alt: 'Waves' }] },
 };
+
+test('the catalog is the seven PortableDoc types, each with a contract', () => {
+  assert.deepEqual([...CATALOG_TYPES].sort(), Object.keys(FULL).sort());
+  for (const type of CATALOG_TYPES) assert.ok(TYPE_CONTRACTS[type], `${type} has a contract`);
+});
 
 test('each catalog type draws its own semantic element, marked as its block', () => {
   const tags = { eyebrow: 'P', pullquote: 'BLOCKQUOTE', toc: 'NAV', steps: 'OL', expandable: 'DETAILS', tabs: 'DIV',

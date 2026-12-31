@@ -129,23 +129,6 @@ test('verifies schema, surface completeness, payload, parity tag, findings and f
   }
 });
 
-test('verifies schema, surface completeness, payload and field coverage independently', () => {
-  for (const [mutate, reason] of /** @type {const} */ ([
-    [(data) => { data.version = 2; }, 'bundle-schema'],
-    [(data) => { data.source.section = []; }, 'source-schema'],
-    [(data) => { delete data.surfaces.email; }, 'email:missing'],
-    [(data) => { data.surfaces.email.checkpoint.payload = ''; }, 'email:parity'],
-    [(data) => { data.surfaces.email.checkpoint.fields.pop(); }, 'email:parity'],
-  ])) {
-    const data = bundle();
-    mutate(data);
-    const verdict = verifyTier1Bundle(restamp(data));
-    assert.equal(verdict.digestMatch, true);
-    assert.equal(verdict.ok, false);
-    assert.ok(verdict.reasons.includes(reason), verdict.reasons.join(', '));
-  }
-});
-
 test('keeps the Stage 1 checkpoint pinned when Stage 2 is selected and validates both reports', () => {
   const settings = options();
   settings.surfaces.email.candidate = artifact('mail', '<table><tr><td>Second edition</td></tr></table>');
@@ -160,9 +143,10 @@ test('keeps the Stage 1 checkpoint pinned when Stage 2 is selected and validates
   assert.deepEqual(diffTier1Bundles(next, base).stageTransitions, [{ surface: 'email', from: 2, to: 1 }]);
   for (const mutate of [
     (data) => { data.surfaces.email.provenance.revision = 'old'; },
-    (data) => { data.source.section.blocks.reverse(); },
     (data) => { data.surfaces.email.provenance.stage = 2; },
     (data) => { data.surfaces.email.stage = 3; },
+    (data) => { delete data.surfaces.email.checkpoint; },
+    (data) => { data.source.section.blocks.reverse(); },
   ]) {
     const data = structuredClone(next);
     mutate(data);

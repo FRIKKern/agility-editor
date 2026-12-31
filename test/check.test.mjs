@@ -38,6 +38,43 @@ function withChecks(modules, fn) {
   });
 }
 
+test('every check passes on the tree and fails on its plant', () => {
+  const r = run(root);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /check: all \d+ passed/);
+});
+
+test('a slow check does not count against a fast sibling’s budget', () => copy((dir) => {
+  const checks = join(dir, 'scripts/checks');
+  for (const name of ['fast', 'slow']) mkdirSync(join(checks, name, 'plant'), { recursive: true });
+  // Load fast first and let slow start during fast's yield if the runner starts both checks together.
+  writeFileSync(join(checks, 'fast.mjs'), `
+    export default {
+      name: 'fast', budgetMs: 100, plantExpect: [/x/],
+      async run(root) {
+        await import('./slow.mjs');
+        await new Promise(setImmediate);
+        return { inputs: 1, failures: root === process.env.AGILITY_ROOT ? [] : ['x'] };
+      },
+    };
+  `);
+  writeFileSync(join(checks, 'slow.mjs'), `
+    import './fast.mjs';
+    export default {
+      name: 'slow', budgetMs: 1000, plantExpect: [/x/],
+      run(root) {
+        if (root !== process.env.AGILITY_ROOT) return { inputs: 1, failures: ['x'] };
+        const end = performance.now() + 150;
+        while (performance.now() < end) {}
+        return { inputs: 1, failures: [] };
+      },
+    };
+  `);
+  const r = run(dir, 'fast', 'slow');
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /check: all 2 passed/);
+}));
+
 test('a plant that passes fails the run', () => copy((dir) => {
   writeFileSync(join(dir, 'scripts/checks/no-third-party/plant/make.mjs'),
     "import { writeFileSync } from 'node:fs'; export default (d) => writeFileSync(d + '/clean.txt', 'clean');");
@@ -51,6 +88,13 @@ test('a plant that reads nothing fails the run', () => copy((dir) => {
   const r = run(dir, 'pins');
   assert.equal(r.status, 1);
   assert.match(r.stderr, /pins: its plant reads nothing/);
+}));
+
+test('a plant that fails for another reason than the expected one fails the run', () => copy((dir) => {
+  rmSync(join(dir, 'scripts/checks/provenance/plant/src/c.mjs'));
+  const r = run(dir, 'provenance');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /provenance: its plant does not produce the failure .*malformed/);
 }));
 
 test('a check with no plant fails the run', () => copy((dir) => {
@@ -77,6 +121,16 @@ test('no checks at all fails', () => copy((dir) => {
   assert.match(r.stderr, /no checks found/);
 }));
 
+test('a check that never finishes is stopped', () => copy((dir) => {
+  mkdirSync(join(dir, 'scripts/checks/hang/plant'), { recursive: true });
+  writeFileSync(join(dir, 'scripts/checks/hang.mjs'),
+    "export default { name: 'hang', budgetMs: 50, plantExpect: [/x/], " +
+    "run: () => new Promise(() => {}) };");
+  const r = run(dir, 'hang');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /hang: stopped after 150 ms/);
+}));
+
 const next = `
   export default {
     name: 'next', budgetMs: 500, plantExpect: [/x/],
@@ -99,9 +153,18 @@ const spin = `
   const end = performance.now() + 6000;
   while (performance.now() < end) {}
 `;
-const [label, runBody] = ['synchronous overrun', spin];
-test(`a timed-out ${label} is terminated before the next check`, () => withChecks({
-  late: `
+for (const [label, runBody] of [
+  ['synchronous overrun', spin],
+  ['queued callback', `
+    setTimeout(() => {
+      writeFileSync(process.env.AGILITY_ROOT + '/late', 'ran');
+      ${spin}
+    }, 220);
+    return new Promise(() => {});
+  `],
+]) {
+  test(`a timed-out ${label} is terminated before the next check`, () => withChecks({
+    late: `
       import { writeFileSync } from 'node:fs';
       export default {
         name: 'late', budgetMs: 50, plantExpect: [/x/],
@@ -112,15 +175,38 @@ test(`a timed-out ${label} is terminated before the next check`, () => withCheck
         },
       };
     `,
+    next,
+  }, (dir) => {
+    const start = performance.now();
+    const r = run(dir);
+    const elapsed = performance.now() - start;
+    assertFailureAndNext(r, 'FAIL late: stopped after 150 ms (three times its budget)');
+    assert.ok(existsSync(join(dir, 'started')));
+    assert.ok(!existsSync(join(dir, 'late')));
+    assert.ok(elapsed < 4000, `both checks took ${elapsed} ms`);
+  }));
+}
+
+test('a timed-out plant setup leaves no temporary directory', () => withChecks({
+  generated: `
+    export default {
+      name: 'generated', budgetMs: 100, plantExpect: [/x/],
+      run: () => ({ inputs: 1, failures: [] }),
+    };
+  `,
   next,
 }, (dir) => {
-  const start = performance.now();
+  const marker = join(dir, 'plant-path');
+  writeFileSync(join(dir, 'scripts/checks/generated/plant/make.mjs'), `
+    import { writeFileSync } from 'node:fs';
+    export default (dir) => {
+      writeFileSync(${JSON.stringify(marker)}, dir);
+      return new Promise(() => {});
+    };
+  `);
   const r = run(dir);
-  const elapsed = performance.now() - start;
-  assertFailureAndNext(r, 'FAIL late: stopped after 150 ms (three times its budget)');
-  assert.ok(existsSync(join(dir, 'started')));
-  assert.ok(!existsSync(join(dir, 'late')));
-  assert.ok(elapsed < 4000, `both checks took ${elapsed} ms`);
+  assertFailureAndNext(r, 'FAIL generated: stopped after 300 ms (three times its budget)');
+  assert.ok(!existsSync(readFileSync(marker, 'utf8')));
 }));
 
 test('a rejection without an Error is reported and the next check runs', () => withChecks({
@@ -187,13 +273,14 @@ const stopsSubprocess = (/** @type {string} */ command, /** @type {number} */ bu
   return true;
 });
 
-const command = 'spawnSync';
-test(`a timed-out check stops its ${command} subprocess`, { skip: process.platform === 'win32' }, async () => {
-  // On a busy machine the check can be stopped before its subprocess runs. Only then is there another round, with
-  // twice the budget. A round where it ran is the answer, whichever it is.
-  for (let budget = 20; budget <= 640; budget *= 2) if (await stopsSubprocess(command, budget)) return;
-  assert.fail(`the ${command} subprocess never ran before its check was stopped, so nothing was shown`);
-});
+for (const command of ['spawnSync', 'execFile']) {
+  test(`a timed-out check stops its ${command} subprocess`, { skip: process.platform === 'win32' }, async () => {
+    // On a busy machine the check can be stopped before its subprocess runs. Only then is there another round, with
+    // twice the budget. A round where it ran is the answer, whichever it is.
+    for (let budget = 20; budget <= 640; budget *= 2) if (await stopsSubprocess(command, budget)) return;
+    assert.fail(`the ${command} subprocess never ran before its check was stopped, so nothing was shown`);
+  });
+}
 
 test('an import with a live timer hits the loading cutoff and the next check runs', () => withChecks({
   held: 'await new Promise((resolve) => setTimeout(resolve, 2000));',

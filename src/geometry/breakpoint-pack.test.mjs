@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
+import {
+  ASPECT_KINSHIP, evaluateKinship, packBreakpoint, packBreakpoints, TIER1_VIEWPORTS,
+} from './breakpoint-pack.js';
 
 /** @template T @param {T} value @returns {T} */
 function freeze(value) {
@@ -10,9 +13,39 @@ function freeze(value) {
   }
   return value;
 }
-import {
-  ASPECT_KINSHIP, evaluateKinship, packBreakpoint, packBreakpoints, TIER1_VIEWPORTS,
-} from './breakpoint-pack.js';
+
+test('packs the eight canonical viewports in a deterministic checkpoint', () => {
+  const section = createM1Page();
+  const pack = packBreakpoints(section);
+  assert.equal(pack.stage, 1);
+  assert.equal(pack.ok, true);
+  assert.deepEqual(pack.issues, []);
+  assert.deepEqual(pack, packBreakpoints(structuredClone(section)));
+  const dimensions = pack.frames.map(({ viewport, cols, unit }) =>
+    [viewport.id, viewport.width, viewport.height, cols, unit]);
+  assert.deepEqual(dimensions, [
+    ['web-1280', 1280, 800, 24, 'px'],
+    ['web-768', 768, 700, 12, 'px'],
+    ['web-360', 360, 640, 8, 'px'],
+    ['email-600', 600, undefined, 1, 'px'],
+    ['email-375', 375, undefined, 1, 'px'],
+    ['tui-160x48', 160, 48, 160, 'cell'],
+    ['tui-100x32', 100, 32, 100, 'cell'],
+    ['tui-80x24', 80, 24, 80, 'cell'],
+  ]);
+  for (const { readingOrder, boxes, bounds, unit, issues, ok } of pack.frames) {
+    assert.equal(ok, true);
+    assert.deepEqual(issues, []);
+    assert.deepEqual(readingOrder, section.blocks.map(({ id }) => id));
+    assert.deepEqual(boxes.map(({ id }) => id), readingOrder);
+    for (const { x, y, width, height } of boxes) {
+      assert.ok(width > 0 && height > 0 && x >= bounds.x && y >= bounds.y);
+      assert.ok(x + width <= bounds.x + bounds.width + 1e-7);
+      if (bounds.height !== null) assert.ok(y + height <= bounds.y + bounds.height);
+      if (unit === 'cell') assert.ok([x, y, width, height].every(Number.isInteger));
+    }
+  }
+});
 
 test('wide kin retain the authored split while the sheet and compact kin stack in reading order', () => {
   const { frames, kinship } = packBreakpoints(createM1Page());
@@ -65,6 +98,19 @@ test('detects viewport overflow and a locally starved split column', () => {
   assert.equal(pack.kinship[1].ok, true);
   assert.equal(pack.kinship[2].ok, false);
   assert.equal(pack.ok, false);
+});
+
+test('reports a collapsed proportional track while still assigning a usable box', () => {
+  const section = createM1Page();
+  section.blocks = [{ id: 'note', type: 'paragraph' }];
+  const { wide } = section.layout.frames;
+  wide.cols = 1000;
+  wide.places = { note: { area: [1, 1000, 2, 1001] } };
+  delete section.layout.frames.compact;
+  const frame = packBreakpoint(section, { surface: 'web', width: 1280 });
+  assert.deepEqual(frame.boxes[0].area, [1, 24, 2, 25]);
+  assert.ok(frame.boxes[0].width > 0);
+  assert.deepEqual(frame.issues.map(({ code, blockId }) => [code, blockId]), [['column-starvation', 'note']]);
 });
 
 test('grows wrapped rows together and reports vertical spill on the middle TUI viewport', () => {

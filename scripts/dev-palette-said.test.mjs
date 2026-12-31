@@ -21,7 +21,7 @@ const HEARD = `(() => {
 })()`;
 
 for (const [width, height] of [[390, 844], [1440, 900]]) {
-  for (const scheme of /** @type {const} */ (['light'])) {
+  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     test(`+ Block by keys says what it added and focuses its first block, ${width} ${scheme}`, {
       skip: !findChrome(), timeout: 90000,
     }, async (t) => {

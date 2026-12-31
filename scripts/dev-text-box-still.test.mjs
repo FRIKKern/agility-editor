@@ -13,9 +13,11 @@ import { findChrome } from './lib/chrome.mjs';
 const EVIDENCE = process.env.AGILITY_EVIDENCE_DIR;
 const BLOCKS = [
   { id: 'title', type: 'heading', level: 1, heading: 'At the market' },
+  { id: 'part', type: 'heading', level: 2, heading: 'Come early' },
   { id: 'text', type: 'paragraph', text: 'The first strawberries arrive in the second week of June, and they sell out '
     + 'before eleven.' },
   { id: 'quote', type: 'quote', text: 'Good food needs little help.', attribution: 'A grower' },
+  { id: 'arabic-part', type: 'heading', level: 2, heading: 'السوق في الصباح' },
   { id: 'arabic', type: 'paragraph', text: 'تصل الفراولة الأولى في الأسبوع الثاني من يونيو.' },
   { id: 'arabic-quote', type: 'quote', text: 'الطعام الجيد.', attribution: 'مزارع' },
   { id: 'button', type: 'action', label: 'See the map', href: '/map' },
@@ -51,7 +53,7 @@ test('the words of a block stay where they stand when its text box opens and clo
     await writeFile(join(EVIDENCE, `${name}.png`), Buffer.from(data, 'base64'));
   };
   /** @type {string[]} */ const moved = [];
-  for (const width of [390, 1440]) {
+  for (const width of [390, 768, 1440]) {
     await view(width, 'light');
     await open('/', "document.querySelector('bp-agility')?.readOnly === false", 'light');
     await evaluate('document.fonts.ready.then(() => true)');

@@ -128,29 +128,36 @@ test('explains disabled alignment when fewer than two blocks are selected', () =
   }
 });
 
-/** @type {Record<string, number[]>} */
-const leftAreas = { b: [4, 2, 7, 4], c: [8, 2, 12, 6] };
+/** @type {Record<string, Record<string, number[]>>} */
+const alignedAreas = {
+  'Align left': { b: [4, 2, 7, 4], c: [8, 2, 12, 6] },
+  'Align right': { a: [1, 8, 3, 11], b: [4, 9, 7, 11] },
+  'Align top': { b: [1, 4, 4, 6], c: [1, 7, 5, 11] },
+  'Align bottom': { a: [10, 2, 12, 5], b: [9, 4, 12, 6] },
+};
 
-test('Align left submits one applicable batch in reading order and disables after alignment', () => {
-  const { button, press, sync, batches } = setup();
-  const before = section();
-  const selected = Object.freeze(['c', 'a', 'b']);
-  sync({ section: before, frame: 'wide', selected });
-  checkDisabled(button('Align left'), false);
-  assert.equal(button('Align left').children[0].title, '');
-  press('Align left');
-  assert.deepEqual(batches, [Object.entries(leftAreas).map(([id, area]) => ({
-    op: 'place', section: before.id, frame: 'wide', id, area,
-  }))]);
-  const after = applyBatch(before, batches[0]);
-  assert.equal(after.layout.frames.wide.places.b.z, 2);
-  assert.deepEqual(before, section());
-  sync({ section: after, frame: 'wide', selected });
-  checkDisabled(button('Align left'), true);
-  assert.equal(button('Align left').children[0].title, 'Blocks are already aligned');
-  press('Align left');
-  assert.equal(batches.length, 1);
-});
+for (const [label, areas] of Object.entries(alignedAreas)) {
+  test(`${label} submits one applicable batch in reading order and disables after alignment`, () => {
+    const { button, press, sync, batches } = setup();
+    const before = section();
+    const selected = Object.freeze(['c', 'a', 'b']);
+    sync({ section: before, frame: 'wide', selected });
+    checkDisabled(button(label), false);
+    assert.equal(button(label).children[0].title, '');
+    press(label);
+    assert.deepEqual(batches, [Object.entries(areas).map(([id, area]) => ({
+      op: 'place', section: before.id, frame: 'wide', id, area,
+    }))]);
+    const after = applyBatch(before, batches[0]);
+    assert.equal(after.layout.frames.wide.places.b.z, 2);
+    assert.deepEqual(before, section());
+    sync({ section: after, frame: 'wide', selected });
+    checkDisabled(button(label), true);
+    assert.equal(button(label).children[0].title, 'Blocks are already aligned');
+    press(label);
+    assert.equal(batches.length, 1);
+  });
+}
 
 test('clears previous alignment plans when selection or frame becomes ineligible', () => {
   const { button, press, sync, batches } = setup();
@@ -161,7 +168,7 @@ test('clears previous alignment plans when selection or frame becomes ineligible
     sync(valid);
     checkDisabled(button('Align left'), false);
     sync({ ...valid, ...update });
-    for (const label of ['Align left', 'Align right', 'Align top', 'Align bottom']) {
+    for (const label of Object.keys(alignedAreas)) {
       checkDisabled(button(label), true);
       press(label);
     }

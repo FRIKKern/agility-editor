@@ -1,5 +1,6 @@
 import { deepEqual, doesNotThrow, equal } from 'node:assert/strict';
 import { test } from 'node:test';
+import { instantiateTemplate } from '../core/block-templates.js';
 import { planTuiFlow } from '../core/tui-flow.js';
 import { createM1Page } from '../model/m1-page.js';
 import { referenceFrame } from '../ops/web-placement-loss.js';
@@ -25,6 +26,8 @@ const DIFFERENT = page([
 
 const STAND_IN = 'Shown as a text stand-in.';
 const ART = 'Drawn as block art, coarser than on Web.';
+// Email names the first block that stacks; Terminal says it once for the page and lists each group that stacks.
+const STACK = 'Web placement becomes a single-column stack.';
 
 const DESCRIBED = 'Image shown as its description. '
   + 'Choose a readable image file or give it a web address.';
@@ -100,6 +103,46 @@ test('at 120 columns Terminal reports art only for figures that were drawn', () 
   ]);
 });
 
+test('a figure from another server keeps its stand-in at every width', () => {
+  const section = createM1Page();
+  Object.assign(section.blocks.find(({ id }) => id === 'img'), { src: 'https://images.example/shape.png' });
+  for (const cols of TUI_WIDTHS) {
+    deepEqual(surfaceParity(section, cols).tui.differences[0], { blockId: 'img', message: STAND_IN });
+  }
+});
+
+test('side-by-side Web blocks stay columns in Email and in a wide Terminal, and stack at 80 columns', () => {
+  const start = createM1Page();
+  const section = structuredClone(start);
+  section.blocks = section.blocks.filter(({ id }) => id === 'p1' || id === 'h1');
+  for (const frame of Object.values(section.layout.frames)) {
+    delete frame.places.img;
+    delete frame.places.a1;
+  }
+  const { state, blockIds } = instantiateTemplate('metric-strip', {
+    section, schema: { type: 'document', fields: [] }, doc: {},
+  });
+  for (const [index, id] of blockIds.entries()) {
+    Object.assign(state.section.blocks.find((block) => block.id === id),
+      { title: String(index + 8), text: 'Seedlings' });
+  }
+  const cases = [
+    { name: 'single column', section, stacked: undefined },
+    { name: 'starter', section: start, stacked: [['p1', 'img']] },
+    { name: 'Metric strip', section: state.section, stacked: [blockIds] },
+  ];
+  for (const { name, section, stacked } of cases) {
+    const at80 = stacked ? [{ message: STACKED, groups: stacked }] : [];
+    const { email, tui } = surfaceParity(section, 80);
+    deepEqual(email.differences.filter(({ message }) => message === STACK), [], `${name} in Email`);
+    deepEqual(tui.differences.filter(({ message }) => message === STACKED), at80, `${name} in Terminal at 80`);
+    for (const cols of [100, 120]) {
+      const wide = surfaceParity(section, cols).tui;
+      deepEqual(wide.differences.filter(({ message }) => message !== STAND_IN), [], `${name} in Terminal at ${cols}`);
+    }
+  }
+});
+
 test('the terminal is compared with the Web reference frame, or block order without a placed layout', () => {
   const start = createM1Page();
   equal(referenceFrame(start), 'wide');
@@ -126,6 +169,27 @@ test('nothing to compare is "not checked yet", and a check that throws marks onl
   const narrow = surfaceParity(CLEAN, 0);
   deepEqual(narrow.email, { state: 'matches', differences: [] });
   deepEqual(narrow.tui, { state: 'failed', differences: [] });
+});
+
+const GAP = 'No picture yet. Readers won’t see it.';
+
+test('an empty item in a column band is left out, and its partner reads as a plain stack in Email and Terminal', () => {
+  const start = createM1Page();
+  Object.assign(start.blocks[2], { src: 'https://example.test/favicon.svg' });
+  Object.assign(start.blocks[3], { href: 'https://example.test/guide' });
+  const { state, blockIds } = instantiateTemplate('split-feature',
+    { section: start, schema: { type: 'document', fields: [] }, doc: {} }, { frame: 'wide' });
+  const [title, detail, media] = blockIds;
+  Object.assign(state.section.blocks.find(({ id }) => id === title), { heading: 'Trail notices' });
+  Object.assign(state.section.blocks.find(({ id }) => id === detail), { text: 'Bring a map for the detour.' });
+  for (const cols of TUI_WIDTHS) {
+    const { email, tui } = surfaceParity(state.section, cols);
+    const missed = { blockId: media, message: GAP };
+    deepEqual(email.differences, [missed], `Email at ${cols}`);
+    deepEqual(tui.differences[0], missed, `Terminal at ${cols}`);
+    // The title and detail no longer share a row with anything, so they lose no Web placement.
+    deepEqual(tui.differences.filter(({ blockId }) => blockIds.includes(blockId ?? '')), [missed], `${cols}`);
+  }
 });
 
 test('the proof note names what readers miss, each in a sentence of its own, before the surface counts', () => {

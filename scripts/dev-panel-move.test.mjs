@@ -1,6 +1,7 @@
 // Move up and Move down in a browser: on a phone they are in sight in the panel's line as soon as a block is chosen,
-// big enough for a finger, with everything else in the line, and a press moves the block one step. With
-// AGILITY_EVIDENCE_DIR set it saves <what>-<width>-light.png there.
+// big enough for a finger, with everything else in the line, and a press moves the block one step. On a wide window
+// they are in the line, in one place for every block, and beside the page above Layout. They dim at the first and the
+// last block. With AGILITY_EVIDENCE_DIR set it saves <what>-<width>-light.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { EDITOR, keyboard, openEditor, until } from '../test-support/dev-editor-tab.mjs';
@@ -56,6 +57,31 @@ for (const width of [390, 320]) {
     deepEqual(await evaluate(`${EDITOR}.selected`), ['p1']);
     await click('.inspector ui-button[aria-label="Move up"] [data-slot=button]');
     await until(async () => (await evaluate(ORDER)).join() === before.join(), 'the step up');
+  });
+}
+
+/** Where the line's buttons stand, and how wide the field beside them is. */
+const LINE = `(() => { const field = document.querySelector('.inspector [data-in-line]:not([hidden]) > ui-field');
+  return { at: ['Move up', 'Move down', 'Details', 'Layout', 'Delete block'].map((label) => {
+    const r = document.querySelector('.inspector ui-button[aria-label="' + label + '"] [data-slot=button]')
+      .getBoundingClientRect(); return [r.left, r.top, r.right].map(Math.round); }),
+    field: Math.round(field?.getBoundingClientRect().width ?? 0),
+    over: document.documentElement.scrollWidth > innerWidth }; })()`;
+
+for (const [width, words] of /** @type {const} */ ([[1440, 'Move up'], [960, 'Move up'], [900, '↑'], [768, '↑']])) {
+  test(`at ${width} px they are "${words}" in the line, in the same place for every block`, OPTIONS, async (t) => {
+    const { evaluate, shot } = await open(t, width);
+    const seen = [];
+    for (const id of ['p1', 'img', 'a1', 'h1']) {
+      await evaluate(`${EDITOR}.select(['${id}'])`);
+      const { at, field, over } = await evaluate(LINE);
+      seen.push(at);
+      equal(over, false, id);
+      t.diagnostic(`${width} ${id}: ${JSON.stringify(at)}, the field ${field} px`);
+      await shot(`moves-${id}`);
+    }
+    for (const at of seen) deepEqual(at, seen[0]);
+    equal(await evaluate(`${slot('Move up')}.textContent`), words);
   });
 }
 

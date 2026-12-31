@@ -72,3 +72,5 @@ test('a newer call takes over, and work that throws still settles', async () => 
   await Promise.resolve();
   equal(tall.style.minBlockSize, '80px');
 });
+
+test('without a box the work just runs', () => equal(keepRoom(null, () => 7), 7));

@@ -54,6 +54,18 @@ test('a binding op result invalidates its nested document path', () => {
   assert.deepEqual(undone.canonical, canonical);
 });
 
+test('binding invalidations deduplicate and sort nested and intent references', () => {
+  const timeline = start();
+  const edit = change();
+  edit.canonical.doc.story = { title: 'Next', summary: 'Overview' };
+  edit.canonical.doc.byline = 'Staff';
+  edit.canonical.doc.count = 4;
+  edit.canonical.sections[0].blocks.push({ id: 'repeat', type: 'heading', binding: { field: 'story.title' } });
+  const row = timeline.record(edit, { ...fence('start', 'fields'), actor: 'agent', label: 'Updated fields' });
+  assert.deepEqual(row.entry, { kind: 'edit', actor: 'agent', label: 'Updated fields', edits: [edit] });
+  assert.deepEqual(row.invalidated, shared('doc.byline', 'doc.story.summary', 'doc.story.title'));
+});
+
 test('retargeting, fallback changes and detaching invalidate bindings', () => {
   const timeline = start();
   const edit = change();

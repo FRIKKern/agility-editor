@@ -268,6 +268,16 @@ test('default pages declare no site styles and are checked, judged and published
   }
 });
 
+test('BarkUI-style muted text near 5:1 is refused as text and accepted as large text, only when declared', () => {
+  const muted = '#6b6b6b';
+  const ratio = contrastRatio(muted, '#ffffff');
+  assert.ok(ratio > 5 && ratio < 5.5, String(ratio));
+  const pair = (kind) => ({ kind, light: { fg: muted, bg: '#ffffff' }, dark: { fg: '#a3a3a3', bg: '#0a0a0a' } });
+  assert.deepEqual(auditSiteStyles(site(pair('normal'))).findings.map(({ path }) => path),
+    ['skins[0].pairs[0].light']);
+  assert.equal(auditSiteStyles(site(pair('large'))).ok, true);
+});
+
 /** The editor's gate on `section` for a check that returned `bundle`. */
 function gate(bundle, section) {
   const proof = createProofState(() => {}, () => {});

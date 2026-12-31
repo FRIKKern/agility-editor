@@ -51,7 +51,8 @@ test('a first visit is told what Proof and the inspector are for, and how a text
     return [r.left + Math.min(r.width / 2, 24), r.top + Math.min(r.height / 2, 10)];
   })()`);
 
-  for (const [width, scheme] of /** @type {const} */ ([[390, 'light'], [1440, 'dark']])) {
+  for (const [width, scheme] of /** @type {const} */ ([[390, 'light'], [390, 'dark'], [1440, 'light'],
+    [1440, 'dark']])) {
     await t.test(`${width} ${scheme}`, async () => {
       const look = `${width}-${scheme}`;
       await send('Page.navigate', { url: 'about:blank' });

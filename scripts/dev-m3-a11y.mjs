@@ -43,7 +43,7 @@ function checkOutline(nodes, blocks) {
     .map((b) => ({ level: b.level, text: b.heading })));
 }
 
-export async function reader(tab, url, blocks, width, scheme) {
+async function reader(tab, url, blocks, width, scheme) {
   const { nodes, controls } = await load(tab, url, '!!document.querySelector("main[data-live]")', width, scheme);
   const { evaluate } = tab;
   checkOutline(nodes, blocks);
@@ -160,7 +160,8 @@ async function editor(tab, url, rev, blocks, width, scheme) {
   return { ...row, alt };
 }
 
-// One page's four views stay together, so that grade sees a complete recording.
+// The four adjacent dev-m3-a11y*.test.mjs files run on separate Node shards. Keep each page's
+// four views together so grade sees the same complete recording as a local, unsharded run.
 export function checkPage(key) {
   test('A11Y-1 on the published reader and editor, ' + key, { timeout: 480000 }, t => measure(t, key));
 }

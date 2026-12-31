@@ -56,63 +56,65 @@ test('the form has an Email link and a Terminal difference, and the Proof focuse
     };
     const words = (selector) => evaluate(`${query(selector)}?.innerText`);
 
-    for (const [width, theme] of [[390, 'light'], [1280, 'dark']]) {
-      const at = `${width}-${theme}`;
-      await view(width, theme);
-      await open('/', `${query('bp-agility')}?.readOnly === false
-        && ${query('#surface-parity-email')}?.textContent.includes('difference')`, theme);
+    for (const width of [390, 1280]) {
+      for (const theme of ['light', 'dark']) {
+        const at = `${width}-${theme}`;
+        await view(width, theme);
+        await open('/', `${query('bp-agility')}?.readOnly === false
+          && ${query('#surface-parity-email')}?.textContent.includes('difference')`, theme);
 
-      const check = '#check [data-slot=button]';
-      await evaluate(`${query(check)}.scrollIntoView({ block: 'center' })`);
-      await pointerClick(look, check);
-      await until(() => words('#proof-state'), (text) => text === 'Blocked');
-      match(await words(PROOF) ?? '', /Image “The ridge at dusk” has no alt text\./, at);
-      equal(await evaluate(`${query(PROOF + ' li')}.firstChild.textContent`), IMAGE_ISSUE, at);
-      ok(!(await words('#proof-findings')).includes('missing-alt (1)'), at);
-      await evaluate(`${query('#proof-status')}.focus()`);
-      const showFocused = () => evaluate(`document.activeElement === ${query(SHOW)}
-        && ${query(SHOW)}.matches(':focus-visible')`);
-      await tabTo(showFocused, 4);
-      await capture(`proof-${at}`, '[aria-labelledby=proof-label]');
-      await key('Enter');
-      equal(await evaluate(`document.activeElement === ${query(ALT)} && ${query(ALT)}.matches(':focus-visible')`),
-        true, at);
-      equal(await words(BACK), 'Back to Proof', at);
-      equal(await evaluate("document.querySelector('bp-agility').selected[0]"), 'ridge', at);
-      await capture(`proof-alt-field-${at}`, ALT);
-      await evaluate(`${query(BACK)}.focus()`);
-      await key('Enter');
-      ok(await showFocused(), at);
-      equal(await evaluate(`Boolean(${query(BACK)})`), false, at);
+        const check = '#check [data-slot=button]';
+        await evaluate(`${query(check)}.scrollIntoView({ block: 'center' })`);
+        await pointerClick(look, check);
+        await until(() => words('#proof-state'), (text) => text === 'Blocked');
+        match(await words(PROOF) ?? '', /Image “The ridge at dusk” has no alt text\./, at);
+        equal(await evaluate(`${query(PROOF + ' li')}.firstChild.textContent`), IMAGE_ISSUE, at);
+        ok(!(await words('#proof-findings')).includes('missing-alt (1)'), at);
+        await evaluate(`${query('#proof-status')}.focus()`);
+        const showFocused = () => evaluate(`document.activeElement === ${query(SHOW)}
+          && ${query(SHOW)}.matches(':focus-visible')`);
+        await tabTo(showFocused, 4);
+        await capture(`proof-${at}`, '[aria-labelledby=proof-label]');
+        await key('Enter');
+        equal(await evaluate(`document.activeElement === ${query(ALT)} && ${query(ALT)}.matches(':focus-visible')`),
+          true, at);
+        equal(await words(BACK), 'Back to Proof', at);
+        equal(await evaluate("document.querySelector('bp-agility').selected[0]"), 'ridge', at);
+        await capture(`proof-alt-field-${at}`, ALT);
+        await evaluate(`${query(BACK)}.focus()`);
+        await key('Enter');
+        ok(await showFocused(), at);
+        equal(await evaluate(`Boolean(${query(BACK)})`), false, at);
 
-      await choose('email');
-      if (width === 390) await pick('Email width', 'mobile');
-      if (theme === 'dark') await pick('Dark-mode checks', 'on');
-      const mail = await until(() => evaluate(`(() => {
-        const body = ${mailBodyIn()};
-        const row = (id) => body.querySelector('[data-block-id=' + id + ']');
-        const link = row('rsvp')?.querySelector('a');
-        return row('draft-form') && [link?.textContent, link?.getAttribute('href'),
-          row('draft-form').querySelector('a')?.href, row('draft-form').lastChild.textContent];
-      })()`), Boolean);
-      deepEqual(mail, [PROMPT, PAGE, null, PROMPT], at);
-      match(await words(`${EMAIL} ${DIFFERENCES}`), /The form is left out of the email\. Readers need to open/, at);
-      await evaluate(`${query(EMAIL + '-heading')}.focus()`);
-      await tabTo(() => inMailFrame(port,
-        "document.activeElement.matches('a:focus-visible')").catch(() => false), 32);
-      equal(await inMailFrame(port, 'document.activeElement.textContent'), PROMPT, at);
-      await capture(`email-link-${at}`, STAGE);
-      equal(await inMailFrame(port, "document.activeElement.matches('a:focus-visible')"), true, at);
+        await choose('email');
+        if (width === 390) await pick('Email width', 'mobile');
+        if (theme === 'dark') await pick('Dark-mode checks', 'on');
+        const mail = await until(() => evaluate(`(() => {
+          const body = ${mailBodyIn()};
+          const row = (id) => body.querySelector('[data-block-id=' + id + ']');
+          const link = row('rsvp')?.querySelector('a');
+          return row('draft-form') && [link?.textContent, link?.getAttribute('href'),
+            row('draft-form').querySelector('a')?.href, row('draft-form').lastChild.textContent];
+        })()`), Boolean);
+        deepEqual(mail, [PROMPT, PAGE, null, PROMPT], at);
+        match(await words(`${EMAIL} ${DIFFERENCES}`), /The form is left out of the email\. Readers need to open/, at);
+        await evaluate(`${query(EMAIL + '-heading')}.focus()`);
+        await tabTo(() => inMailFrame(port,
+          "document.activeElement.matches('a:focus-visible')").catch(() => false), 32);
+        equal(await inMailFrame(port, 'document.activeElement.textContent'), PROMPT, at);
+        await capture(`email-link-${at}`, STAGE);
+        equal(await inMailFrame(port, "document.activeElement.matches('a:focus-visible')"), true, at);
 
-      await choose('tui');
-      const text = await until(() => words(TUI + ' pre'), (frame) => frame?.includes('Your name: [ — ]'));
-      ok(text.includes(PROMPT), at);
-      ok(!text.slice(text.indexOf('Form title')).includes('[ Submit ]'), at);
-      const differences = await words(`${TUI} ${DIFFERENCES}`);
-      for (const title of ['Trail day RSVP', 'Form title']) {
-        ok(differences.includes(`${title} — The form is shown as text. Open the page to see it.`), at);
+        await choose('tui');
+        const text = await until(() => words(TUI + ' pre'), (frame) => frame?.includes('Your name: [ — ]'));
+        ok(text.includes(PROMPT), at);
+        ok(!text.slice(text.indexOf('Form title')).includes('[ Submit ]'), at);
+        const differences = await words(`${TUI} ${DIFFERENCES}`);
+        for (const title of ['Trail day RSVP', 'Form title']) {
+          ok(differences.includes(`${title} — The form is shown as text. Open the page to see it.`), at);
+        }
+        await capture(`terminal-${at}`, TUI + ' pre');
+        equal(await evaluate('document.documentElement.scrollWidth'), width, at);
       }
-      await capture(`terminal-${at}`, TUI + ' pre');
-      equal(await evaluate('document.documentElement.scrollWidth'), width, at);
     }
   });

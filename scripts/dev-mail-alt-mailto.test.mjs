@@ -1,9 +1,10 @@
 // Images without alt text and mail or phone Actions, on every reader surface, in headless Chrome against the dev
-// server at 390 px light and 1280 px dark. Set AGILITY_ALT_MAILTO_CAPTURES to a folder to save what each shows.
+// server at 390 and 1280 px, light and dark. Set AGILITY_ALT_MAILTO_CAPTURES to a folder to save what each shows.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { LINK_HINT } from '../src/chrome/block-inspector-markup.js';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { mailCopyIn, pointerClick } from '../test-support/mail-frame.mjs';
 import { afterPaint } from '../test-support/tui-frame.mjs';
@@ -56,81 +57,95 @@ test('Email sends an image without alt text as its caption, and mail and phone A
       const { data } = await send('Page.captureScreenshot', { format: 'png' });
       await writeFile(join(CAPTURES, `${name}.png`), Buffer.from(data, 'base64'));
     };
-    for (const [viewport, theme] of [[390, 'light'], [1280, 'dark']]) {
-      const at = `${viewport}-${theme}`;
-      await view(viewport, theme);
-      await open('/', `${query('bp-agility')}?.readOnly === false
-        && !${query('[data-slot=agility-surface-parity]')}?.hasAttribute('aria-busy')`, theme);
-      const action = (id) => `bp-agility [data-block-id=${id}]`;
-      deepEqual(await evaluate(`['mail', 'call', 'trap'].map((id) => {
-        const node = document.querySelector('bp-agility [data-block-id=' + id + ']');
-        return [node.querySelector('[data-slot=agility-action]')?.getAttribute('href') ?? null,
-          node.querySelector('small')?.textContent ?? null];
-      })`), [[MAIL, null], [CALL, null], [null, 'Invalid URL']], at);
-      await evaluate(`${query(action('mail'))}.scrollIntoView({ block: 'center' })`);
-      await page(`canvas-${at}`);
+    const editor = () => open('/', `${query('bp-agility')}?.readOnly === false
+      && !${query('[data-slot=agility-surface-parity]')}?.hasAttribute('aria-busy')`, theme);
+    let theme = 'light';
+    for (const viewport of [390, 1280]) {
+      for (theme of ['light', 'dark']) {
+        const at = `${viewport}-${theme}`;
+        await view(viewport, theme);
+        await editor();
+        const action = (id) => `bp-agility [data-block-id=${id}]`;
+        deepEqual(await evaluate(`['mail', 'call', 'trap'].map((id) => {
+          const node = document.querySelector('bp-agility [data-block-id=' + id + ']');
+          return [node.querySelector('[data-slot=agility-action]')?.getAttribute('href') ?? null,
+            node.querySelector('small')?.textContent ?? null];
+        })`), [[MAIL, null], [CALL, null], [null, 'Invalid URL']], at);
+        await evaluate(`${query(action('mail'))}.scrollIntoView({ block: 'center' })`);
+        await page(`canvas-${at}`);
 
-      await evaluate(`${query('#check [data-slot=button]')}.scrollIntoView({ block: 'center' })`);
-      await pointerClick(look, '#check [data-slot=button]');
-      // Web's own missing alt text blocks the Proof; the reader notes still name each Action.
-      equal(await until(() => evaluate(`${query('#proof-state')}.textContent`),
-        (state) => !/^(Not checked yet|Checking)/.test(state)), 'Blocked', at);
-      const proof = await evaluate(`${query('#proof-status')}.innerText`);
-      ok(proof.includes(TRAP), at);
-      ok(!/Email the crew|Call the hut/.test(proof), `${at}: the Proof does not call mail or phone links invalid`);
-      await evaluate(`${query('#proof-state')}.scrollIntoView({ block: 'start' })`);
-      await page(`proof-${at}`);
+        await evaluate(`${query('#check [data-slot=button]')}.scrollIntoView({ block: 'center' })`);
+        await pointerClick(look, '#check [data-slot=button]');
+        // Web's own missing alt text blocks the Proof; the reader notes still name each Action.
+        equal(await until(() => evaluate(`${query('#proof-state')}.textContent`),
+          (state) => !/^(Not checked yet|Checking)/.test(state)), 'Blocked', at);
+        const proof = await evaluate(`${query('#proof-status')}.innerText`);
+        ok(proof.includes(TRAP), at);
+        ok(!/Email the crew|Call the hut/.test(proof), `${at}: the Proof does not call mail or phone links invalid`);
+        await evaluate(`${query('#proof-state')}.scrollIntoView({ block: 'start' })`);
+        await page(`proof-${at}`);
 
-      await choose('email');
-      const status = () => evaluate(`${query('#surface-parity-email')}?.textContent`);
-      equal(await until(status, (words) => /difference/.test(words)), 'Email: 2 differences from Web', at);
-      for (const [mode, dark] of [['desktop', 'off'], ['mobile', 'on']]) {
-        await pick('Email width', mode);
-        await pick('Dark-mode checks', dark);
-        const shot = `${at}-${mode}-checks-${dark}`;
-        const scheme = dark === 'on' ? 'dark' : 'light', width = mode === 'mobile' ? 375 : 600;
-        const mail = await until(() => evaluate(emailRead), (value) =>
-          value?.scheme === scheme && value.width === width);
-        deepEqual(mail.images, ['A trail map', null, 'The ridge at dusk', ''], shot);
-        deepEqual(mail.actions, [MAIL, CALL, null], shot);
-        equal(await evaluate('document.documentElement.scrollWidth'), viewport, shot);
-        await evaluate(`${query(EMAIL)}.scrollIntoView({ block: 'start' })`);
-        await page(`email-${shot}`);
+        await choose('email');
+        const status = () => evaluate(`${query('#surface-parity-email')}?.textContent`);
+        equal(await until(status, (words) => /difference/.test(words)), 'Email: 2 differences from Web', at);
+        for (const mode of ['desktop', 'mobile']) {
+          await pick('Email width', mode);
+          for (const dark of ['off', 'on']) {
+            await pick('Dark-mode checks', dark);
+            const shot = `${at}-${mode}-checks-${dark}`;
+            const scheme = dark === 'on' ? 'dark' : 'light', width = mode === 'mobile' ? 375 : 600;
+            const mail = await until(() => evaluate(emailRead), (value) =>
+              value?.scheme === scheme && value.width === width);
+            deepEqual(mail.images, ['A trail map', null, 'The ridge at dusk', ''], shot);
+            deepEqual(mail.actions, [MAIL, CALL, null], shot);
+            equal(await evaluate('document.documentElement.scrollWidth'), viewport, shot);
+            await evaluate(`${query(EMAIL)}.scrollIntoView({ block: 'start' })`);
+            await page(`email-${shot}`);
+          }
+        }
+
+        const rows = await evaluate(`[...document.querySelectorAll(${JSON.stringify(DIFFERENCES + ' li > span')})]
+          .map(({ textContent }) => textContent)`);
+        ok(rows.includes('Open sesame — Invalid URL. Readers won’t see it.'), at);
+        equal(rows.filter((row) => row === NO_ALT).length, 1, `${at}: the image is listed once`);
+        const show = `${DIFFERENCES} li:nth-child(${rows.indexOf(NO_ALT) + 1}) [data-slot=button]`;
+        await evaluate(`${query(EMAIL + '-heading')}.focus()`);
+        const focused = `document.activeElement === ${query(show)}`;
+        for (let step = 0; step < 16 && !(await evaluate(focused)); step++) await key('Tab');
+        ok(await evaluate(`${focused} && ${query(show)}.matches(':focus-visible')`), at);
+        await capture(`differences-${at}`, DIFFERENCES);
+        await key('Enter');
+        const selected = '[data-slot=agility-block][aria-selected=true]';
+        deepEqual(await evaluate(`[${query(selected)}?.dataset.blockId,
+          document.activeElement.getAttribute('aria-label')]`), ['no-alt', 'Alt text'], at);
+        await page(`show-no-alt-${at}`);
+
+        await choose('tui');
+        const pre = query(TERMINAL + ' pre');
+        const text = await until(() => evaluate(`${pre}?.checkVisibility() && ${pre}.innerText`),
+          (value) => typeof value === 'string' && value.includes('Meet at the ridge'));
+        for (const words of ['[ Email the crew ]', '[ Call the hut ]', 'mailto:crew@example', 'tel:+47-123-45-678'])
+          ok(text.includes(words), `${at}: Terminal shows ${words}`);
+        ok(!/Open sesame|javascript/.test(text), at);
+        await evaluate(`${pre}.scrollIntoView({ block: 'center' })`);
+        await page(`terminal-${at}`);
+
+        await open('/live', '!!document.querySelector("main[data-live]")', theme);
+        deepEqual(await evaluate(`[...document.querySelectorAll('[data-slot=agility-action]')]
+          .map((node) => [node.textContent, node.getAttribute('href')])`),
+        [['Email the crew', MAIL], ['Call the hut', CALL]], at);
+        deepEqual(await evaluate(`[...document.querySelectorAll('main img')].map((img) => img.getAttribute('alt'))`),
+          ['A trail map', '', ''], at);
+        await evaluate(`${query('[data-slot=agility-action]')}.scrollIntoView({ block: 'center' })`);
+        await page(`live-${at}`);
       }
-
-      const rows = await evaluate(`[...document.querySelectorAll(${JSON.stringify(DIFFERENCES + ' li > span')})]
-        .map(({ textContent }) => textContent)`);
-      ok(rows.includes('Open sesame — Invalid URL. Readers won’t see it.'), at);
-      equal(rows.filter((row) => row === NO_ALT).length, 1, `${at}: the image is listed once`);
-      const show = `${DIFFERENCES} li:nth-child(${rows.indexOf(NO_ALT) + 1}) [data-slot=button]`;
-      await evaluate(`${query(EMAIL + '-heading')}.focus()`);
-      const focused = `document.activeElement === ${query(show)}`;
-      for (let step = 0; step < 16 && !(await evaluate(focused)); step++) await key('Tab');
-      ok(await evaluate(`${focused} && ${query(show)}.matches(':focus-visible')`), at);
-      await capture(`differences-${at}`, DIFFERENCES);
-      await key('Enter');
-      const selected = '[data-slot=agility-block][aria-selected=true]';
-      deepEqual(await evaluate(`[${query(selected)}?.dataset.blockId,
-        document.activeElement.getAttribute('aria-label')]`), ['no-alt', 'Alt text'], at);
-      await page(`show-no-alt-${at}`);
-
-      await choose('tui');
-      const pre = query(TERMINAL + ' pre');
-      const text = await until(() => evaluate(`${pre}?.checkVisibility() && ${pre}.innerText`),
-        (value) => typeof value === 'string' && value.includes('Meet at the ridge'));
-      for (const words of ['[ Email the crew ]', '[ Call the hut ]', 'mailto:crew@example', 'tel:+47-123-45-678'])
-        ok(text.includes(words), `${at}: Terminal shows ${words}`);
-      ok(!/Open sesame|javascript/.test(text), at);
-      await evaluate(`${pre}.scrollIntoView({ block: 'center' })`);
-      await page(`terminal-${at}`);
-
-      await open('/live', '!!document.querySelector("main[data-live]")', theme);
-      deepEqual(await evaluate(`[...document.querySelectorAll('[data-slot=agility-action]')]
-        .map((node) => [node.textContent, node.getAttribute('href')])`),
-      [['Email the crew', MAIL], ['Call the hut', CALL]], at);
-      deepEqual(await evaluate(`[...document.querySelectorAll('main img')].map((img) => img.getAttribute('alt'))`),
-        ['A trail map', '', ''], at);
-      await evaluate(`${query('[data-slot=agility-action]')}.scrollIntoView({ block: 'center' })`);
-      await page(`live-${at}`);
     }
+    // The inspector lists the link forms Email turns into buttons.
+    await editor();
+    await evaluate(`${query('bp-agility [data-block-id=mail]')}.focus()`);
+    await key('F2');
+    const hint = '[data-slot=agility-block-inspector] [data-block-type=action] ui-textarea + ui-field-description';
+    equal(await until(() => evaluate(`${query(hint)}?.checkVisibility()
+      && ${query(hint)}.textContent.replace(/\\s+/g, ' ').trim()`), Boolean), LINK_HINT);
+    await capture('action-inspector-hint', '[data-slot=agility-block-inspector]');
   });

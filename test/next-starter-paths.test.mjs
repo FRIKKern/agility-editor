@@ -3,7 +3,7 @@
 // the path those segments spell, and what answers at that path answers as before. Synthetic data only.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextAnswer, nextPath, nextResponse } from '../starters/next/lib/agility.mjs';
+import { nextAnswer, nextPath, nextResponse, staticParams } from '../starters/next/lib/agility.mjs';
 
 const BASE = 'https://docs.example';
 const ENV = { AGILITY_API_URL: 'https://barkpark.example', AGILITY_DATASET: 'site' };
@@ -29,6 +29,14 @@ test('Next: every page the sitemap lists opens, also where its path holds an enc
   const listed = [...body.matchAll(/<loc>([^<]*)<\/loc>/g)].map(([, loc]) => loc.slice(BASE.length));
   assert.deepEqual(listed.sort(), [...ENCODED].sort());
   for (const path of listed) assert.deepEqual(got(await ask(site, path)), [200, path]);
+});
+
+test('Next: every page staticParams lists opens, and a redirect at a plain path leads on', async () => {
+  const site = siteOf(ENCODED, [{ from: '/old', to: '/a%26b', status: 301 }]);
+  const answers = [];
+  for (const { path } of await staticParams({}, { site }))
+    answers.push(await nextAnswer(nextPath(path), { env: {}, site }));
+  assert.deepEqual(answers.map(got), [...ENCODED.map((path) => [200, path]), [301, '/a%26b']]);
 });
 
 test('Next: a page stored with a slash at its end, or two in a row, opens', async () => {
@@ -81,6 +89,15 @@ test('Next: a redirect at the path Next spells stands, also one to a page Next h
     assert.deepEqual(got(await ask(site, from)), [301, to]);
     assert.deepEqual(got(await ask(site, page)), [301, to]);
   }
+});
+
+test('Next: a preview on another address sends readers to the site\'s own, as its redirect says', async () => {
+  const live = { from: '/C++', to: `${BASE}/C%2B%2B?src=old#top`, status: 302 };
+  const site = siteOf(['/'], [live, { from: '/C++/', to: '/cpp', status: 302 },
+    { from: '/cpp/', to: '/C%2B%2B', status: 302 }]);
+  for (const path of ['/C++', '/C%2B%2B', '/C++/']) assert.deepEqual(got(await ask(site, path)), [302, live.to], path);
+  assert.equal((await ask(site, '/cpp')).status, 404);
+  assert.deepEqual(got(await ask(siteOf(['/', '/C++/'], [live]), '/C++')), [302, live.to]);
 });
 
 test('Next: a redirect never answers for a path that is a 404, so none tells where a draft is', async () => {

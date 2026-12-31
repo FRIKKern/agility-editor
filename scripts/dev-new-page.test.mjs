@@ -17,7 +17,7 @@ const LINE = "document.querySelector('[data-slot=agility-block-empty]').textCont
 /** @type {import('../test-support/dev-looks.mjs').LOOKS} */
 const LOOKS = [[1440, 'wide', 'light', 16], [1440, 'wide', 'dark', 16], [900, 'wide', 'light', 16],
   [390, 'compact', 'light', 16], [390, 'compact', 'dark', 16], [390, 'compact', 'light', 32]];
-for (const look of LOOKS.filter(([, , scheme]) => scheme === 'light')) {
+for (const look of LOOKS) {
   test(`${lookName(look)}: two words and a cursor, and the first letters take their place`, OPTIONS, async (t) => {
     const phone = look[0] === 390;
     const tab = await devLooks(t, createNewPage, !phone), { evaluate, wait, shot, send, sideways } = tab;
@@ -94,9 +94,7 @@ for (const look of LOOKS.filter(([, , scheme]) => scheme === 'light')) {
     deepEqual(await evaluate(drawn('h1')).then(({ word, own }) => [word, own]), ['Title', '']);
     await shot('new-5-emptied');
   });
-}
 
-for (const look of LOOKS) {
   test(`${lookName(look)}: Reset asks to start over, and gives the empty page with the cursor ready`, OPTIONS,
     async (t) => {
       const phone = look[0] === 390;

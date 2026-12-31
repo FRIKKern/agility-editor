@@ -1,5 +1,6 @@
 // The places where a drop could slip past the page to the browser, which then opens the file or the address: the
-// email's frames, a box that is only shown and a button. And the places that take a drop themselves, which keep it.
+// email's frames, a box that is only shown, a button, and after a drag inside the page that was stopped. And the
+// places that take a drop themselves, which keep it.
 import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';

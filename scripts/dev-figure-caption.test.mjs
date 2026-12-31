@@ -86,9 +86,9 @@ test('a figure with no caption shows no id on any surface, and a bound one keeps
   };
 
   await save({});
-  for (const width of [375]) {
+  for (const width of [375, 1280]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 1150, deviceScaleFactor: 1, mobile: false });
-    for (const theme of ['light']) {
+    for (const theme of ['light', 'dark']) {
       const name = `${width}-${theme}`;
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await open('/', "document.querySelector('bp-agility')?.readOnly === false", theme);

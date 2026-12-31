@@ -19,6 +19,7 @@ const SEEN = `(() => { const host = ${node('h1')}.firstElementChild, at = host.g
       .filter(Boolean).join(' | ') }; })()`;
 
 for (const [name, mouse, look] of /** @type {const} */ ([
+  ['at 390 px by touch', false, [390, 'compact', 'light', 16]],
   ['at 390 px by touch, 200 % text', false, [390, 'compact', 'light', 32]],
   ['at 1440 px with a mouse', true, [1440, 'wide', 'light', 16]]])) {
   test(`${name} the blank page says only Title and Start writing`, { skip: !findChrome(), timeout: 120000 },

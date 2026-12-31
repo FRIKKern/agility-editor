@@ -92,9 +92,9 @@ test('an all-gaps draft has a reader fallback, a clean proof and an accessible C
     });
     equal(saved.status, 200, 'the draft saves');
 
-    for (const width of [1280]) {
+    for (const width of [390, 1280]) {
       await metrics(width);
-      for (const theme of ['light']) {
+      for (const theme of ['light', 'dark']) {
         await scheme(theme);
         await open('/live', "!!document.querySelector('[data-live-empty]')");
         deepEqual(await evaluate("[...document.querySelectorAll('main h1, main p')].map((el) => el.textContent)"),

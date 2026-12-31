@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { planShellSwitch } from './shell-profile.js';
+import { planShellSwitch, SHELL_PROFILES } from './shell-profile.js';
 import {
   createShellState as createShell, getShellLayout as layoutOf, reduceShellState as reduce,
 } from './shell-state.js';
 
-/** @param {ShellState} state @param {ShellState['mode']} mode */
-const setMode = (state, mode) => reduce(state, { type: 'set-mode', mode });
 /** @typedef {import('./shell-state.js').ShellAction} ShellAction */
 /** @typedef {import('./shell-state.js').ShellState} ShellState */
+
+/** @param {ShellState} state @param {ShellState['mode']} mode */
+const setMode = (state, mode) => reduce(state, { type: 'set-mode', mode });
 /** @param {ShellState} state @param {number} width */
 const setWidth = (state, width) => reduce(state, { type: 'set-width', width });
 /** @param {ShellState} state @param {ShellState['activeSurface']} surface */
@@ -32,6 +33,37 @@ test('defaults open Web and the inspector', () => {
   });
 });
 
+test('all modes honor the active profile', () => {
+  const modes = /** @type {const} */ (['single-surface', 'side-by-side-taste', 'field-drawer', 'compact-focus']);
+  const expected = {
+    'page-builder': ['inspector', 'comparison', 'fields', null],
+    'email-composer': ['inspector', null, 'fields', null],
+    'tui-workspace': ['inspector', null, 'fields', null],
+    'word-doc': [null, null, null, null],
+  };
+  for (const profile of Object.values(SHELL_PROFILES)) {
+    const state = createShell(profile.id, { width: 1280 });
+    assert.equal(layoutOf(state).surfaceTabs, profile.previewTargets);
+    assert.equal(state.activeSurface, profile.previewTargets[0]);
+    const panels = modes.map((mode) => layoutOf(setMode(state, mode)).panel?.id ?? null);
+    assert.deepEqual(panels, expected[profile.id], profile.id);
+  }
+});
+
+test('panel preferences survive mode and profile changes', () => {
+  const start = createShell();
+  const closed = setCollapsed(start, 'inspector', true);
+  assert.deepEqual(layoutOf(closed).panel, { id: 'inspector', expanded: false, autoCollapsed: false });
+  const drawer = setMode(closed, 'field-drawer');
+  assert.deepEqual(layoutOf(drawer).panel, { id: 'fields', expanded: true, autoCollapsed: false });
+  const word = setProfile(drawer, 'word-doc');
+  assert.equal(layoutOf(word).panel, null);
+  const page = setProfile(word, 'page-builder');
+  const single = setMode(page, 'single-surface');
+  assert.deepEqual(single, closed);
+  assert.deepEqual(setCollapsed(single, 'inspector', false), start);
+});
+
 test('the inspector folds below the breakpoint and reopens on widening', () => {
   const start = createShell('page-builder', { width: 768 });
   assert.equal(layoutOf(start).panel.expanded, true);
@@ -41,6 +73,27 @@ test('the inspector folds below the breakpoint and reopens on widening', () => {
   assert.deepEqual(layoutOf(narrow).panel, { id: 'inspector', expanded: false, autoCollapsed: true });
   assert.equal(narrow.focusZone, 'surface');
   assert.deepEqual(setWidth(narrow, 768), start);
+});
+
+test('manual changes at narrow widths take effect on widening', () => {
+  const start = createShell('page-builder', { width: 0 });
+  assert.equal(layoutOf(start).panel.autoCollapsed, true);
+  const closed = setCollapsed(start, 'inspector', true);
+  const wide = setWidth(closed, 1440);
+  assert.deepEqual(layoutOf(wide).panel, { id: 'inspector', expanded: false, autoCollapsed: false });
+  const opened = setCollapsed(setWidth(wide, 360), 'inspector', false);
+  assert.equal(layoutOf(opened).panel.expanded, false);
+  assert.equal(layoutOf(setWidth(opened, 1440)).panel.expanded, true);
+});
+
+test('the fields drawer can close and reopen at a narrow viewport', () => {
+  const start = createShell('email-composer', { mode: 'field-drawer', width: 360 });
+  assert.deepEqual(layoutOf(start).focusZones, ['surface', 'fields']);
+  const focused = focusOn(start, 'fields');
+  const closed = setCollapsed(focused, 'fields', true);
+  assert.equal(closed.focusZone, 'surface');
+  assert.deepEqual(layoutOf(closed).panel, { id: 'fields', expanded: false, autoCollapsed: false });
+  assert.deepEqual(setCollapsed(closed, 'fields', false), start);
 });
 
 test('changing tabs updates both sides of the taste split', () => {
@@ -122,6 +175,23 @@ test('focus cycles in both directions and skips collapsed panels', () => {
   const solo = createShell('word-doc');
   assert.equal(next(solo), solo);
   assert.equal(previous(solo), solo);
+});
+
+test('the reducer and layout projection leave inputs intact', () => {
+  const start = createShell();
+  const before = structuredClone(start);
+  const action = Object.freeze(/** @type {const} */ ({ type: 'set-panel', panel: 'inspector', collapsed: true }));
+  const next = reduce(start, action);
+  assert.deepEqual(start, before);
+  assert.deepEqual(next, reduce(start, action));
+  assert.ok(Object.isFrozen(next));
+  assert.ok(Object.isFrozen(next.collapsedPanels));
+  const layout = layoutOf(start);
+  layout.focusZones.length = 0;
+  layout.panel.expanded = false;
+  assert.deepEqual(layoutOf(start).focusZones, ['surface-tabs', 'surface', 'inspector']);
+  assert.equal(layoutOf(start).panel.expanded, true);
+  assert.ok(Object.isFrozen(layout.surfaceTabs));
 });
 
 test('invalid and repeated actions are no-ops', () => {

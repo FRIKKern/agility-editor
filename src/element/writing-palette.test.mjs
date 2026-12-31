@@ -48,22 +48,33 @@ test('ready-made columns open their first heading for typing, and Undo takes all
   assert.deepEqual(el.section, typed);
 });
 
-test('a heading added while the open paragraph saves fills the article column', async t => {
-  const { el, palette, finish, typed, fetch } = await writing(t, false, startPage());
+for (const kind of ['heading', 'action']) {
+  test('a ' + kind + ' added while the open paragraph saves fills the article column', async t => {
+    const { el, palette, finish, typed, fetch } = await writing(t, false, startPage());
+    palette.click();
+    palette.press(kind);
+    assert.equal(el.section.blocks[2].type, kind);
+    await finish();
+    const writes = fetch.mock.calls.slice(1).map(call => JSON.parse(call.arguments[1].body));
+    assert.equal(writes.length, 2);
+    const saved = writes[1].section;
+    assert.deepEqual(saved, el.section);
+    const block = saved.blocks[2];
+    assert.equal(block.type, kind);
+    assert.deepEqual(saved.layout.frames.wide.places[block.id].area, [6, 5, 7, 21]);
+    assert.deepEqual(saved.layout.frames.compact.places[block.id].area, [6, 1, 7, 9]);
+    assert.ok(el.undo());
+    assert.deepEqual(el.section, typed);
+  });
+}
+
+test('+ Block stays usable if a paragraph finishes saving while the filter is open', async t => {
+  const { el, palette, finish } = await writing(t);
   palette.click();
-  palette.press('heading');
-  assert.equal(el.section.blocks[2].type, 'heading');
   await finish();
-  const writes = fetch.mock.calls.slice(1).map(call => JSON.parse(call.arguments[1].body));
-  assert.equal(writes.length, 2);
-  const saved = writes[1].section;
-  assert.deepEqual(saved, el.section);
-  const block = saved.blocks[2];
-  assert.equal(block.type, 'heading');
-  assert.deepEqual(saved.layout.frames.wide.places[block.id].area, [6, 5, 7, 21]);
-  assert.deepEqual(saved.layout.frames.compact.places[block.id].area, [6, 1, 7, 9]);
-  assert.ok(el.undo());
-  assert.deepEqual(el.section, typed);
+  palette.press('paragraph');
+  assert.equal(el.section.blocks[2].type, 'paragraph');
+  assert.equal(palette.status.textContent, '');
 });
 
 test('a block added while a save runs stays when that save fails, and Retry has it', async t => {

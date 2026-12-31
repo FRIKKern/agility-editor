@@ -75,6 +75,19 @@ test('a wide frame draws the starting figure as art once its image is read, abov
   equal(target.children, again, 'an unchanged frame is not repainted');
 });
 
+test('a narrow frame keeps the stand-in and reads no image', () => {
+  const { figures, reads } = setup();
+  const { panes } = view(80);
+  deepEqual(figures.prepare(panes, 80), {});
+  deepEqual(reads, []);
+  const frame = renderTuiFrame(panes, { cols: 80, focusId: 'img' });
+  const target = pre();
+  deepEqual(figures.paint(/** @type {any} */ (target), frame), new Set());
+  equal(target.textContent, frame);
+  deepEqual(target.children, [], 'plain text, no painted cells');
+  ok(frame.includes(`[image: ${ALT}]`));
+});
+
 test('an image the page cannot read keeps the stand-in without a redraw', async () => {
   const { figures, redraws } = setup(async () => null);
   const { panes } = view(100);
@@ -95,6 +108,19 @@ test('a flat raster keeps its stand-in and paints no art', async () => {
   ok(frame.includes('[image: A triangle') && !frame.includes('▀'), 'the stand-in wraps inside its column');
 });
 
+test('the figure cache evicts sources outside the current section', async () => {
+  const { figures, reads, redraws } = setup();
+  const { panes } = view(120);
+  figures.prepare(panes, 120);
+  figures.prepare([], 120);
+  await setImmediate();
+  equal(redraws(), 0, 'the evicted read does not redraw');
+  deepEqual(figures.prepare(panes, 120), {});
+  await setImmediate();
+  equal(figures.prepare(panes, 120).img.length, 8);
+  deepEqual(reads, ['/media/start-shape.png', '/media/start-shape.png']);
+});
+
 test('a figure saved inside the page draws as art too', async () => {
   const { figures, reads } = setup();
   const section = startPage();
@@ -107,27 +133,28 @@ test('a figure saved inside the page draws as art too', async () => {
   equal(figures.prepare(panes, 100).img.length, 8);
 });
 
-test('art in a column pane is sized to that column, and paints only rows it finds', async () => {
+test('art in a column pane is sized to that column at 100 and 120, and paints only rows it finds', async () => {
   // A 4:1 raster would draw 64 cells wide at the full frame width.
   const wide = triangle.map((row) => [...row, ...row, ...row, ...row]);
-  const cols = 120;
-  const { figures } = setup(async () => wide);
-  const { panes, sectionId } = view(cols);
-  figures.prepare(panes, cols);
-  await setImmediate();
-  const art = figures.prepare(panes, cols);
-  const frame = renderTuiFrame(panes, { cols, focusId: 'img', sectionId, art });
-  const rows = frame.split('\n').filter((line) => line.includes('▀'));
-  ok(art.img?.length, 'figure art is prepared');
-  ok(art.img.every((row) => row.length <= 52), 'art fits in the right column');
-  equal(rows.length, art.img.length, 'every art row is drawn');
-  for (const row of rows) match(row, /^│ .+ │  ┃ {3}▀+ *┃$/u, 'art in the right column');
-  const target = pre();
-  deepEqual(figures.paint(/** @type {any} */ (target), frame), new Set(['img']));
-  equal(target.textContent, frame);
-  // A frame drawn without the art (another width's layout) paints nothing, so Differences keep the stand-in.
-  const plain = renderTuiFrame(panes, { cols, focusId: 'img', sectionId });
-  deepEqual(figures.paint(/** @type {any} */ (pre()), plain), new Set());
+  for (const cols of [100, 120]) {
+    const { figures } = setup(async () => cols === 120 ? wide : triangle);
+    const { panes, sectionId } = view(cols);
+    figures.prepare(panes, cols);
+    await setImmediate();
+    const art = figures.prepare(panes, cols);
+    const frame = renderTuiFrame(panes, { cols, focusId: 'img', sectionId, art });
+    const rows = frame.split('\n').filter((line) => line.includes('▀'));
+    ok(art.img?.length, `${cols} columns: figure art is prepared`);
+    ok(art.img.every((row) => row.length <= 52), 'art fits in the right column');
+    equal(rows.length, art.img.length, `${cols} columns: every art row is drawn`);
+    for (const row of rows) match(row, /^│ .+ │  ┃ {3}▀+ *┃$/u, `${cols} columns: art in the right column`);
+    const target = pre();
+    deepEqual(figures.paint(/** @type {any} */ (target), frame), new Set(['img']));
+    equal(target.textContent, frame);
+    // A frame drawn without the art (another width's layout) paints nothing, so Differences keep the stand-in.
+    const plain = renderTuiFrame(panes, { cols, focusId: 'img', sectionId });
+    deepEqual(figures.paint(/** @type {any} */ (pre()), plain), new Set());
+  }
 });
 
 test('scheme refresh keeps painted art until the current read settles', async () => {
@@ -190,5 +217,50 @@ test('scheme refresh keeps painted art until the current read settles', async ()
   equal(redraws(), before + 3, 'a failed refresh asks for a redraw');
   deepEqual(render(), new Set());
   ok(target.textContent.includes('[image: A triangle'), 'the stand-in, wrapped inside its column');
+  figures.destroy();
+});
+
+test('art in a right-hand column survives a scheme flip, sized and painted in that column', async () => {
+  const media = Object.assign(new EventTarget(), { matches: false });
+  const document = { ...doc, defaultView: { matchMedia: () => media } };
+  /** @type {Array<(raster: typeof triangle | null) => void>} */ const settle = [];
+  const { figures, reads } = setup(() => new Promise((resolve) => settle.push(resolve)),
+    /** @type {Document} */ (/** @type {unknown} */ (document)));
+  const { panes, sectionId } = view(120);
+  const target = pre();
+  const render = () => {
+    const frame = renderTuiFrame(panes, { cols: 120, focusId: 'img', sectionId, art: figures.prepare(panes, 120) });
+    return { frame, ids: figures.paint(/** @type {any} */ (target), frame) };
+  };
+  /** @param {string} frame @param {string} when */
+  const inRightColumn = (frame, when) => {
+    const rows = frame.split('\n').filter((line) => line.includes('▀'));
+    equal(rows.length, 8, `${when}: every art row is drawn`);
+    for (const row of rows) match(row, /^│ .+ │  ┃ {3}▀{24} +┃$/u, `${when}: art in the right-hand column`);
+    equal(target.textContent, frame, `${when}: the painted frame reads as the plain frame`);
+  };
+
+  render();
+  settle[0](triangle);
+  await setImmediate();
+  let { frame, ids } = render();
+  deepEqual(ids, new Set(['img']));
+  inRightColumn(frame, 'first read');
+  const firstPaint = target.children;
+
+  media.matches = true;
+  media.dispatchEvent(new Event('change'));
+  ({ frame, ids } = render());
+  equal(reads.length, 2, 'the flip reads the image again');
+  deepEqual(ids, new Set(['img']), 'the column art stays painted while the new read is pending');
+  inRightColumn(frame, 'pending');
+  equal(target.children, firstPaint);
+
+  settle[1](triangle.map((row) => row.toReversed()));
+  await setImmediate();
+  ({ frame, ids } = render());
+  deepEqual(ids, new Set(['img']));
+  inRightColumn(frame, 'after the flip');
+  notEqual(target.children, firstPaint, 'the new scheme repaints the column art');
   figures.destroy();
 });

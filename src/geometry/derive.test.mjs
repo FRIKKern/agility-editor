@@ -1,7 +1,7 @@
 // The compact suggestion from the wide frame, on synthetic sections and areas [rowStart, colStart, rowEnd, colEnd].
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { suggestCompact } from './derive.js';
+import { suggestCompact, readingOrder } from './derive.js';
 
 const section = (...ids) => ({ blocks: ids.map((id) => ({ id })) });
 const wide = (places) => ({ cols: 24, ref: true, places });
@@ -38,6 +38,21 @@ test('overlapping rows count as one band, read left to right', () => {
   }));
   assert.deepEqual(Object.keys(got), ['c', 'b', 'a', 'd']);
   checkAreas(got, 8);
+});
+
+test('rows that only touch are two bands, top first', () => {
+  const order = readingOrder([['low', [3, 1, 4, 9]], ['high', [1, 9, 3, 17]]]);
+  assert.deepEqual(order.map(([id]) => id), ['high', 'low']);
+});
+
+test('a single block keeps its height in rows', () => {
+  const got = suggestCompact(section('h1'), wide({ h1: { area: [3, 2, 8, 16], z: 1 } }));
+  assert.deepEqual(got, { h1: { area: [1, 1, 6, 9] } });
+});
+
+test('cols sets the full width; a zero-height area keeps one row', () => {
+  const got = suggestCompact(section('x'), wide({ x: { area: [2, 1, 2, 5] } }), 4);
+  assert.deepEqual(got, { x: { area: [1, 1, 2, 5] } });
 });
 
 test('a child with no wide place follows the placed ones in block order', () => {

@@ -45,15 +45,38 @@ function spelled(section) {
   return out;
 }
 
-test('every golden page: PAGE_QUERY -> pageShapeFindings [] -> renderPageShape 200', async () => {
+test('39 golden pages: 22 before and 17 after, 10 of them Barkpark\'s; an empty folder fails', () => {
   for (const folder of FOLDERS) assert.ok(PAGES.some((p) => p.name.startsWith(`${folder}/`)), `${folder} is empty`);
-  assert.ok(BARKPARK.length, 'some are Barkpark’s');
-  for (const [i, { name, sections, barkpark }] of PAGES.entries()) {
+  assert.equal(PAGES.length, 39);
+  assert.equal(PAGES.filter((p) => p.name.endsWith(' before')).length, 22);
+  assert.equal(PAGES.filter((p) => p.name.endsWith(' after')).length, 17);
+  assert.deepEqual(BARKPARK.map((p) => p.name), [
+    'place/01-barkpark-place before', 'place/01-barkpark-place after',
+    'layout-verbs/01-barkpark-relate before', 'layout-verbs/01-barkpark-relate after',
+    'layout-verbs/02-barkpark-unrelate before', 'layout-verbs/02-barkpark-unrelate after',
+    'layout-verbs/03-barkpark-pin-frame before', 'layout-verbs/03-barkpark-pin-frame after',
+    'layout-verbs/04-barkpark-turn-into before', 'layout-verbs/04-barkpark-turn-into after']);
+  for (const page of PAGES) assert.ok(page.sections.length > 0, `${page.name} holds a section`);
+});
+
+test('Barkpark\'s stored sections are in its own spelling, which seam 1\'s validator alone refuses', () => {
+  for (const { name, sections } of BARKPARK) {
+    for (const section of sections) {
+      assert.ok(['row', 'gap'].every((k) => !section.layout.grid[k].startsWith('token:')), `${name}: bare tokens`);
+      assert.ok(codes(validateSection(section)).includes('grid-token layout.grid.row'), name);
+    }
+  }
+  assert.ok(BARKPARK.some(({ sections }) => sections.some((s) => !Object.hasOwn(s.layout, 'relations'))),
+    'some Barkpark section leaves its empty relation list out');
+});
+
+for (const [i, { name, sections, barkpark }] of PAGES.entries()) {
+  test(`${name}: PAGE_QUERY -> pageShapeFindings [] -> renderPageShape 200`, async () => {
     const id = `golden-${i}`;
     const frozen = JSON.stringify(sections);
     const page = await queried(id, sections);
     assert.deepEqual(page.sections, sections, 'PAGE_QUERY gives the sections as stored');
-    assert.deepEqual(pageShapeFindings(page), [], name);
+    assert.deepEqual(pageShapeFindings(page), []);
     const { page: read } = readPageShape(page);
     assert.ok(read);
     for (const section of read.sections) assert.deepEqual(validateSection(section), [], 'read as seam 1 v1');
@@ -63,7 +86,7 @@ test('every golden page: PAGE_QUERY -> pageShapeFindings [] -> renderPageShape 2
     assert.deepEqual(readPageShape(read).page, read, 'reading the read page again changes nothing');
 
     const drawn = renderPageShape(page);
-    assert.equal(drawn.status, 200, `${name}: ${JSON.stringify(drawn.findings)}`);
+    assert.equal(drawn.status, 200, JSON.stringify(drawn.findings));
     if (drawn.status !== 200) return;
     assert.deepEqual(drawn.findings, []);
     assert.equal(drawn.id, id);
@@ -74,8 +97,8 @@ test('every golden page: PAGE_QUERY -> pageShapeFindings [] -> renderPageShape 2
     if (barkpark) assert.deepEqual(renderPageShape(await queried(id, sections.map(spelled))), drawn);
     assert.equal(pageSection(page).section.id, sections[0].id);
     assert.equal(JSON.stringify(sections), frozen, 'nothing stored is changed');
-  }
-});
+  });
+}
 
 test('fetch: loadPage asks Barkpark with PAGE_QUERY and draws a Barkpark-stored page with 200', async () => {
   const docs = BARKPARK.map(({ sections }, i) => stored(`bp-${i}`, sections));

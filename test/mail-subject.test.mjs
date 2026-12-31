@@ -74,6 +74,20 @@ const refused = first => {
   return { stop: result.findings.find(f => f.stops), subject: result.checkpoint?.subject, checkpoint: result.checkpoint };
 };
 
+test('the subject skips labels on headings the renderer refuses', () => {
+  const label = 'Private';
+  for (const first of [{ level: 7, label }, { title: 'Page', label: [{ text: label }, {}] }]) {
+    const { stop, subject } = refused(first);
+    equal(stop.blockId, 'first');
+    equal(subject.blockId, 'next');
+  }
+  for (const binding of [null, false, '']) {
+    const { stop, subject } = refused({ label, child: { binding } });
+    ok(stop.message.includes('expected a valid Document Field path'), stop.message);
+    equal(subject.blockId, 'next');
+  }
+});
+
 test('a heading whose own binding is no record stops before any subject is chosen', () => {
   const { stop, checkpoint } = refused({ label: 'Private', binding: null });
   ok(stop.message.includes('expected a field binding record'), stop.message);

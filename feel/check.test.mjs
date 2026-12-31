@@ -6,7 +6,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  cpSync, copyFileSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -55,7 +57,22 @@ for (const { id } of registered) {
       assert.equal(r.code, 1);
       assert.match(r.out, new RegExp(`FAIL ${id}\\n`));
     }));
+
+  test(`${id}: a plant the check passes fails the law`, () =>
+    inCopy((root) => {
+      const [sample] = readdirSync(join(root, "corpus", id));
+      copyFileSync(join(root, "corpus", id, sample), join(root, "plants", `${id}.json`));
+      const v = checkAll(root).find((x) => x.id === id);
+      assert.equal(v.ok, false);
+      assert.match(v.reasons.join("\n"), /passes its own plant/);
+    }));
 }
+
+test("an empty laws file exits 1", () =>
+  inCopy((root) => {
+    writeFileSync(join(root, "laws.json"), "[]\n");
+    assert.equal(cli(root).code, 1);
+  }));
 
 test("an empty corpus folder exits 1", () =>
   inCopy((root) => {

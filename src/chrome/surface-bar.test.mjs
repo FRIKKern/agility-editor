@@ -138,6 +138,14 @@ test('requests committed changes once and leaves the status to host sync', async
   assert.equal(status.textContent, 'Showing the Terminal view.');
 });
 
+test('a host can override the preset synchronously from the callback', async () => {
+  const { sync, select } = mount({ onPresetChange: () => sync({ preset: 'compact' }) });
+  select.propose('feature');
+  assert.equal(select.value, 'feature');
+  await Promise.resolve();
+  assert.equal(select.value, 'compact');
+});
+
 test('ignores invalid, canceled, uncommitted, and superseded changes', async () => {
   const { sync, control, select, calls } = mount();
   control.propose('print');
@@ -236,7 +244,7 @@ function previewWith(candidate, decision = 'use-stage-2') {
   return freeze({ sourceRev: journal.head.sourceRev, checkpoint, taste });
 }
 
-for (const saved of [null, { blocks: null }]) {
+for (const saved of [checkpoint, null, { blocks: null }]) {
   test(`reports preview status with checkpoint ${JSON.stringify(saved)}`, () => {
     const { sync, status } = mount();
     const cards = { id: 'routes', type: 'cards' };

@@ -30,14 +30,6 @@ test('a plain form link gets an outside ring in the preview only', () => {
   assert.match(mailFrameDoc(form), /outline-color: CanvasText; outline-width: 3px; outline-offset: 2px;/);
 });
 
-test('the mail output has no outline, and the preview leaves link rings to :focus-visible', () => {
-  assert.doesNotMatch(html, /outline/);
-  for (const dark of [false, true]) {
-    const doc = mailFrameDoc(html, { dark });
-    assert.doesNotMatch(doc, /outline-style:|outline:/, 'leave visibility to :focus-visible');
-  }
-});
-
 test('Tab shows a mail link ring contrasting with both link and cell in light and dark', {
   skip: !findChrome() && 'no Chrome found (set CHROME)', timeout: 60000,
 }, async (t) => {

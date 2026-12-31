@@ -37,6 +37,13 @@ test('Terminal still names the divider in its focus line, as the canvas does', (
   equal(paneFocusName(/** @type {any} */ (rule)), 'Divider');
 });
 
+test('an image with an address but no alt is "no description", a decorative one "decorative"', () => {
+  const { nodes } = transformWebToTui(page(), { cols: 80 });
+  const rows = panes(renderTuiFrame(nodes, { cols: 80 }));
+  deepEqual(rows.filter((row) => row.startsWith('[image:')), ['[image: no description]', '[image: decorative]']);
+  ok(!rows.some((row) => row.includes('Media unavailable')));
+});
+
 test('the Terminal export frame passes its own check with a divider and draws the rule', () => {
   const section = { ...createM1Page(), blocks: [...createM1Page().blocks, { id: 'rule', type: 'divider' }] };
   const { tui } = buildSurfaceExport(section, { doc: {}, schema: { type: 'page', fields: [] } });

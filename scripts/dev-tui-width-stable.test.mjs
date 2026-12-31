@@ -65,7 +65,7 @@ test('changing the terminal width or saving never moves the width control', { ti
   const save = (ops) => evaluate(`document.querySelector('bp-agility').apply(${JSON.stringify(ops)})`);
 
   // The preview sits above the editor, so no part of the editor can be in view above it.
-  const cases = [[1280, 20, ''], [375, 16, ''], [1024, 20, 'h1']];
+  const cases = [[1024, 20, ''], [1280, 20, ''], [375, 16, ''], [1024, 20, 'h1']];
   for (const [width, fontSize, selected] of cases) {
     const scene = `${width}px${selected ? ', block selected' : ''}`;
     await send('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });

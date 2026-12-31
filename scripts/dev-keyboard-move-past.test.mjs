@@ -71,8 +71,8 @@ test('a heading held past three blocks says the overlap once as it begins and on
     await writeFile(join(dir, `${name}.png`), Buffer.from(data, 'base64'));
   };
 
-  for (const [width, frame] of [[390, 'compact']]) {
-    for (const theme of ['light']) {
+  for (const [width, frame] of [[390, 'compact'], [1440, 'wide']]) {
+    for (const theme of ['light', 'dark']) {
       await t.test(`${width} ${theme}`, async () => {
         await send('Page.navigate', { url: 'about:blank' });
         await wait(`location.href === 'about:blank' && document.readyState === 'complete'`);

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { renderLive } from '../scripts/lib/dev-live-page.mjs';
+import { renderLiveCss } from '../scripts/lib/live-page.mjs';
 import { renderSitePage } from '../scripts/lib/site-live.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { renderCanvas } from '../src/canvas/grid.js';
@@ -80,7 +81,7 @@ const published = (/** @type {any} */ section) => renderPageShape({ id: 'p', dra
 const READERS = {
   live: (section) => renderLive({ section }, null),
   site: (section) => renderSitePage({ page: { title: 'T' }, parts: [{ slot: 'main', section }] }, {}, null, ''),
-  published,
+  published, proof: (section) => renderLiveCss(section),
 };
 
 test('the limit is where three columns get 200 px each, with the page’s own margins and gaps', () => {
@@ -97,7 +98,7 @@ test('the limit is where three columns get 200 px each, with the page’s own ma
 });
 
 // Every way to leave out blocks of three lines, where no column and no line is empty, between two texts across them all.
-for (const [count, shapes] of [[3, 265]]) {
+for (const [count, shapes] of [[3, 265], [4, 2161]]) {
   test(`a row of ${count} counts as ${count}, whichever blocks its columns lack`, () => {
     const all = Array.from({ length: count * 3 }, (_, i) => `${Math.floor(i / 3)}${i % 3}`);
     const wrong = [];

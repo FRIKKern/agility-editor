@@ -170,6 +170,17 @@ test('a locked page takes no press', async (t) => {
   equal(dimmed(i, 'Move down'), true);
 });
 
+test('on a wide window they are words in the line, in one place for every kind of block', (t) => {
+  const i = panelPage(t);
+  for (const id of ['h1', 'p1', 'img', 'a1']) {
+    i.select(id);
+    const line = [...i.doc.querySelectorAll('[data-slot=agility-line-actions] ui-button')]
+      .filter((node) => !node.closest('[hidden]')).map((node) => node.textContent?.trim());
+    deepEqual(line, ['Move up', 'Move down', 'Details', 'Layout', 'Delete block'], id);
+  }
+  equal(i.doc.querySelectorAll('[data-slot=agility-moves]').length, 1, 'and not under Layout too');
+});
+
 test('with less room they are arrows in the same place, whatever is chosen, and beside the name on a phone', (t) => {
   const i = panelPage(t, {}, false);
   for (const id of ['p1', 'img']) {

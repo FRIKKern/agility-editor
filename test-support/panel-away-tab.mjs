@@ -1,5 +1,5 @@
 // The editor in a browser, for whether the panel at the window's foot is seen, and what stands where
-// (scripts/dev-panel-away.test.mjs).
+// (scripts/dev-panel-away.test.mjs, scripts/dev-panel-rest.test.mjs).
 import { equal } from 'node:assert/strict';
 import { findChrome } from '../scripts/lib/chrome.mjs';
 import { keyboard, openEditor, until } from './dev-editor-tab.mjs';

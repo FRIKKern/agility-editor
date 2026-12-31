@@ -20,6 +20,7 @@ const FILES = [
   { name: 'picture.png', type: 'image/png', width: 700, height: 500, grain: 3, stored: ['jpeg', 'png'] },
   { name: 'cut-out.png', type: 'image/png', width: 700, height: 500, clear: true, grain: 0, stored: ['png', 'webp'] },
   { name: 'small-cut-out.png', type: 'image/png', width: 220, height: 160, clear: true, grain: 0, stored: ['png'] },
+  { name: 'small.jpg', type: 'image/jpeg', quality: 0.7, width: 400, height: 300, stored: ['jpeg'] },
   { name: 'small.webp', type: 'image/webp', quality: 0.7, width: 400, height: 300, stored: ['webp'] },
 ];
 

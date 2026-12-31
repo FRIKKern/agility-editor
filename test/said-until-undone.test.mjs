@@ -27,15 +27,17 @@ function open(t) {
   return { canvas, note, all, press: (/** @type {string} */ name) => find(`[aria-label=${name}] span`).focus() };
 }
 
-test('Undo is pressed: the old words stand until the new ones come, and those stay', async (t) => {
-  const { canvas, note, all, press } = open(t);
-  press('Undo');
-  await pause(200);
-  equal(note.textContent, MOVED, 'while the button is held');
-  sayKey(canvas, UNDID);
-  await pause(1100);
-  deepEqual([note.textContent, all], [UNDID, [UNDID]], 'nothing else was written in between or after');
-});
+for (const name of ['Undo', 'Redo']) {
+  test(`${name} is pressed: the old words stand until the new ones come, and those stay`, async (t) => {
+    const { canvas, note, all, press } = open(t);
+    press(name);
+    await pause(200);
+    equal(note.textContent, MOVED, 'while the button is held');
+    sayKey(canvas, UNDID);
+    await pause(1100);
+    deepEqual([note.textContent, all], [UNDID, [UNDID]], 'nothing else was written in between or after');
+  });
+}
 
 test('without an answer the words go after a while', async (t) => {
   const { note, press } = open(t);

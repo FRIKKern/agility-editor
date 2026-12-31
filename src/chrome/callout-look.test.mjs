@@ -1,11 +1,14 @@
-import { deepEqual, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { renderCanvas } from '../canvas/grid.js';
+import { CARD } from '../canvas/prose.js';
 import { instantiateTemplate } from '../core/block-templates.js';
 import { createM1Page } from '../model/m1-page.js';
+import { CALLOUT_STYLE } from '../ops/mail-cells.js';
 import { RULE } from '../ops/tui-callout.js';
 import { mountPreviewRegion } from './preview-region.js';
+import { surfaceParity } from './surface-parity-checks.js';
 import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
@@ -63,6 +66,34 @@ function look(/** @type {any} */ section, /** @type {string} */ id) {
     darkChecks: findings(),
   };
 }
+
+test('one callout looks set apart on every surface: a tinted card, a bordered cell, a ruled pane', () => {
+  const { section, callout } = page();
+  const shown = look(section, callout);
+  const card = [`p>strong: ${TITLE}`, `p: ${BODY}`];
+  deepEqual(shown.web, { style: CARD, lines: card }, 'Web');
+  deepEqual(shown.email, [{ style: CALLOUT_STYLE, lines: card }], 'Email: only the callout has a cell');
+  deepEqual(shown.terminal, [RULE + TITLE, RULE.trimEnd(), RULE + BODY], 'Terminal');
+  const { email, tui } = surfaceParity(section);
+  const starter = { blockId: callout, fix: 'body', message: 'Still uses starter words.',
+    fieldIndex: undefined, groups: undefined, stops: undefined };
+  const findings = [...email.differences, ...tui.differences].filter(({ blockId }) => blockId === callout);
+  deepEqual(findings, [starter, starter]);
+});
+
+test('a bound callout keeps its placeholder in the same look on Web; readers miss it until it has a value', () => {
+  const { section, callout } = page();
+  Object.assign(section.blocks.find(({ id }) => id === callout), { binding: { field: 'note' } });
+  const shown = look(section, callout);
+  equal(shown.web.style, `${CARD} overflow-wrap: anywhere;`);
+  deepEqual(shown.web.lines, [`p>strong: ${TITLE}`, `p: ${NONE}`]);
+  deepEqual([shown.email, shown.terminal], [[], []], 'Email and Terminal draw no callout');
+  const { email, tui } = surfaceParity(section);
+  for (const { differences } of [email, tui]) {
+    deepEqual(differences.filter(({ blockId }) => blockId === callout),
+      [{ blockId: callout, fix: 'binding', message: 'No value yet. Readers won’t see it.' }]);
+  }
+});
 
 test('Email dark-mode checks find nothing more with the callout cell than without the callout', () => {
   const { section, callout } = page();

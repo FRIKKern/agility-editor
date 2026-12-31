@@ -31,49 +31,52 @@ const SHOWN = `(() => {
     .textContent, block: pre.dataset.focusBlock, scrolled: Math.round(region.scrollTop) };
 })()`;
 
-const width = 1024, height = 768, text = 16, scheme = 'light';
-const look = `${width}×${height} ${text * 100 / 16} % ${scheme}`;
-test(`at ${look}, Down ×3 and Next block ×2 keep the Terminal's current block in its box`, {
-  skip: !findChrome(), timeout: 120000,
-}, async (t) => {
-  const tab = await openEditor(t, width, scheme, undefined, CAPTURES);
-  const { evaluate, send, shot } = tab;
-  const { press } = keyboard(send);
-  const wait = waiter(evaluate);
-  await send('Emulation.setFocusEmulationEnabled', { enabled: true });
-  const open = async () => {
-    await reloadAt(tab, width, height, text);
-    await evaluate(`document.querySelector('${SURFACE('tui')}').click()`);
-    await wait(`!document.getElementById('tui-preview').hidden
-      && !!document.querySelector('#tui-preview pre')?.dataset.focusBlock`);
-    await evaluate(PAINT);
-  };
-  const seen = async (how) => {
-    await evaluate(PAINT);
-    await evaluate(PAINT);
-    const now = await evaluate(SHOWN);
-    t.diagnostic(`${look}, ${how}: ${JSON.stringify(now)}`);
-    await shot(`tui-pane-${how.replaceAll(' ', '-')}-${text * 100 / 16}`);
-    return now;
-  };
+for (const [width, height, text, scheme] of /** @type {const} */ ([
+  [1280, 720, 32, 'dark'], [1024, 768, 16, 'light'],
+])) {
+  const look = `${width}×${height} ${text * 100 / 16} % ${scheme}`;
+  test(`at ${look}, Down ×3 and Next block ×2 keep the Terminal's current block in its box`, {
+    skip: !findChrome(), timeout: 120000,
+  }, async (t) => {
+    const tab = await openEditor(t, width, scheme, undefined, CAPTURES);
+    const { evaluate, send, shot } = tab;
+    const { press } = keyboard(send);
+    const wait = waiter(evaluate);
+    await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    const open = async () => {
+      await reloadAt(tab, width, height, text);
+      await evaluate(`document.querySelector('${SURFACE('tui')}').click()`);
+      await wait(`!document.getElementById('tui-preview').hidden
+        && !!document.querySelector('#tui-preview pre')?.dataset.focusBlock`);
+      await evaluate(PAINT);
+    };
+    const seen = async (how) => {
+      await evaluate(PAINT);
+      await evaluate(PAINT);
+      const now = await evaluate(SHOWN);
+      t.diagnostic(`${look}, ${how}: ${JSON.stringify(now)}`);
+      await shot(`tui-pane-${how.replaceAll(' ', '-')}-${text * 100 / 16}`);
+      return now;
+    };
 
-  await open();
-  await evaluate(`document.querySelector('#tui-preview pre').focus()`);
-  for (let i = 0; i < 3; i++) await press('ArrowDown');
-  const arrows = await seen('down x3');
-  ok(arrows.line.startsWith('Block 4 of 4'), `Down ×3 reached the last block: ${arrows.line}`);
-  ok(await evaluate(`document.activeElement === document.querySelector('#tui-preview pre')`), 'the frame has focus');
-  ok(arrows.share >= 95, `after Down ×3, ${arrows.share} % of the block is in its box and the window`);
+    await open();
+    await evaluate(`document.querySelector('#tui-preview pre').focus()`);
+    for (let i = 0; i < 3; i++) await press('ArrowDown');
+    const arrows = await seen('down x3');
+    ok(arrows.line.startsWith('Block 4 of 4'), `Down ×3 reached the last block: ${arrows.line}`);
+    ok(await evaluate(`document.activeElement === document.querySelector('#tui-preview pre')`), 'the frame has focus');
+    ok(arrows.share >= 95, `after Down ×3, ${arrows.share} % of the block is in its box and the window`);
 
-  await open();
-  const at = (/** @type {string} */ line) => Number(/^Block (\d+) of/.exec(line)?.[1]);
-  const first = at(await evaluate(`document.querySelector('#tui-preview [data-slot=agility-tui-focus]')
-    .textContent`));
-  await evaluate(`${NEXT}.focus()`);
-  await press('Enter');
-  await press('Enter');
-  const stepped = await seen('next x2');
-  equal(at(stepped.line), first + 2, `Next block ×2 moved two blocks on: ${stepped.line}`);
-  ok(stepped.share >= 95, `after Next block ×2, ${stepped.share} % of the block is in its box and the window`);
-  equal(await evaluate(`document.activeElement === ${NEXT}`), true, 'focus stays on Next block');
-});
+    await open();
+    const at = (/** @type {string} */ line) => Number(/^Block (\d+) of/.exec(line)?.[1]);
+    const first = at(await evaluate(`document.querySelector('#tui-preview [data-slot=agility-tui-focus]')
+      .textContent`));
+    await evaluate(`${NEXT}.focus()`);
+    await press('Enter');
+    await press('Enter');
+    const stepped = await seen('next x2');
+    equal(at(stepped.line), first + 2, `Next block ×2 moved two blocks on: ${stepped.line}`);
+    ok(stepped.share >= 95, `after Next block ×2, ${stepped.share} % of the block is in its box and the window`);
+    equal(await evaluate(`document.activeElement === ${NEXT}`), true, 'focus stays on Next block');
+  });
+}

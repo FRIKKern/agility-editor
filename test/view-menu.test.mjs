@@ -58,6 +58,16 @@ test('the menu stays under its button, no higher than the room there, unless tha
   assert.match(content.style.maxBlockSize, /--available-height/, 'the part finds the better side');
 });
 
+test('Grid guides shows Off or On, not a button that looks the same either way', () => {
+  const { bar, sync } = mount();
+  const guides = bar.querySelector('[aria-label="Grid guides"]');
+  assert.deepEqual([...guides?.querySelectorAll('ui-segmented-control-item') ?? []].map((item) => item.textContent),
+    ['Off', 'On']);
+  assert.equal(guides?.getAttribute('value'), 'off');
+  sync({ ...REST, showGuides: true });
+  assert.equal(guides?.getAttribute('value'), 'on');
+});
+
 const all = { ...REST, width: 768, stress: /** @type {const} */ ('missing'), showGuides: true };
 
 test('a wide window says all that is on, the test text first', () => {
@@ -81,8 +91,31 @@ test('a phone says the first alone, and a screen reader hears them all', () => {
   assert.deepEqual([button.textContent, button.getAttribute('aria-label')], ['View: test text, 768 px, guides', null]);
 });
 
+test('a phone calls the grid by its name in the menu', () => {
+  const { button, sync } = mount({ phone: true });
+  sync({ ...REST, showGuides: true });
+  assert.equal(button.textContent, 'View: guides');
+});
+
+test('its place keeps its size whatever is on, so the buttons after it stay put', () => {
+  for (const phone of [false, true]) {
+    const { sync, room } = mount({ phone });
+    const before = room();
+    sync(all);
+    assert.equal(room(), before);
+    assert.match(before, phone ? /^1 1 2\.75rem/ : /13rem$/);
+  }
+});
+
 test('forced colours keep the button\'s own edge, which the cut corners would take', () => {
   assert.equal(mount({ forced: true }).button.style.clipPath, 'none');
+});
+
+test('taken down, it shuts', () => {
+  const { popover, destroy } = mount();
+  popover.open = true;
+  destroy();
+  assert.equal(popover.open, false);
 });
 
 test('without the popover part the menu stays shut, and the console says once what is missing', (t) => {

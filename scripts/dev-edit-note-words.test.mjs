@@ -2,7 +2,7 @@
 // note) covers none of the canvas's words, as well as no control and not the box. At 390 and 320 px the canvas fills
 // the window, so the note's first spot, above the inspector sheet, can fall on the next block's words (the image's
 // caption); it then takes a spot clear of them. At 200 % text the box and the note may not both fit above the sheet:
-// the note then lies over the sheet, never over the box. 100 % and 200 % text (font size 32 px).
+// the note then lies over the sheet, never over the box. Light and dark, 100 % and 200 % text (font size 32 px).
 // Set AGILITY_EVIDENCE_DIR to save each look as edit-note-<width>-<font>-<scheme>.png.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -77,7 +77,7 @@ test('the edit note covers none of the canvas\'s words, no control and not the b
 
   for (const width of [390, 320]) {
     for (const font of [16, 32]) {
-      for (const scheme of width === 320 && font === 32 ? ['light', 'dark'] : ['light']) {
+      for (const scheme of ['light', 'dark']) {
         await t.test(`${width} px, ${font} px text, ${scheme}`, async () => {
           await send('Page.navigate', { url: 'about:blank' });
           const metrics = { width, height: 844, deviceScaleFactor: 1, mobile: false };

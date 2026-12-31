@@ -218,7 +218,7 @@ test('the author leaves the page before the answer: the letters are stored, last
   equal(view.document.activeElement, field);
 });
 
-const SEEDS = Number(process.env.SEEDS ?? 6), FROM = Number(process.env.FROM ?? 1);
+const SEEDS = Number(process.env.SEEDS ?? 30), FROM = Number(process.env.FROM ?? 1);
 /** The same numbers for the same seed. @param {number} seed */
 function dice(seed) {
   let x = seed * 7919 + 13;

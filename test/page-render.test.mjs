@@ -4,6 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { PAGE_QUERY, pageShapeFindings } from '../src/core/page-shape.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { liveReaderBlock } from '../src/model/reader-words.js';
@@ -69,6 +71,19 @@ test('every golden page is drawn in reading order, or refused with exactly its f
   assert.ok(textNodes > 0, `drew ${textNodes} text-node paragraphs, so their words are proven`);
 });
 
+test('the M1 page draws its blocks exactly as /live does, titled by its h1', async () => {
+  const section = createM1Page();
+  const page = await answer([section]);
+  const site = renderPageShape(page);
+  assert.deepEqual([site.status, site.id, site.rev, site.draft, site.title], [200, 'home', 'r1', false, 'Welcome']);
+  const live = blockMarkup(renderLive({ section, fields: [] }, undefined, []));
+  assert.equal(live.length, 4);
+  assert.deepEqual(blockMarkup(site.html), live);
+  assert.deepEqual(drawnOrder(site.html), ['h1', 'p1', 'img', 'a1']);
+  assert.deepEqual(site.readingOrder, page.readingOrder);
+  assert.equal(JSON.stringify(renderPageShape(structuredClone(page))), JSON.stringify(site), 'same page, same bytes');
+});
+
 test('every block kind is drawn the same on a site page, /live and /site, titled the same', async () => {
   const section = createM1Page();
   section.blocks.push(
@@ -103,6 +118,20 @@ test('every block kind is drawn the same on a site page, /live and /site, titled
   ]) assert.match(drawn, kind);
   assert.ok(mine.includes(''), 'a block readers miss (the video) leaves its cell empty everywhere');
   assert.equal(drawn.includes('<b>'), false);
+});
+
+test('block markup has one copy: only page-render.js draws a block from its kinds', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const code = (dir) => readdirSync(join(root, dir), { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && /\.m?js$/.test(f.name) && !/\.test\.mjs$/.test(f.name))
+    .filter((f) => !f.parentPath.includes('plant'))
+    .map((f) => relative(root, join(f.parentPath, f.name)));
+  const files = ['src', 'scripts', 'judge', 'feel'].flatMap(code);
+  assert.ok(files.length > 100, `read ${files.length} files`);
+  // A caller of the kinds' markup helpers (not their own definitions) is a block renderer.
+  const CALL = /(?<!function )\b(?:proseHtml|formHtml|figureHtml)\(/;
+  const renderers = files.filter((f) => CALL.test(readFileSync(join(root, f), 'utf8')));
+  assert.deepEqual(renderers, ['src/canvas/page-render.js']);
 });
 
 test('a page of several sections matches the dev server\'s /site: blocks, heading targets, grid areas', async () => {
@@ -151,6 +180,28 @@ test('an unpinned compact frame is derived from the wide one, as the editor deri
   const compact = areas(ruleBlock(renderPageShape(page).css, '@container agility-page (48em > width)'));
   const derived = resolvePlaces(page.sections[0], 'compact');
   assert.deepEqual(compact, Object.fromEntries(page.sections[0].blocks.map(({ id }, i) => [i + 1, derived[id].area])));
+});
+
+test('golden focal points stay on their own frame', async () => {
+  const file = new URL('../goldens/place/04-focal-per-frame.json', import.meta.url);
+  const golden = JSON.parse(readFileSync(file, 'utf8'));
+  const page = await answer(golden.after.blocks);
+  const { css } = renderPageShape(page);
+  const { wide, compact } = page.sections[0].layout.frames;
+  const at = page.sections[0].blocks.findIndex((b) => b.id === 'light-image') + 1;
+  const crop = (frame) => {
+    const f = frame.places['light-image'].focal;
+    return f ? `object-position: ${f[0] * 100}% ${f[1] * 100}%;` : null;
+  };
+  for (const [opening, frame] of [['@container agility-page (width >= 48em)', wide],
+    ['@container agility-page (48em > width)', compact]]) {
+    const rules = ruleBlock(css, opening);
+    const want = crop(frame);
+    const image = `:nth-child(${at}) > figure > img`;
+    if (want) assert.ok(rules.includes(`${image}{aspect-ratio: 2 / 1; object-fit: cover; ${want}`));
+    else assert.equal(rules.includes(image), false);
+  }
+  assert.ok(crop(compact), 'the golden pins a compact focal point');
 });
 
 test('pages with several sections draw each in order, with one stylesheet scope each', async () => {

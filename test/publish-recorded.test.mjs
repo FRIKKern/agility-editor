@@ -33,21 +33,21 @@ test('a real review and a real publish are understood', async () => {
   assert.equal((await store.publish(page, seen)).rev, next['publish 200'].results[0].document._rev);
 });
 
-test('each real refusal is told for what it is, and says that nothing was published', async () => {
-  for (const [kind, status, reason] of /** @type {[string, number, string][]} */ ([
-    ['review', 403, 'forbidden'], ['review', 404, 'unsupported'], ['publish', 403, 'forbidden'],
-    ['publish', 409, 'outdated'], ['publish', 412, 'outdated'], ['publish', 428, 'unsupported'],
-  ])) {
+for (const [kind, status, reason] of /** @type {[string, number, string][]} */ ([
+  ['review', 403, 'forbidden'], ['review', 404, 'unsupported'], ['publish', 403, 'forbidden'],
+  ['publish', 409, 'outdated'], ['publish', 412, 'outdated'], ['publish', 428, 'unsupported'],
+])) {
+  test(`a real ${status} to a ${kind} is ${reason}, and says that nothing was published`, async () => {
     const { store, page, answer } = await open();
     const review = kind === 'publish' ? await store.review(page) : undefined;
     const real = next[`${kind} ${status}`];
     answer(kind, status, real);
     const error = await refusal(review ? store.publish(page, review) : store.review(page));
-    assert.equal(error.reason, reason, `${status} to a ${kind}`);
+    assert.equal(error.reason, reason);
     assert.match(error.message, /nothing was published/i);
     assert.ok(!error.message.includes(real.error.message) && !error.unconfirmed);
-  }
-});
+  });
+}
 
 test('a server in use gives the same answer as a missing page, so only a read can tell them apart', () => {
   assert.deepEqual(REAL['in-use']['review 404'], next['review 404']);

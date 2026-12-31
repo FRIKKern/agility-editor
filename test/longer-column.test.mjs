@@ -44,21 +44,23 @@ function mail(section) {
   return { band: ir.bands.at(-1), html };
 }
 
-for (const [kind, count, at, more] of /** @type {const} */ ([['two-columns', 2, 1, 1], ['three-columns', 3, 2, 2]])) {
-  test(`${kind}: ${more} more in column ${at + 1} belong to it everywhere`, () => {
-    const { section, ids, added } = written(kind, at, more);
-    for (const frame of ['wide', 'compact']) {
-      const air = rowAir(section, frame, section.layout.frames[frame].places);
-      for (const id of added) assert.equal(air(id), '', `${frame}: no space over ${id}`);
-      assert.notEqual(air('a1'), '', `${frame}: what comes after the row has the space`);
-      for (let c = 0; c < count; c++) assert.notEqual(air(ids[c * 3]), '', `${frame}: column ${c + 1}`);
-    }
-    const { band, html } = mail(section);
-    assert.deepEqual(band?.columns, ids.flatMap((_, i) => i % 3 ? [] : [[...ids.slice(i, i + 3),
-      ...(i / 3 === at ? added : [])]]));
-    for (const id of added) assert.ok(!html.includes(`${COLUMN_GAP}<tr><td data-block-id="${id}"`), id);
-    assert.ok(html.includes(`${COLUMN_GAP}<tr><td data-block-id="a1"`));
-  });
+for (const [kind, count] of /** @type {const} */ ([['two-columns', 2], ['three-columns', 3]])) {
+  for (let at = 0; at < count; at++) for (const more of [1, 2]) {
+    test(`${kind}: ${more} more in column ${at + 1} belong to it everywhere`, () => {
+      const { section, ids, added } = written(kind, at, more);
+      for (const frame of ['wide', 'compact']) {
+        const air = rowAir(section, frame, section.layout.frames[frame].places);
+        for (const id of added) assert.equal(air(id), '', `${frame}: no space over ${id}`);
+        assert.notEqual(air('a1'), '', `${frame}: what comes after the row has the space`);
+        for (let c = 0; c < count; c++) assert.notEqual(air(ids[c * 3]), '', `${frame}: column ${c + 1}`);
+      }
+      const { band, html } = mail(section);
+      assert.deepEqual(band?.columns, ids.flatMap((_, i) => i % 3 ? [] : [[...ids.slice(i, i + 3),
+        ...(i / 3 === at ? added : [])]]));
+      for (const id of added) assert.ok(!html.includes(`${COLUMN_GAP}<tr><td data-block-id="${id}"`), id);
+      assert.ok(html.includes(`${COLUMN_GAP}<tr><td data-block-id="a1"`));
+    });
+  }
 }
 
 test('an older page, never an article: the words under its picture stay in the picture’s column in the email', () => {

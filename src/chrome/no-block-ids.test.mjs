@@ -12,6 +12,7 @@ import { buildSurfaceExport } from '../core/surface-export.js';
 import { mountPreviewRegion } from './preview-region.js';
 import { mountSurfaceParity } from './surface-parity.js';
 import { MAIL_PREVIEW, TUI_PREVIEW } from './surface-switch.js';
+import { TUI_WIDTHS } from './tui-preview-panel.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const { section, fields, doc, ids } = everyBlockPage();
@@ -21,6 +22,13 @@ const noIds = (where, text) => {
   ok(text.trim(), `${where} draws something`);
   deepEqual(shownIds(text, ids), [], `${where} shows no block id:\n${text}`);
 };
+
+test('the page has every block an author can add, each with an id no words share', () => {
+  const types = new Set(section.blocks.map(({ type }) => type));
+  for (const type of ['heading', 'paragraph', 'figure', 'image', 'action', 'callout', 'quote', 'form', 'list',
+    'button', 'link', 'cards', 'divider', 'video']) ok(types.has(type), type);
+  ok(ids.length > 20);
+});
 
 test('the Web canvas names and draws every block by its words or its type, never its id', () => {
   for (const frame of ['wide', 'compact']) {
@@ -41,23 +49,25 @@ test('the live page draws no block id in its words', () => {
   noIds('live page', [body.textContent, ...names].join('\n'));
 });
 
-test('the Terminal preview draws no block id at 80 columns, nor in its focus line', () => {
+test('the Terminal preview draws no block id at 80, 100 and 120 columns, nor in its focus line', () => {
   const { window } = new JSDOM('<aside></aside>');
   const preview = mountPreviewRegion(window.document.querySelector('aside'), TUI_PREVIEW, 'tui-preview');
   preview.sync(section);
   preview.setOpen(true);
   const region = preview.region;
   const pre = /** @type {HTMLElement} */ (region.querySelector('pre'));
-  region.querySelector('ui-segmented-control')
-    ?.dispatchEvent(new window.CustomEvent('valuechange', { detail: { value: '80' } }));
-  const lines = (pre.textContent ?? '').split('\n');
-  ok(lines.every((line) => [...line].length === 80), 'the frame is 80 columns wide');
-  const focus = [];
-  for (let step = 0; step < ids.length; step++) {
-    focus.push(region.querySelector('[data-slot=agility-tui-focus]')?.textContent ?? '');
-    pre.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
+  for (const cols of TUI_WIDTHS) {
+    region.querySelector('ui-segmented-control')
+      ?.dispatchEvent(new window.CustomEvent('valuechange', { detail: { value: String(cols) } }));
+    const lines = (pre.textContent ?? '').split('\n');
+    ok(lines.every((line) => [...line].length === cols), `the frame is ${cols} columns wide`);
+    const focus = [];
+    for (let step = 0; step < ids.length; step++) {
+      focus.push(region.querySelector('[data-slot=agility-tui-focus]')?.textContent ?? '');
+      pre.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    }
+    noIds(`Terminal at ${cols} columns`, [pre.textContent ?? '', ...focus].join('\n'));
   }
-  noIds('Terminal at 80 columns', [pre.textContent ?? '', ...focus].join('\n'));
 });
 
 test('the Terminal export frame draws no block id', () => {

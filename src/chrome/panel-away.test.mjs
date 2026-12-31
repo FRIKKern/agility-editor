@@ -24,6 +24,20 @@ function open(t, set) {
     away: () => aside.style.visibility === 'hidden' };
 }
 
+test('with nothing chosen it is away, and comes as a block is chosen', async (t) => {
+  const i = open(t);
+  equal(i.away(), true);
+  i.select('p1');
+  await sleep(5);
+  equal(i.away(), false);
+  i.select('p1', 'h1');
+  await sleep(5);
+  equal(i.away(), false, 'several are a choice too');
+  i.select();
+  await sleep(5);
+  equal(i.away(), true);
+});
+
 test('the choice goes with the focus in a field: good words are applied, and the focus is on the page', async (t) => {
   const i = open(t);
   i.select('h1');
@@ -131,4 +145,25 @@ test('good words typed in it are on the page before it goes', async (t) => {
   await i.begin('h1');
   equal(i.block('h1').level, 3);
   equal(i.away(), true);
+});
+
+test('it comes back only when the press that closed the text has ended', async (t) => {
+  const i = open(t);
+  await i.begin('p1');
+  i.fire('pointerdown');
+  i.editor.focusBlock('h1');
+  await sleep(20);
+  equal(i.text(), null);
+  equal(i.away(), true, 'the pointer is still down, maybe just where it stands');
+  i.fire('pointerup');
+  await sleep(5);
+  equal(i.away(), false);
+});
+
+test('beside the page it is a column, and stays', async (t) => {
+  const i = open(t);
+  /** @type {HTMLElement} */ (i.aside.parentElement).style.display = 'grid'; // as from 1660 px
+  await i.begin('p1');
+  ok(i.text());
+  equal(i.away(), false);
 });

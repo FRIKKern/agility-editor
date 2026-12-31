@@ -114,36 +114,38 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
 
   for (const width of [375, 1280]) {
     await size(width);
-    await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
-    await open('/', `${editable} && !!${query(WEB)}`);
-    await scheme('light');
-    await summary('Email: 4 differences from Web · Terminal: 5');
-    // An empty caption, as the inspector writes one when cleared, draws no figcaption.
-    deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', null, false]);
-    equal(await evaluate(`${query(WEB)}.ariaLabel`), NAME);
-    await capture(`web-${width}`, WEB);
+    for (const theme of ['light', 'dark']) {
+      const tag = `${width}-${theme}`;
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      await open('/', `${editable} && !!${query(WEB)}`);
+      await scheme(theme);
+      await summary('Email: 4 differences from Web · Terminal: 5');
+      // An empty caption, as the inspector writes one when cleared, draws no figcaption.
+      deepEqual(await readFrame(WEB), [WORDS, WORDS, 'dashed', null, false]);
+      equal(await evaluate(`${query(WEB)}.ariaLabel`), NAME);
+      await capture(`web-${tag}`, WEB);
 
-    await choose('email');
-    const mailRows = await until(() => evaluate(`[...(${query(MAIL)}?.children ?? [])]
+      await choose('email');
+      const mailRows = await until(() => evaluate(`[...(${query(MAIL)}?.children ?? [])]
         .filter((row) => row.getClientRects().length)
         .map((row) => row.querySelector(':scope > span').innerText)`), (rows) => rows?.length >= 2);
-    // The text and figure pairs stay side by side as email columns, and the start image shows, so neither is listed.
-    deepEqual(mailRows.slice(0, 2), [
-      `${ROW} — ${GAP}`,
-      'Return to the top — Links to the top of this email. Some mail apps ignore links within a message.',
-    ]);
-    equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${ROW}`,
-      'the Email figure has a Show button named for its canvas label');
-    equal(await evaluate(`${query(`${MAIL_PANEL} > [role=status]`)}.textContent`),
-      'Email preview ready.');
-    equal(await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-stage]`)}.hidden`), false);
-    const content = await evaluate(`[...${mailBodyIn()}.querySelectorAll('td > *')]
+      // The text and figure pairs stay side by side as email columns, and the start image shows, so neither is listed.
+      deepEqual(mailRows.slice(0, 2), [
+        `${ROW} — ${GAP}`,
+        'Return to the top — Links to the top of this email. Some mail apps ignore links within a message.',
+      ]);
+      equal(await evaluate(`${query(MAIL_SHOW)}?.textContent`), `Show ${ROW}`,
+        'the Email figure has a Show button named for its canvas label');
+      equal(await evaluate(`${query(`${MAIL_PANEL} > [role=status]`)}.textContent`),
+        'Email preview ready.');
+      equal(await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-stage]`)}.hidden`), false);
+      const content = await evaluate(`[...${mailBodyIn()}.querySelectorAll('td > *')]
         .map((part) => part.textContent).join('\\n')`);
-    match(content, /Feature title\s+Describe the feature\./);
-    doesNotMatch(content, /No image yet/);
-    doesNotMatch(await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-clients]`)}.innerText`),
-      /Not checked yet/);
-    equal(await evaluate(`(() => {
+      match(content, /Feature title\s+Describe the feature\./);
+      doesNotMatch(content, /No image yet/);
+      doesNotMatch(await evaluate(`${query(`${MAIL_PANEL} [data-slot=agility-mail-clients]`)}.innerText`),
+        /Not checked yet/);
+      equal(await evaluate(`(() => {
         const panel = ${query('#mail-preview')}.getBoundingClientRect();
         const buttons = document.querySelectorAll('#mail-preview ${DIFFERENCES} [data-slot=button]');
         const { scrollWidth, clientWidth } = document.documentElement;
@@ -151,32 +153,33 @@ test('Split feature: its empty image stays on the canvas; Email, Terminal and /l
           const { left, right } = button.getBoundingClientRect();
           return right > left && left >= panel.left && right <= panel.right && button.scrollWidth <= button.clientWidth;
         });
-      })()`), true, `Email parity buttons fit the panel at ${width}`);
-    if (CAPTURES) {
-      await evaluate(`${query(MAIL)}.scrollIntoView({ block: 'end' })`);
-      await capture(`email-${width}`);
-    }
-    await press(MAIL_SHOW);
-    await until(() => evaluate(`document.activeElement?.dataset.blockId === '${ID}'
+      })()`), true, `Email parity buttons fit the panel at ${tag}`);
+      if (CAPTURES) {
+        await evaluate(`${query(MAIL)}.scrollIntoView({ block: 'end' })`);
+        await capture(`email-${tag}`);
+      }
+      await press(MAIL_SHOW);
+      await until(() => evaluate(`document.activeElement?.dataset.blockId === '${ID}'
         && ${query(WEB)}.getAttribute('aria-selected') === 'true' && document.getElementById('mail-preview').hidden`),
-    Boolean);
+      Boolean);
 
-    await choose('tui');
-    equal(await evaluate(`${query(TUI_SHOW)}?.textContent`), `Show ${ROW}`);
-    const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`),
-      (words) => words?.includes('Describe the feature.'));
-    equal(terminal.includes(ID), false, 'the Terminal draws no block id');
-    doesNotMatch(terminal, /No image yet|Add a feature image/);
-    match(await evaluate(`${query(`#tui-preview ${DIFFERENCES}`)}.innerText`), new RegExp(`${ROW} — ${GAP}`));
-    if (CAPTURES) {
-      await evaluate(`${query(TUI)}.scrollTop = ${query(TUI)}.scrollHeight`);
-      await capture(`terminal-${width}`, TUI);
+      await choose('tui');
+      equal(await evaluate(`${query(TUI_SHOW)}?.textContent`), `Show ${ROW}`);
+      const terminal = await until(() => evaluate(`${query(TUI)}?.innerText`),
+        (words) => words?.includes('Describe the feature.'));
+      equal(terminal.includes(ID), false, 'the Terminal draws no block id');
+      doesNotMatch(terminal, /No image yet|Add a feature image/);
+      match(await evaluate(`${query(`#tui-preview ${DIFFERENCES}`)}.innerText`), new RegExp(`${ROW} — ${GAP}`));
+      if (CAPTURES) {
+        await evaluate(`${query(TUI)}.scrollTop = ${query(TUI)}.scrollHeight`);
+        await capture(`terminal-${tag}`, TUI);
+      }
+
+      await open('/live', `!!${query('main[data-live]')}`);
+      await scheme(theme);
+      deepEqual(await readLive(), [false, false, false, [0]]);
+      await capture(`live-${tag}`);
     }
-
-    await open('/live', `!!${query('main[data-live]')}`);
-    await scheme('light');
-    deepEqual(await readLive(), [false, false, false, [0]]);
-    await capture(`live-${width}`);
   }
 
   await open('/', `${editable} && !!${query(WEB)}`);

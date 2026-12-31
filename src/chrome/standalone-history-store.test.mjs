@@ -102,7 +102,7 @@ test('a full browser keeps the newest steps that fit, and a marker when none do'
   assert.equal(store.save(a, history), 'full');
   assert.deepEqual(JSON.parse(data.get('agility:standalone-history:v1:page-a')), { rev: '10', lost: true });
   assert.deepEqual(store.load(a), { lost: true });
-  assert.equal(data.size, 0, 'says it once');
+  assert.equal(data.size, 0, 'the marker says it once');
   room = 0;
   assert.equal(store.save(a, history), 'full');
   assert.equal(data.size, 0, 'no room for the marker either: nothing is left behind');
@@ -114,7 +114,7 @@ test('blocked storage keeps nothing and says so', () => {
   })));
   const a = draft('page-a', '10');
   assert.equal(store.save(a, { undo: steps(2), redo: [], fields: [] }), 'blocked');
-  assert.deepEqual([store.load(a), store.settle(a)], [{}, false]);
+  assert.deepEqual(store.load(a), {});
 });
 
 test('steps kept beside a save come back only for exactly that page at the very next revision', () => {

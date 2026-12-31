@@ -1,7 +1,7 @@
 // In Chrome with a mouse: a block that is carried is in the hand. In every frame of a drag it is as far from the
 // pointer as when it was taken, over everything else on the page. Let go it flies to its place while the others slide;
 // given up it flies home, and nothing is stored. With less motion asked for nothing slides. Near the window's edge the
-// page scrolls.
+// page scrolls. What a frame costs on a long page: scripts/dev-held-idle.test.mjs.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { carry, editor, node, openPage, OPTIONS } from '../test-support/held-page.mjs';

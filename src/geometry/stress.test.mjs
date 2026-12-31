@@ -102,6 +102,13 @@ test('plant: a 3x heading clipped by 12 px fails the frame check', () => {
   assert.deepEqual(checkStressFrame(triple), [{ code: 'clipped-box', blocks: ['heading'] }]);
 });
 
+test('plant: the first column past cols + 1 fails even when the pixel boxes fit', () => {
+  const clean = frame(runStressSuite(section()), 'text+40%');
+  assert.deepEqual(checkStressFrame(clean), []);
+  box(clean, 'heading').area[3] = clean.cols + 2;
+  assert.deepEqual(checkStressFrame(clean), [{ code: 'horizontal-overflow', blocks: ['heading'] }]);
+});
+
 test('one out-of-grid place causes sideways scroll in every case, on either edge', () => {
   const input = section();
   input.layout.frames.compact.places = { heading: { area: [1, 1, 2, 10] } };
@@ -126,6 +133,19 @@ test('a word too wide at 200% zoom fails clipping and scroll inside valid column
   assert.equal(zoom.scroll_w, 336);
   assert.deepEqual(zoom.findings, [{ code: 'horizontal-scroll' }, { code: 'clipped-box', blocks: ['body'] }]);
   assert.equal(frame(result, 'text+40%').findings.length, 0);
+});
+
+test('touching is allowed and an overlap needs both places pinned', () => {
+  const compact = frame(runStressSuite(section()), 'missing-image');
+  const heading = box(compact, 'heading');
+  const image = box(compact, 'image');
+  image.y = heading.y + heading.h;
+  assert.deepEqual(checkStressFrame(compact), []);
+  image.y -= 1;
+  heading.pinned = true;
+  assert.deepEqual(checkStressFrame(compact), [{ code: 'unpinned-overlap', blocks: ['heading', 'image'] }]);
+  image.pinned = true;
+  assert.deepEqual(checkStressFrame(compact), []);
 });
 
 test('empty sections, frames and box measurements fail closed', () => {

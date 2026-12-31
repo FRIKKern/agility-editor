@@ -107,6 +107,10 @@ test('grid row and gap are token names, never values', () => {
   assert.deepEqual(codes((s) => { s.layout.grid.gap = 16; }), ['grid-token']);
 });
 
+test('the mode is place', () => {
+  assert.deepEqual(codes((s) => { s.layout.mode = 'grid'; }), ['mode']);
+});
+
 test('frame names are wide and compact; page, mail and cell are reserved', () => {
   const add = (name) => (s) => { s.layout.frames[name] = { cols: 8 }; };
   assert.deepEqual(codes(add('tablet')), ['frame-name']);

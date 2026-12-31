@@ -163,8 +163,6 @@ for (const scheme of ['light', 'dark']) {
   });
 }
 
-const scheme = 'light';
-
 test('Core and local saves share one fence. A no-op and a losing writer add no revision', async (t) => {
   const token = randomUUID();
   const server = await startDevServer(0, undefined, undefined, { name: 'writer', token });

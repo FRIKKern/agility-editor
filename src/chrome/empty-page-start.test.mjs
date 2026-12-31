@@ -5,12 +5,13 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { renderCanvas } from '../canvas/grid.js';
 import { createM1Page } from '../model/m1-page.js';
+import { createNewPage } from '../model/new-page.js';
 import { mountBlockInspector } from './block-inspector-row.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const tick = () => new Promise((done) => setTimeout(done, 5));
 
-test('an empty page offers Start again on the canvas, and focus then goes to the first block', async (t) => {
+test('an empty page offers Start again on the canvas, and the inspector says what to do', async (t) => {
   const { window } = new JSDOM('<ui-button id="reset"><button type="button" data-slot="button">Reset</button>'
     + '</ui-button><bp-agility><div data-slot="agility-canvas" tabindex="-1"></div></bp-agility>'
     + '<aside class="inspector"></aside>');
@@ -35,6 +36,8 @@ test('an empty page offers Start again on the canvas, and focus then goes to the
   } finally {
     Reflect.deleteProperty(globalThis, 'DOMParser');
   }
+  const note = () => doc.querySelector('[data-slot=agility-block-empty]')?.textContent;
+  assert.equal(note(), 'This page has no blocks yet. Use Start again on the canvas for a page to write on.');
   const box = canvas.querySelector('[data-slot=agility-canvas-empty]');
   assert.equal(box?.textContent?.replace(/\s+/g, ' '),
     'This page has no blocks yet.Start again gives you a page to write on.Start again');
@@ -49,6 +52,7 @@ test('an empty page offers Start again on the canvas, and focus then goes to the
   canvas.focus();
   await tick();
   assert.deepEqual(focused, ['h1'], 'focus goes to the first block, not the whole canvas');
+  assert.equal(note(), 'Choose a block to edit it here. Click its words to write in the page.');
   editor.section = { ...page, blocks: [] };
   draw();
   await tick();
@@ -58,4 +62,37 @@ test('an empty page offers Start again on the canvas, and focus then goes to the
   canvas.focus();
   await tick();
   assert.deepEqual(focused, ['h1'], 'only a Start again moves focus');
+
+  // How to write there: by mouse and by finger, and nothing of it on a page where one press opens "Title".
+  const BY_MOUSE = 'Choose a block to edit it here. Click its words to write in the page.';
+  const BY_TOUCH = 'Choose a block to edit it here. Tap its words twice to write in the page.';
+  const use = (/** @type {string} */ pointerType) => doc.body.dispatchEvent(
+    Object.assign(new window.Event('pointerdown', { bubbles: true }), { pointerType }));
+  assert.equal(note(), BY_MOUSE);
+  use('touch');
+  assert.equal(note(), BY_TOUCH);
+  const blank = createNewPage(), written = structuredClone(blank);
+  written.blocks[1].text = 'Rent a boat.';
+  editor.section = blank;
+  draw();
+  await tick();
+  assert.equal(note(), 'Choose a block to edit it here.', 'a blank page, by touch');
+  use('mouse');
+  assert.equal(note(), 'Choose a block to edit it here.', 'and by mouse');
+  // The first words are in the page while the next text is open: the line waits, so that it can't move the page.
+  const text = doc.createElement('div');
+  text.dataset.slot = 'agility-text';
+  editor.section = written;
+  draw();
+  canvas.querySelector('[data-block-id=h1]')?.append(text);
+  await tick();
+  use('touch');
+  assert.equal(note(), 'Choose a block to edit it here.', 'a text is open');
+  text.remove();
+  await tick();
+  assert.equal(note(), BY_TOUCH, 'closed');
+  editor.section = blank;
+  draw();
+  await tick();
+  assert.equal(note(), 'Choose a block to edit it here.', 'emptied again');
 });

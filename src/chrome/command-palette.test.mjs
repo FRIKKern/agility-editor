@@ -94,12 +94,23 @@ test('filters and announces empty results', () => {
 	p.sync({ platform: 'linux', context: { shortcuts: { 'inspect-taste': 'Meta+K' } } })
 	equal(kbd.textContent, 'Super+K')
 	equal(compare.ariaKeyShortcuts, 'Meta+K')
+	const aliases = { Up: 'ArrowUp', Down: 'ArrowDown', Left: 'ArrowLeft', Right: 'ArrowRight',
+		contextmenu: 'ContextMenu', mediaplaypause: 'MediaPlayPause', ALTGRAPH: 'AltGraph', tvinputhdmi3: 'TVInputHDMI3',
+		esc: 'Escape' }
+	const keys = [...Object.keys(aliases), 'CapsLock', 'PrintScreen', 'AudioVolumeUp', 'CustomKey', 'customKey']
+	for (const key of keys) {
+		p.sync({ context: { shortcuts: { 'new-field': `Ctrl+${key}` } } })
+		equal(p.item(NEW).ariaKeyShortcuts, `Control+${aliases[key] ?? key}`)
+	}
 })
 
 test('ignores clicks and keys after reparenting', () => {
 	for (const move of [
-		(p, row) => row.remove(),
+		(p, row) => row.remove(), (p, row) => p.page.append(row), (p, row) => mount().list.append(row),
+		(p) => p.root.remove(), (p) => p.panel.remove(), (p) => p.page.append(p.panel),
 		(p) => p.list.remove(),
+		(p) => { p.panel.append(p.box); return p.box; },
+		(p, row) => { const nested = mount(); p.list.append(nested.root); nested.list.append(row); },
 	]) {
 		const p = mount(), row = p.item(EMAIL)
 		p.open()

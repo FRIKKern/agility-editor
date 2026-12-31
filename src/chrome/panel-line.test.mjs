@@ -93,6 +93,19 @@ test('the order in the page is the order you see, closed and open', (t) => {
   equal(one('[aria-label=Layout] span').getAttribute('aria-expanded'), 'false', 'Layout closed with the form');
 });
 
+test('with large text on a phone the name has its own row, in the same order', (t) => {
+  const { order, press, one, inspector } = page(t, { wide: false, large: true });
+  const rows = () => [one('[data-slot=agility-panel-add]').style.display, one('h2').style.flex];
+  deepEqual(rows(), ['contents', '1 1 100%']);
+  deepEqual(order(), [...moves, '+ Block', 'level', 'Details']); // index.html hides level
+  const high = inspector.style.getPropertyValue('--line');
+  ok(high);
+  press('Details');
+  deepEqual(rows(), ['contents', '1 1 100%']);
+  equal(inspector.style.getPropertyValue('--line'), high);
+  deepEqual(order().slice(-2), ['+ Block', 'Details']);
+});
+
 test('beside the page there is no line, and only the arrows, as words, have come', (t) => {
   const { order, inspector } = page(t, { column: true });
   equal(inspector.hasAttribute('data-line'), false);

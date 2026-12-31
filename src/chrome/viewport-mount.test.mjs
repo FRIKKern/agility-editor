@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { renderCanvas } from '../canvas/grid.js';
 import { createM1Page } from '../model/m1-page.js';
-import { mountViewport, VIEWPORT_WIDTHS } from './viewport-mount.js';
+import { frameForWidth, mountViewport, VIEWPORT_WIDTHS } from './viewport-mount.js';
 
 // A small DOM for the bar, the canvas renderer and guides, with records.
 class Stub extends EventTarget {
@@ -145,6 +145,13 @@ function setup(options) {
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+test('maps each bar width to its frame and refuses any other width', () => {
+  assert.deepEqual(VIEWPORT_WIDTHS.map(frameForWidth), ['compact', 'compact', 'wide', 'wide', 'wide']);
+  for (const bad of [767, 0, -375, 1280.5, NaN, Infinity, '375', null, undefined, [375]]) {
+    assert.equal(frameForWidth(bad), null, String(bad));
+  }
+});
 
 test('a bar width sets the editor frame and shows the canvas at that many pixels', async () => {
   const { editor, canvas, view, width, status, body, blocks } = setup();

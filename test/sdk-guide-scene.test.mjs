@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import { document, guide, run, window } from '../test-support/guide-samples.mjs';
 import { mountAgilityEditor } from '@agility/editor';
 import { renderPageShape } from '../src/canvas/page-render.js';
+import { PAPER } from '../src/canvas/prose.js';
+import { files } from '../scripts/lib/files.mjs';
 import { cssValue } from '../test-support/css-values.mjs';
 import { colour, ratio, SKINS } from './bark-colour.mjs';
 
@@ -32,6 +34,27 @@ async function mounted(t, move) {
   t.after(() => { app.destroy(); document.head.innerHTML = document.body.innerHTML = ''; });
   return { app, container, scene, page: /** @type {Element} */ (document.querySelector('.page')) };
 }
+
+test('the rules open the element and the canvas, and the panels and the bar get a ground', async (t) => {
+  const { app, page, scene } = await mounted(t, () => {});
+  const css = (/** @type {any} */ node) => window.getComputedStyle(node), clear = 'rgba(0, 0, 0, 0)';
+  equal(css(app.editor).backgroundColor, clear);
+  equal(css(app.editor).getPropertyValue('--agility-ground'), 'var(--ui-background)');
+  const paper = css(page).getPropertyValue('--agility-paper').trim();
+  equal(paper, 'transparent');
+  const canvas = app.editor.querySelector('[data-slot=agility-canvas]');
+  ok(canvas, 'a canvas');
+  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+    equal(cssValue(PAPER, { '--agility-paper': paper, '--ui-background': 'page' }, scheme), 'transparent');
+  }
+  const beside = [...app.editor.parentElement.children].filter((node) => node !== app.editor);
+  ok(beside.length, 'panels beside the page');
+  const bar = app.editor.querySelector('[data-slot=agility-bar]');
+  ok(bar, 'the bar');
+  for (const node of [...beside, bar]) equal(css(node).background, 'var(--ui-background)', node.outerHTML.slice(0, 80));
+  equal(css(scene).zIndex, '-1');
+  equal(css(page).isolation, 'isolate');
+});
 
 const BODY = /:where\(body\) (\{[^}]*\})/.exec(read('node_modules/@barkpark/barkui/css/base.css'))?.[1];
 const TOKENS = { '--ui-background': '--ui-background', '--ui-foreground': '--ui-foreground',
@@ -70,7 +93,8 @@ function least(node, system) {
 const worded = (root) => [root, ...root.querySelectorAll('*')].filter((node) => !node.matches('style, script')
   && [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent?.trim()));
 
-for (const [scheme, system] of /** @type {const} */ ([['light', 'dark'], ['dark', 'light']])) {
+const BOTH = /** @type {const} */ (['light', 'dark']);
+for (const scheme of BOTH) for (const system of BOTH) {
   test(`a ${scheme} page on a ${system} system: the ink can be read in the editor, beside it and on the finished page`,
     async (t) => {
       const { app, page } = await mounted(t, () => {});
@@ -112,6 +136,16 @@ test('the sample gives the editor its scheme, and the scene hears no key from th
   press(container, 'b');
   press(document.body, 'c');
   deepEqual(heard, ['c']);
+});
+
+test('each token, slot and element the rules name is one the editor uses', () => {
+  const root = new URL('..', import.meta.url).pathname;
+  const source = files(root).filter((path) => /^src\/.*\.(js|css)$/.test(path) && !path.includes('.test.')).map(read)
+    .join('\n');
+  const names = [...new Set(CSS.match(/--agility-[\w-]+|(?<=data-slot=)[\w-]+|bp-[\w-]+/g))];
+  deepEqual(names.sort(), ['--agility-ground', '--agility-paper', 'agility-bar', 'agility-workspace',
+    'bp-agility']);
+  for (const name of names) ok(source.includes(name.startsWith('--') ? `var(${name}` : `'${name}'`), name);
 });
 
 test('the numbers for the veil hold over any scene in every skin', () => {

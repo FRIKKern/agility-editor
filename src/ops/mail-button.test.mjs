@@ -31,6 +31,13 @@ test('a row may be empty, as a page-top link left out leaves it', () => {
   assert.deepEqual(validateMailHtml(html), { ok: true, findings: [] });
 });
 
+test('a button is filled: its cell and link carry the text colour of the scheme, its words the page colour', () => {
+  const html = renderMailHtml([action('https://example.com/read')]);
+  const [cell, link] = [...html.matchAll(/<(td|a) [^>]*style=\x22([^\x22]*)\x22/g)].slice(-2).map((found) => found[2]);
+  assert.ok(cell.includes(BUTTON_FILL) && cell.includes('border: 2px solid;'), cell);
+  assert.ok(link.includes(BUTTON_FILL) && link.includes('color: Canvas;') && !link.includes('inherit'), link);
+});
+
 test('Client support names the apps that may keep the button outlined, and only for an email with a button', () => {
   const fallback = (html) => evaluateMailMatrix({ html }).warnings
     .filter(({ feature }) => feature === 'filled-buttons').map(({ client }) => client);

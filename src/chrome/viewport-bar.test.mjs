@@ -226,6 +226,17 @@ test('requests each canonical width as a number and waits for host sync to annou
   assert.deepEqual(calls, widths.map((value) => ['width', value]));
 });
 
+test('requests the grid on or off as chosen, once, and not what the host has synced', async () => {
+  const { sync, guides, calls } = mount();
+  guides.choose('on');
+  await Promise.resolve();
+  sync({ width: 375, showGuides: true, stress: 'off' });
+  await Promise.resolve();
+  guides.choose('off');
+  await Promise.resolve();
+  assert.deepEqual(calls, [['guides', true], ['guides', false]]);
+});
+
 test('requests each committed stress mode after dispatch, including turning it off', async () => {
   const { stress, status, calls } = mount({
     acceptStress: (mode, sync) => sync({ width: 430, showGuides: false, stress: mode }),

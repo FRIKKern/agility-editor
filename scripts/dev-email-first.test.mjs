@@ -1,4 +1,4 @@
-// Choosing Email shows the top of the email itself, without scrolling, at 1440 × 900 and 390 × 844.
+// Choosing Email shows the top of the email itself, without scrolling, at 1440 × 900 and 390 × 844, light and dark.
 // The preview's box is about a third of the window, so what stands above the email is only what changes how it is
 // drawn: its width, dark mode, Load images and Open at 100%. Tab follows the eye through them, the email and its
 // source, also at 959 and 960 px where one column becomes two, and each note stands next to its control. The
@@ -77,7 +77,7 @@ const near = (/** @type {any} */ { gap, between, lined, whole }) => whole && lin
 const DARK = (/** @type {string} */ value) => `#mail-preview [aria-label="Dark-mode checks"] [value=${value}]`;
 
 for (const [width, height, least, schemes] of /** @type {[number, number, number, ('light' | 'dark')[]][]} */ ([
-  [1440, 900, 280, ['light']], [390, 844, 90, ['light']],
+  [1440, 900, 280, ['light', 'dark']], [390, 844, 90, ['light', 'dark']],
   [959, 900, 0, ['light']], [960, 900, 0, ['light']]])) {
   for (const scheme of schemes) {
     test(`Email's top shows, Tab follows the eye and notes stand by their controls, ${width} x ${height} ${scheme}`, {

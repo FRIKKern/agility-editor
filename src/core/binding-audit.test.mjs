@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { applyBindingOp } from '../ops/binding.js';
 import { applyFieldCreation, planFieldCreation } from '../ops/field-create.js';
+import { transformWebToMail } from '../ops/mail-transform.js';
+import { transformWebToTui } from '../ops/tui-transform.js';
 import { auditBindings } from './binding-audit.js';
 
 /** @typedef {Parameters<typeof auditBindings>[0]} Input */
@@ -19,6 +21,27 @@ const input = (surfaces, fields, doc = {}, overlays = undefined) =>
 const codes = ({ issues }) => issues.map(({ code }) => code);
 const fixType = (target, ...fieldTypes) => ({ kind: 'fix-type', target, fieldTypes });
 const textChoice = (field) => ({ field, mode: 'text' });
+
+function freeze(data) {
+  if (data && typeof data === 'object') Object.values(Object.freeze(data)).forEach(freeze);
+  return data;
+}
+
+test('accepts Tier 1 checkpoints and a layout overlay', () => {
+  const web = section('intro',
+    { ...heading('title', 'story.title'), intent: { role: 'headline', boundFieldRefs: ['story.title'] } },
+    { ...bound('action', 'visit', 'visit', { mode: 'link' }), label: 'Visit' },
+    { id: 'details', type: 'paragraph', text: 'Opening times' },
+  );
+  const state = input({ web }, [field('story.title'), field('visit', 'url')], {
+    story: { title: 'Visit' }, visit: '/visit',
+  });
+  state.surfaces.email = transformWebToMail(web, state);
+  state.surfaces.tui = transformWebToTui(web);
+  const [title, link, details] = web.blocks;
+  state.overlays = { web: { ...web, blocks: [title, { ...link, href: '/visit', label: 'Open' }, details] } };
+  assert.deepEqual(auditBindings(freeze(state)), { ok: true, issues: [] });
+});
 
 test('reports missing fields and usable choices', () => {
   const block = heading('title', 'story.new');
@@ -179,6 +202,22 @@ test('detects Stage 2 schema and document overrides', () => {
   const same = { ...base, doc: { body: { blocks: [{ text: 'Visit', type: 'text' }] }, count: 0 } };
   assert.deepEqual(auditBindings({ ...state, overlays: { tui: same } }).issues, []);
 });
+
+for (const type of [undefined, 'number']) {
+  test(`merges Email snapshots with ${type ?? 'implicit'} type`, () => {
+    const block = heading('title', 'title', type && { type });
+    const state = input({}, [field('title')], { title: 'Visit' });
+    const email = transformWebToMail(section('mail', block), state);
+    state.surfaces.email = email;
+    const expected = type ? ['stale-schema'] : [];
+    state.overlays = { email };
+    assert.deepEqual(codes(auditBindings(state)), expected);
+    const changed = structuredClone(email);
+    changed.chunks[0].nodes[0].boundFields[0].value = 'Substituted';
+    state.overlays = { email: changed };
+    assert.deepEqual(codes(auditBindings(state)), [...expected, 'overlay-binding-shadow']);
+  });
+}
 
 test('requires a Stage 1 checkpoint', () => {
   assert.throws(() => auditBindings(input({}, [])), /checkpoint/);

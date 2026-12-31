@@ -4,8 +4,10 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { open, view } from '../test-support/held-article.mjs';
 
-/** The bars of a phone's window, with the panel up and a message under the upper one. */
-const LOOKS = { 'a message under the row': { head: 110, foot: 300, hang: 40 } };
+/** The bars of an ordinary window, of a phone's with the panel up, and there with a message under the upper one. */
+const LOOKS = { 'a wide window': { head: 90, foot: 52, hang: 0 },
+  'a phone’s width': { head: 110, foot: 300, hang: 0 },
+  'a message under the row': { head: 110, foot: 300, hang: 40 } };
 const HIGH = 768;
 
 for (const [look, { head, foot, hang }] of Object.entries(LOOKS)) {

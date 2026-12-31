@@ -28,6 +28,15 @@ test('ordinary paragraphs fit a reading column and exclude every shaped 81-graph
   equal(covered.size, 5);
 });
 
+test('Indic bases have a floor below the narrowest repeated letter in each Noto Sans face', () => {
+  const samples = [['ই', 530], ['ਤ', 542], ['ર', 445], ['ଌ', 594], ['ர', 640],
+    ['క', 522], ['ಕ', 574], ['ട', 563], ['ද', 556]];
+  for (const [letter, advance] of samples) {
+    const cap = parseFloat(measureWidth(letter.repeat(81)));
+    ok(cap >= 30 && cap * 1456 / 2048 < 81 * advance / 1000, letter);
+  }
+});
+
 test('narrow forms and combining marks cannot borrow the width of wider letters', () => {
   for (const [base, mark, minimum] of [['ל', 'ָ', 0.46], ['י', 'ִ', 0.247], ['ا', 'َ', 0.238],
     ['र', 'ि', 0.401], ['เ', '', 0.295]]) {

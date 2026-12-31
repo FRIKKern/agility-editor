@@ -43,7 +43,7 @@ test('Email and Terminal put their own controls before the Show buttons, on scre
     const look = await lookTab(t, blocks);
     const { evaluate, open, view, send, choose, key } = look;
     const found = [];
-    for (const [width, theme] of [[1440, 'light'], [390, 'dark']]) {
+    for (const [width, theme] of [[1440, 'light'], [390, 'dark'], [1440, 'dark'], [390, 'light']]) {
       await view(width, theme, 900);
       for (const { value, panel, own, ready } of surfaces) {
         const at = `${value}-${width}-${theme}`;

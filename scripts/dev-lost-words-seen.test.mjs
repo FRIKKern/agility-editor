@@ -40,8 +40,7 @@ const FORMATS = `import('/src/canvas/open-form.js').then(({ afterPress }) => {
   return true;
 })`;
 
-for (const [width, first, second] of /** @type {const} */ ([[1700, 'h1', 'p2'], [1440, 'h1', 'p2'],
-  [1440, 'p2', 'h1'], [390, 'h1', 'p2']])) {
+for (const width of [1700, 1440, 390]) for (const [first, second] of [['h1', 'p2'], ['p2', 'h1']]) {
   test(`${width} px, a click on ${first}, then on ${second}: the lost words are seen, and Undo brings them back`,
     { skip: !findChrome(), timeout: 120000 }, async (t) => {
       const port = await freePort();

@@ -117,7 +117,7 @@ test('returning from resize keeps both history rings between the window edge and
   window.scrollBy = ({ top }) => { y += top; };
   const rect = () => new window.DOMRect(100, -y, 80, 36);
   undoSlot.getBoundingClientRect = redo.getBoundingClientRect = rect;
-  for (const width of [390, 1800]) {
+  for (const width of [1280, 390, 1800]) {
     window.innerWidth = width;
     at.pinned = width < 1660;
     // Chrome can leave Undo's centre visible with its first six pixels above the window.

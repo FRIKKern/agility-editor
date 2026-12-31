@@ -141,6 +141,28 @@ for (const look of TABBED) {
 }
 const innerHeightOf = (/** @type {any} */ [width]) => (width === 390 ? 844 : 900);
 
+test('at 390 an open Email leaves the first two rows as they were, and at 768 nothing is cut', OPTIONS, async (t) => {
+  const page = await devLooks(t), { evaluate, shot, click } = page;
+  for (const look of NARROW) {
+    const phone = look[0] < 600;
+    await page.open(look, longArticle(2));
+    await evaluate(REST);
+    const rest = await evaluate(FACTS);
+    await click('#more button');
+    await click('[data-slot=agility-surface-bar] [value=email]');
+    await evaluate(REST);
+    const now = await evaluate(FACTS);
+    await shot('under-7-email');
+    deepEqual([now.undo, now.name, now.cut], [rest.undo, rest.name, ''], lookName(look));
+    const [said, mail] = await evaluate(`['[data-hang]', '#mail-preview'].map((at) =>
+      document.querySelector(at)?.getBoundingClientRect()).map((r, i) => r && (i ? r.top : r.bottom))`);
+    ok(!said || said <= mail, `${lookName(look)}: the words end at ${said}, the email begins at ${mail}`);
+    if (!phone) continue;
+    deepEqual([now.check, now.more], [rest.check, rest.more], lookName(look));
+    ok(now.email.top >= now.undo.bottom, `the surfaces are on the third row ${now.email.top}`);
+  }
+});
+
 test('the result of a check stands until it is seen, whatever else is to be said', OPTIONS, async (t) => {
   const page = await devLooks(t), { evaluate, shot, click } = page;
   for (const look of [...NARROW, /** @type {any} */ ([1440, 'wide', 'light', 16])]) {

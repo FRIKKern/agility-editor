@@ -36,34 +36,30 @@ const READERS = {
     .replace(/^[•-] /, ''),
 };
 
-test('every reader says the words of inline code where they stand', () => {
-  for (const [place, words] of Object.entries(READERS)) {
-    equal(words([run('Run '), code('npm test'), run(' now')]), 'Run npm test now', place);
-    equal(words([code('npm test')]), 'npm test', place);
-    equal(words([{ type: 'strong', children: [code('npm test')] }]), 'npm test', place);
-  }
-});
+for (const [place, words] of Object.entries(READERS)) {
+  test(`${place}: inline code says its words where they stand`, () => {
+    equal(words([run('Run '), code('npm test'), run(' now')]), 'Run npm test now');
+    equal(words([code('npm test')]), 'npm test');
+    equal(words([{ type: 'strong', children: [code('npm test')] }]), 'npm test');
+  });
 
-test("another type's value, and a value that is no string, are no words to any reader", () => {
-  for (const [place, words] of Object.entries(READERS)) {
+  test(`${place}: another type's value, and a value that is no string, are no words`, () => {
     const types = ['strong', 'bold', 'em', 'italic', 'underline', 'strike', 'strikethrough', 's', 'link', 'highlight',
       'sub', 'sup', 'tag', 'field', 'Code', 'code ', 'constructor', ['code']];
     for (const type of types) {
-      equal(words([run('Shown'), { type, value: 'https://example.com' }]), 'Shown', `${place}: ${type}`);
+      equal(words([run('Shown'), { type, value: 'https://example.com' }]), 'Shown', `${type}`);
     }
     for (const value of [1, true, null, ['x'], { text: 'x' }]) {
-      equal(words([run('Shown'), code(value)]), 'Shown', `${place}: ${JSON.stringify(value)}`);
+      equal(words([run('Shown'), code(value)]), 'Shown', JSON.stringify(value));
     }
-  }
-});
+  });
 
-test('words kept elsewhere in the piece still come first for every reader', () => {
-  for (const [place, words] of Object.entries(READERS)) {
+  test(`${place}: words kept elsewhere in the piece still come first`, () => {
     for (const held of [{ text: 'Own' }, { content: [run('Own')] }, { children: [run('Own')] }]) {
-      equal(words([{ ...code('value'), ...held }]), 'Own', `${place}: ${JSON.stringify(held)}`);
+      equal(words([{ ...code('value'), ...held }]), 'Own', JSON.stringify(held));
     }
-  }
-});
+  });
+}
 
 test('only text and code keep words in value', () => {
   equal(runValue('text', 'a'), 'a');

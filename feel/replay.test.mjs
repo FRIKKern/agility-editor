@@ -105,6 +105,19 @@ const synthetic = {
   recorded: { area: '1 / 3 / 2 / 4', z: 2, rows: 2 },
 };
 
+test('a synthetic recording reports observed values and stays pure', () => {
+  const input = structuredClone(synthetic);
+  const replay = replayGestureRecording(input);
+  assert.equal(replay.ok, false);
+  assert.deepEqual(replay.failures.map((f) => [f.code, f.field, f.actual, f.expected]), [
+    ['drift', 'area', '1 / 2 / 2 / 3', '1 / 3 / 2 / 4'], ['drift', 'z', 1, 2], ['drift', 'rows', 1, 2],
+  ]);
+  assert.deepEqual(input, synthetic);
+  assert.equal(Object.isFrozen(input.before), false);
+  assert.deepEqual(replay.undo, input.before);
+  assert.deepEqual(replay.redo, replay.after);
+});
+
 test('multi-key movement has one history step only when lifted and dropped as one gesture', () => {
   const keys = [{ key: 'ArrowRight' }, { key: 'ArrowDown' }];
   const recorded = { area: '2 / 2 / 3 / 3', z: 1, rows: 2 };

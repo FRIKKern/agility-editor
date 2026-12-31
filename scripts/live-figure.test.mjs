@@ -87,10 +87,42 @@ test('a source the page refuses: both draw a frame in the image slot, the canvas
     'a bound value the page refuses is noted too');
 });
 
+test('a figure with no caption words draws no caption on the canvas or the live page, never its id', () => {
+  const bare = { ...figure, id: 'fig2', label: undefined, caption: undefined };
+  for (const block of [bare, { ...bare, src: undefined }, { ...bare, type: 'image' }]) {
+    const { live, canvas } = both(block);
+    equal(live.includes('figcaption'), false);
+    equal(canvas.includes('figcaption'), false);
+    equal(`${live}${canvas}`.replace(/data-block="img"/g, '').includes('fig2'), false);
+  }
+  equal(both({ ...bare, src: undefined }).live, `<figure ${MARK}>${EMPTY_FRAME}</figure>`);
+  // A name the author gave still captions it, as before: label, then title, then name.
+  equal(both({ ...bare, title: 'Shapes', name: 'Layer' }).live
+    .includes('<figcaption dir="auto">Shapes</figcaption>'), true);
+  equal(both({ ...bare, name: 'Layer' }).live.includes('<figcaption dir="auto">Layer</figcaption>'), true);
+});
+
 test('a bound figure with no caption keeps its placeholder frame and draws no caption', () => {
   const words = '[hero: no value yet]';
   const { live, canvas } = both({ ...figure, id: 'fig2', label: undefined, caption: undefined,
     binding: { field: 'hero' } });
   equal(live, `<figure ${MARK}><div role="img" aria-label="${words}" ${FRAME_STYLE}>${words}</div></figure>`);
   equal(drawn(canvas), drawn(live));
+});
+
+test('caption edges keep the same canvas and live markup', () => {
+  const bare = { ...figure, label: undefined, caption: undefined, src: undefined };
+  const cases = [
+    [{ ...bare, slots: { title: 'Slot title' } }, ''],
+    [{ ...bare, text: '', label: 'A label' }, ''],
+    [{ ...bare, caption: '', label: 'A label' }, ''],
+    [{ ...bare, label: '\u200b' }, ''],
+    [{ ...bare, label: '\u200b', title: 'A title' }, '<figcaption dir="auto">A title</figcaption>'],
+  ];
+  for (const [block, foot] of cases) {
+    const { canvas, live } = both(block);
+    // With no source, the figure draws its named frame (#329) above whatever caption the edge case gives.
+    equal(live, `<figure ${MARK}>${EMPTY_FRAME}${foot}</figure>`);
+    equal(canvas, drawn(live));
+  }
 });

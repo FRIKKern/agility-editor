@@ -28,7 +28,7 @@ test('what is written before the app has answered stands where it was written, b
   };
   const answer = async (/** @type {boolean} */ well) => { ok(await evaluate(`window.answers.length`));
     await evaluate(`window.answers.shift()(${well})`); return state(); };
-  for (const width of [390]) {
+  for (const width of [390, 1440]) {
     await seed(BLOCKS);
     await view(width, 'light', 844);
     await open('/', `${EDITOR}?.readOnly === false`, 'light');

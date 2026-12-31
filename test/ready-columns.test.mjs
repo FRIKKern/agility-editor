@@ -9,12 +9,13 @@ import { renderSitePage } from '../scripts/lib/site-live.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
 import { renderCanvas } from '../src/canvas/grid.js';
 import { renderPageShape } from '../src/canvas/page-render.js';
+import { articleRows } from '../src/chrome/article-rows.js';
 import { insertionOps } from '../src/chrome/palette-insertion.js';
 import { instantiateTemplate } from '../src/core/block-templates.js';
 import { starterNotes } from '../src/core/starter-words.js';
 import { createController } from '../src/element/controller.js';
 import { columnLimit } from '../src/geometry/column-limit.js';
-import { rowSpace } from '../src/geometry/row-air.js';
+import { rowAir, rowSpace } from '../src/geometry/row-air.js';
 import { transformWebToMail } from '../src/ops/mail-transform.js';
 
 function mount() {
@@ -36,7 +37,7 @@ function add(ctrl, id, after) {
 }
 const areas = (/** @type {any} */ section, /** @type {string} */ frame, /** @type {string[]} */ ids) =>
   ids.map((id) => section.layout.frames[frame].places[id].area.join());
-const COLUMNS = { 'three-columns': [[4, 10], [10, 16], [16, 22]] };
+const COLUMNS = { 'two-columns': [[5, 13], [13, 21]], 'three-columns': [[4, 10], [10, 16], [16, 22]] };
 
 for (const [id, across] of Object.entries(COLUMNS)) {
   test(`${id}: equal columns below the picture, each read whole before the next, and one Undo`, () => {
@@ -77,9 +78,28 @@ test('the email keeps two beside each other and puts three below each other, in 
   }
 });
 
-const GAP = 'var(--agility-gap, var(--agility-gap-m))';
+const ABOVE = ';margin-block-start:var(--agility-gap-m)', GAP = 'var(--agility-gap, var(--agility-gap-m))';
 const COLUMN = `;margin-block-start:calc(6*var(--agility-gap-s) - ${GAP})`;
 const OWN = `;margin-block-start:calc(var(--agility-gap-s) - ${GAP})`;
+
+test('a row gets one gap more above and below: on what opens it and what ends it, never at the page’s edge', () => {
+  const ctrl = mount(), first = add(ctrl, 'two-columns', 'img');
+  const read = (/** @type {string[]} */ ids, frame = 'wide') =>
+    ids.map(rowAir(ctrl.section, frame, ctrl.section.layout.frames[frame].places));
+  assert.deepEqual(read(first), [ABOVE, '', '', ABOVE, '', '']);
+  assert.deepEqual(read(['h1', 'p1', 'img', 'a1']), ['', '', '', ABOVE], 'what comes after it has the space below it');
+  // A second row right under it: the space between them is given once. It ends the page once the link is gone.
+  const second = add(ctrl, 'two-columns', first[5]);
+  assert.deepEqual(read(second), [ABOVE, '', '', ABOVE, '', '']);
+  assert.deepEqual(read(['a1']), [ABOVE]);
+  assert.ok(ctrl.apply({ op: 'remove-block', id: 'a1' }, 'Delete'));
+  assert.deepEqual(read(second), [ABOVE, '', '', ABOVE, '', '']);
+  const free = ctrl.section;
+  delete free.layout.article;
+  assert.deepEqual(first.map(rowAir(free, 'wide', free.layout.frames.wide.places)), first.map(() => ''),
+    'only in an article');
+  assert.equal(rowAir(null, 'wide', {})('x'), '');
+});
 
 test('below each other, each column has 48 px over it, and a picture stands right over its own heading', () => {
   const ctrl = mount(), ids = add(ctrl, 'three-columns', 'img');
@@ -119,6 +139,24 @@ test('below each other, each column has 48 px over it, and a picture stands righ
   assert.equal(columnLimit(section), 0, 'and stand beside each other wherever Wide shows');
 });
 
+test('a column that is only a picture stays by the words it belongs to: those before it, else those after', () => {
+  const ctrl = mount(), [title, detail, media] = add(ctrl, 'split-feature', 'img');
+  const [column, own] = [COLUMN, OWN].map((rule) => rule.replace(';margin-block-start:', ''));
+  const read = (/** @type {any} */ section, /** @type {string[]} */ ids) =>
+    ids.map(rowSpace(section, 'compact', section.layout.frames.compact.places));
+  assert.deepEqual(read(ctrl.section, [title, detail, media, 'a1']), [column, '', '', column]);
+  const turned = ctrl.section, { wide, compact } = turned.layout.frames;
+  const at = (/** @type {string} */ id) => turned.blocks.findIndex((/** @type {any} */ block) => block.id === id);
+  const [picture] = turned.blocks.splice(at(media), 1), top = compact.places[title].area[0];
+  turned.blocks.splice(at(title), 0, Object.assign(picture, { src: '/media/start-shape.png', alt: 'A shape' }));
+  [media, title, detail].forEach((id, i) => { compact.places[id].area = [top + i, 1, top + i + 1, 9]; });
+  for (const [id, left] of /** @type {[string, number][]} */ ([[media, 5], [title, 13], [detail, 13]])) {
+    const [from, , to] = wide.places[id].area;
+    wide.places[id].area = [from, left, to, left + 8];
+  }
+  assert.deepEqual(read(turned, [media, title, detail, 'a1']), [column, own, '', column]);
+});
+
 test('every surface draws that space, and a quote’s own stands for it where readers have one', () => {
   const ctrl = mount(), ids = add(ctrl, 'two-columns', 'img');
   assert.ok(ctrl.apply([{ op: 'insert-after', afterId: 'img', block: { id: 'q', type: 'quote', text: 'Dark.' } },
@@ -143,4 +181,13 @@ test('every surface draws that space, and a quote’s own stands for it where re
       new RegExp(`:nth-child\\(${at(id)}\\) ?\\{[^}]*margin-block-start`).test(css);
     assert.deepEqual([rule(spaced), rule('q'), rule('h1')], [true, false, false], name);
   }
+});
+
+test('a layout whose parts stand below each other gets a row each, and uneven columns become equal', () => {
+  assert.deepEqual(articleRows([[1, 1, 2, 21], [2, 1, 3, 17]], 24), [[1, 5, 2, 21], [2, 5, 3, 21]]);
+  assert.deepEqual(articleRows([[1, 1, 2, 11], [2, 1, 3, 11], [1, 12, 4, 23]], 24),
+    [[1, 5, 2, 13], [2, 5, 3, 13], [1, 13, 4, 21]], 'Split feature');
+  assert.deepEqual(articleRows([[3, 1, 4, 8], [3, 8, 4, 15], [3, 15, 4, 22]], 24),
+    [[1, 4, 2, 10], [1, 10, 2, 16], [1, 16, 2, 22]], 'Metric strip');
+  assert.deepEqual(articleRows([[1, 1, 2, 9], [2, 1, 4, 9]], 8), [[1, 1, 2, 9], [2, 1, 3, 9]], 'the phone');
 });

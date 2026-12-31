@@ -116,6 +116,30 @@ test('vertical tolerance bridges sub-tolerance gaps and keeps its boundary exclu
   assert.deepEqual(touching.layouts[0].visualOrder, ['second', 'first']);
 });
 
+test('headings retain authored levels and report changed parents across section boundaries', () => {
+  const doc = freezeTree({ sections: [
+    { id: 'intro', blocks: [heading('title', 1), { id: 'topic', type: 'quote', heading: 'Topic' }] },
+    { id: 'body', blocks: [{ id: 'subsection', type: 'section', blocks: [heading('detail', 3), body('copy')] }] },
+  ] });
+  const { layouts: [{ headingOutline, blockers }] } = analyzeReadingOutline(doc,
+    [web(stack('title', 'detail', 'topic', 'copy'))], { maxInversionScore: 1 });
+  assert.deepEqual(headingOutline, {
+    logical: [
+      { blockId: 'title', level: 1, parentBlockId: null },
+      { blockId: 'topic', level: 2, parentBlockId: 'title' },
+      { blockId: 'detail', level: 3, parentBlockId: 'topic' },
+    ],
+    visual: [
+      { blockId: 'title', level: 1, parentBlockId: null },
+      { blockId: 'detail', level: 3, parentBlockId: 'title' },
+      { blockId: 'topic', level: 2, parentBlockId: 'title' },
+    ],
+    orderMatches: false,
+    parentChanges: [{ blockId: 'detail', logicalParentId: 'topic', visualParentId: 'title' }],
+  });
+  assert.deepEqual(blockers, []);
+});
+
 test('an inversion at the limit passes unless it crosses a primary heading or CTA', () => {
   const layout = web(stack('lead', 'focus', 'context', 'details', 'tail'));
   const byFocus = (focus, maxInversionScore = 0.1) => analyzeReadingOutline({ blocks: [

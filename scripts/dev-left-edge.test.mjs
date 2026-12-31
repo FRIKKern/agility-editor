@@ -78,7 +78,7 @@ const round = (/** @type {number} */ n) => Math.round(n * 10) / 10;
 test('an article’s words start on one line down the page, in the editor and for readers', {
   timeout: 240000, skip: !findChrome(),
 }, async (t) => {
-  const { view, open, evaluate, send } = await lookTab(t, BLOCKS);
+  const { view, open, evaluate, send, click } = await lookTab(t, BLOCKS);
   const shot = async (/** @type {string} */ name, /** @type {string} */ selector) => {
     if (!EVIDENCE) return;
     await mkdir(EVIDENCE, { recursive: true });
@@ -93,13 +93,15 @@ test('an article’s words start on one line down the page, in the editor and fo
     if (!(Math.abs(a - b) <= 1)) wrong.push(`${what}: ${round(a)}, not ${round(b)}`);
   };
   const EDITOR = '[data-slot=agility-canvas]:not([hidden])';
-  for (const width of [390, 1440]) {
+  for (const width of [390, 768, 1280, 1440, 2560]) {
     for (const [path, ready, page] of [['/', "document.querySelector('bp-agility')?.readOnly === false", EDITOR],
       ['/live', "!!document.querySelector('[data-block=button]')", 'main[data-live]']]) {
       const where = `${width} ${path === '/' ? 'editor' : 'reader'}`, name = where.replace(' ', '-');
-      await view(width, 'light');
-      await open(path, ready, 'light');
-      await shot(name, page);
+      for (const theme of width === 390 || width === 1440 ? ['dark', 'light'] : ['light']) {
+        await view(width, theme);
+        await open(path, ready, theme);
+        await shot(`${name}-${theme}`, page);
+      }
       const { width: drawn, out } = await evaluate(READ);
       equal(Object.keys(out).length, BLOCKS.length, where);
       const line = out.intro.left, column = Math.min(out.title.width, out.text.width);
@@ -122,5 +124,10 @@ test('an article’s words start on one line down the page, in the editor and fo
       ok(out.photo.box <= line + 1 && out.photo.width >= out.text.width - 1, `${where}: a picture keeps its width`);
     }
   }
+  await view(390, 'light');
+  await open('/', "document.querySelector('bp-agility')?.readOnly === false", 'light');
+  await click('[data-block-id=dots]');
+  equal(await evaluate(`${query('[data-block-id=dots]')}.ariaSelected`), 'true');
+  await shot('390-chosen-list', '[data-block-id=dots]');
   equal(wrong.join('\n'), '');
 });

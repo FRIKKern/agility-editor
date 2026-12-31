@@ -37,6 +37,13 @@ test('a site-path image is read against the page\'s https address, sent at that 
   ok(html.includes('<img src="https://example.test/trail/plain.png" alt=""'), html);
 });
 
+test('an image at a full web address is not a difference', () => {
+  const { html, findings } = inspect([intro, { id: 'mark', type: 'image', src: 'https://example.test/m.png',
+    alt: 'A small mark' }]);
+  deepEqual(findings, []);
+  ok(html.includes('<img src="https://example.test/m.png" alt="A small mark"'));
+});
+
 test('a block with no words draws nothing in the email, as on /live and in Terminal', () => {
   const empty = [{ id: 'note', type: 'callout' }, { id: 'said', type: 'quote' }, { id: 'para', type: 'paragraph' },
     { id: 'list', type: 'list', items: [] }, { id: 'go', type: 'action', href: '/go' }];

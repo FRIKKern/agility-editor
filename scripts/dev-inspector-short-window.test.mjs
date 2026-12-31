@@ -160,3 +160,17 @@ for (const { name, added, stops: named, width, height } of KINDS.flatMap((kind) 
     assert.deepEqual(stops.slice(-atFoot(width).length), atFoot(width));
   });
 }
+
+test('with no block selected, the inspector shows its note in place and nothing in it scrolls', {
+  timeout: 90000, skip: !findChrome(),
+}, async (t) => {
+  const tab = await openEditor(t, 1280, 720, 'dark');
+  const empty = await tab.evaluate(`(() => {
+    const aside = document.querySelector('.inspector');
+    const note = aside.querySelector('[data-slot=agility-block-empty]');
+    return { position: getComputedStyle(aside).position, note: !note.hidden && note.getClientRects().length > 0,
+      open: aside.querySelectorAll('[data-block-type]:not([hidden])').length,
+      over: aside.scrollHeight - aside.clientHeight };
+  })()`);
+  assert.deepEqual(empty, { position: 'sticky', note: true, open: 0, over: 0 });
+});

@@ -37,5 +37,19 @@ const CASES = [
   ['very wide still keeps one row', 100, [2, 1, 6, 3], 'se', [2, 1, 3, 3]],
 ];
 
+const failing = (fn) => CASES.filter(([, ratio, area, dir, want]) => {
+  try { assert.deepEqual(fn(m, ratio, area, dir), want); return false; } catch { return true; }
+}).map(([what]) => what);
+
 for (const [what, ratio, area, dir, want] of CASES)
   test(`shapeRows: ${what}`, () => assert.deepEqual(shapeRows(m, ratio, area, dir), want));
+
+test('a broken twin that forgets the row gap fails a case', () => {
+  const twin = (g, ratio, [r0, c0, r1, c1], dir) => {
+    if (!ratio) return [r0, c0, r1, c1];
+    const rows = Math.max(1, Math.round((g.colEnd[c1 - 2] - g.colStart[c0 - 1]) / ratio / g.pitch));
+    return dir.includes('n') ? [Math.max(1, r1 - rows), c0, r1, c1] : [r0, c0, r0 + rows, c1];
+  };
+  assert.deepEqual(failing(shapeRows), []);
+  assert.ok(failing(twin).includes('the gap counts: 100 px high is 4 rows, not 3'), 'the gapless twin passed');
+});

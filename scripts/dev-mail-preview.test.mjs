@@ -104,7 +104,7 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
     equal((await preview()).hidden, true, 'one preview at a time');
     await until(terminal, (content) => content.includes('Welcome'));
 
-    // On a desktop the terminal shows every column, the email is 600 px.
+    // On a desktop the terminal shows every column, the email is 600 px. In a 14rem dock the width options wrap.
     const assertFits = async (id, size) => {
       const fits = await until(() => evaluate(`(() => {
         const fit = (el) => el.scrollWidth <= el.clientWidth;
@@ -114,9 +114,11 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       })()`), ({ page, panel }) => page && panel);
       deepEqual(fits, { page: true, panel: true, controls: true }, `${id} at ${size}`);
     };
-    for (const [width, scrolls] of [[375, true], [1280, false]]) {
+    const squeeze = (max) => evaluate(`document.getElementById('tui-preview').parentNode.style.maxWidth = '${max}'`);
+    for (const [width, column, scrolls] of [[375, '', true], [1280, '', false], [1280, '14rem', true]]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 1400, deviceScaleFactor: 1, mobile: false });
-      const size = `${width} px`;
+      await squeeze(column && `calc(${column} + 2rem)`);
+      const size = `${width} px ${column}`;
       await assertFits('tui-preview', size);
       deepEqual(await evaluate(`(() => {
         const frame = document.querySelector('#tui-preview pre');
@@ -133,6 +135,9 @@ test('the editor page shows the saved draft as Email and Terminal previews', { t
       equal((await preview()).buttons.includes('Open at 100%'), scrolls);
       await choose('tui', 'pre');
     }
+    await squeeze('');
+    await send('Emulation.setDeviceMetricsOverride',
+      { width: 1280, height: 1400, deviceScaleFactor: 1, mobile: false });
 
     const editHeading = async (heading) => {
       await tab.chooseBlock('[data-block-id=h1]');

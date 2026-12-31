@@ -43,9 +43,7 @@ for (const [name, blocks, over] of PAGES) {
       deepEqual(await me.ends(), [[...over, 'Nets', 'xy', `${letters}!`, LAST], []]);
     }
   });
-}
 
-for (const [name, blocks, over] of PAGES) {
   test(`${name}: the same right below it, when letters came after a first Escape`, async (t) => {
     const me = await slow(t, blocks);
     await me.open('h1');
@@ -103,6 +101,20 @@ test('Undo and Redo take the letters alone, and the line above alone', async (t)
   for (const step of [me.undo, me.undo, me.redo, me.redo]) { step(); await me.all(); pages.push(me.texts()); }
   const [one, two, three] = [['Nets', LAST], ['Nets', 'xy', LAST], ['Nets', 'xy', 'q', LAST]];
   deepEqual(pages, [two, one, two, three]);
+});
+
+test('a letter is composed on the empty line as the yes comes', async (t) => {
+  const me = await finished(t), box = me.box(), at = box.value.length;
+  me.event('compositionstart');
+  box.setRangeText('´', at, at, 'end');
+  me.event('input');
+  await me.answer();
+  box.setRangeText('é', at, at + 1, 'end');
+  me.event('input');
+  me.event('compositionend');
+  await later();
+  await me.type('t');
+  deepEqual([me.boxes(), await me.ends()], [['ét'], [['Nets', 'xy', 'ét', LAST], []]]);
 });
 
 test('the letter is taken away again: the next one is on the empty line too', async (t) => {

@@ -84,3 +84,12 @@ for (const look of PHONES) {
     assert.ok(!chosen.underPick, 'Delete block is not under the Test text box');
   });
 }
+
+test('at 1440 the Test text box keeps its 12 rem minimum', { skip: !findChrome(), timeout: 120000 }, async (t) => {
+  const { evaluate, open } = await devLooks(t);
+  await open([1440, 'wide', 'light', 16]);
+  await evaluate(`${q(VIEW)}.click()`);
+  const [min, rem] = await evaluate(`[getComputedStyle(${q(PICK)}).minWidth,
+    parseFloat(getComputedStyle(document.documentElement).fontSize)]`);
+  assert.equal(min, `${12 * rem}px`);
+});

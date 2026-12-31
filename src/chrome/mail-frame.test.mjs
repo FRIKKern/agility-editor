@@ -108,6 +108,18 @@ test('the Email frame loads only allowed images and follows only links within th
       q('[data-slot=agility-mail-images] p').textContent, q('[aria-label="Load images"] span').ariaPressed]`),
     [false, 'Remote images are hidden until loaded.', 'false']);
 
+    for (const markup of ["<a href=/notes?title=it's>Notes</a>", '<svg><a href="#notes">Notes</a></svg>']) {
+      const refused = mailFrameDoc(html.replace(/<a [^>]+>Read the guide<\/a>/, markup));
+      assert.equal(refused, '');
+      await evaluate(`new Promise((done) => {
+        frame.addEventListener('load', () => done(true), { once: true });
+        frame.srcdoc = ${JSON.stringify(refused)};
+      })`);
+      assert.deepEqual(await frameUrls(), ['about:srcdoc']);
+    }
+    assert.deepEqual(fromFrame(), [], 'refused markup sends no request');
+    await evaluate(`panel.sync(${JSON.stringify({ section })})`);
+    await settle();
     const inFrame = (method, params) => send(method, params, frameSession);
     const { root } = await inFrame('DOM.getDocument', { depth: -1, pierce: true });
     const find = (node, matches) => matches(node) ? node

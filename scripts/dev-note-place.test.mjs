@@ -1,7 +1,7 @@
 // Chrome: the one fixed place for words, in the row at the top. Nothing on the page moves when it speaks. It is whole
 // in the window wherever the page is scrolled to, and it lies over no control and not the panel. While
-// the page is at its top it lies over no words either. At 390 px with text at 200 %.
-// A refused save goes first, there and at 1440 and 390 px with text at 100 %. AGILITY_EVIDENCE_DIR keeps pictures.
+// the page is at its top it lies over no words either. At 1440, 768 and 390 px, with text at 100 and 200 %.
+// A refused save goes first. AGILITY_EVIDENCE_DIR keeps pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -50,7 +50,7 @@ const READ = `(() => {
     top: note.contains(hit) };
 })()`;
 
-for (const [width, size] of [[390, 32]]) {
+for (const width of [1440, 768, 390]) for (const size of [16, 32]) {
   test(`the note's place at ${width} px, ${size} px text`, { timeout: 120000, skip: !findChrome() }, async t => {
     const tab = await lookTab(t, blocks), { view, open, evaluate, send, key } = tab;
     const paint = () => evaluate('new Promise(requestAnimationFrame).then(() => new Promise(requestAnimationFrame))'

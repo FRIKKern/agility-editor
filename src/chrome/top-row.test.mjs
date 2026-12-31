@@ -77,6 +77,10 @@ test('only on a phone does the page make room for the bar; else it has its place
   assert.deepEqual(room, [false, true]);
 });
 
+test('a phone keeps the row with Undo and the messages, and lets the first one go', () => {
+  assert.deepEqual(row({ high: 110, undo: 46, line: 86, small: true, tall: 844 }).says(), ['-40px', '74px']);
+});
+
 test('the bar never lies under what hangs, and doesn’t go up from under a press', async () => {
   const { win, doc, bar, said } = row({ high: 110, undo: 46, line: 110, small: true, tall: 844 });
   const over = () => doc.documentElement.style.getPropertyValue('--over');
@@ -173,6 +177,15 @@ test('nothing is filled before this version has passed, and then Publish request
   assert.deepEqual(look(), ['ghost', 'solid', 'publish']);
   await passes(false);
   assert.deepEqual(look(), ['ghost', 'ghost', 'check'], 'an edit makes it unchecked again');
+});
+
+test('neither word gets another weight or another room, so nothing in the row moves for the next step', async () => {
+  const { button, publish, passes } = steps();
+  const room = () => [button.style.fontWeight, publish.style.fontWeight, publish.style.marginInlineEnd,
+    button.parentElement.parentElement.children.length];
+  const before = room();
+  await passes();
+  assert.deepEqual([before, room()], [['600', '600', '', 1], ['600', '600', '', 1]]);
 });
 
 test('where it takes Check page’s place, a second press on that place does nothing', async (t) => {

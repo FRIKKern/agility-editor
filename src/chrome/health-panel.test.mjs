@@ -107,7 +107,7 @@ test('audits the surface tree and uses the authored section for labels and the s
     { id: 'photo', type: 'image', label: 'Changed by the surface' },
     { id: 'extra', type: 'button', keyboardReachable: false },
   ] };
-  for (const surface of ['web', 'tui']) {
+  for (const surface of ['web', 'mail', 'email', 'tui', 'unrecognized']) {
     view.sync({ doc: {}, section, surface, tree });
     assert.equal(view.summary.textContent, '0 words · 1 block');
     assert.deepEqual(messages(view.accessibility), [

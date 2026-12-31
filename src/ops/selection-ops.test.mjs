@@ -209,3 +209,17 @@ test('the first changed member pins a derived frame, preserving unselected boxes
   assert.deepEqual(derived, compactPlaces());
   assert.deepEqual(doc, section());
 });
+
+test('planted independent clamps violate the rigid move contract', () => {
+  assert.throws(() => checkNearEdgeMove([
+    place('tail', [1, 1, 4, 7]), place('lead', [1, 1, 3, 8]), place('media', [1, 1, 3, 6]),
+  ]), { code: 'ERR_ASSERTION' });
+});
+
+test('a planted split inverse fails the one-undo contract', () => {
+  const doc = section();
+  const after = applyBatch(doc, planBulkMove(doc, 'wide', ids, [1, -1]));
+  assert.throws(() => checkOneUndo(doc, { ...after, inverse: after.inverse.slice(0, 1) }), {
+    code: 'ERR_ASSERTION', message: /one inverse batch restores the before state/,
+  });
+});

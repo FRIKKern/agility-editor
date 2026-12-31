@@ -92,6 +92,18 @@ test('assigns deterministic recommendations to message and block feature uses', 
     .features[0].status, 'fallback');
 });
 
+test('keeps the fluid table as the fallback for the Outlook-only wrapper', () => {
+  const result = evaluateMailMatrix({ html, features: ['mso-conditional-wrappers', 'mso-vml'] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.warnings.map(({ client, feature }) => [client, feature]),
+    clientIds.filter((client) => client !== 'outlook-desktop')
+      .flatMap((client) => [[client, 'mso-conditional-wrappers'], [client, 'mso-vml']]));
+  assert.equal(result.warnings[0].recommendation,
+    'Keep the fluid content table outside the MSO-only wrapper comments.');
+  assert.equal(result.warnings[1].recommendation,
+    'Keep VML in MSO conditionals and provide equivalent content in ordinary HTML.');
+});
+
 test('requires a static substitute for a declared interactive widget', () => {
   const result = evaluateMailMatrix({ html, blocks: [{ id: 'survey', features: ['interactive-widgets'] }] });
   assert.equal(result.ok, false);
@@ -103,6 +115,31 @@ test('requires a static substitute for a declared interactive widget', () => {
     assert.equal(recommendation, 'Replace the widget with a static summary and a labelled link to the interaction.');
   }
   assert.equal(evaluateMailMatrix({ html, blocks: [{ id: 'survey' }] }).ok, true);
+});
+
+test('checks Apple Mail dark-token setup when requested and advises inline defaults elsewhere', () => {
+  const result = evaluateMailMatrix({ html, features: ['dark-mode-token-switching'] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(diagnosticKeys(result.warnings), [
+    ['apple-mail', 'apple-mail-dark-tokens', 'html.head'],
+    ...clientIds.slice(1).map((client) => [client, 'mail-feature-fallback', 'features[0]']),
+  ]);
+  assert.match(result.warnings[0].recommendation, /pair resolved tokens/);
+  assert.match(result.warnings[1].recommendation, /Inline resolved defaults/);
+});
+
+test('paired Apple Mail dark tokens leave only fallback warnings', () => {
+  const ink = ['#', 'eee'].join('');
+  const paper = ['#', '222'].join('');
+  const styleTag = 'style';
+  const head = `<meta name="color-scheme" content="light dark"><${styleTag}>` +
+    `:root { --bark-ink: ${ink}; --ui-paper: ${paper}; }` +
+    '@media (prefers-color-scheme: dark) { p { color: var(--bark-ink); background-color: var(--ui-paper); } }' +
+    `</${styleTag}>`;
+  const result = evaluateMailMatrix({ html: head + html, features: ['dark-mode-token-switching'] });
+  assert.equal(result.ok, true);
+  assert.deepEqual(diagnosticKeys(result.warnings),
+    clientIds.slice(1).map((client) => [client, 'mail-feature-fallback', 'features[0]']));
 });
 
 test('Gmail accepts the exact clip limit and blocks one extra UTF-8 byte on both clients', () => {

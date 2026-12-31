@@ -66,6 +66,20 @@ test('authored reading order, overlap and focal points are retained independentl
   assert.equal(frames.compact.blocks[1].z, 0);
 });
 
+test('focal weights reflect frame geometry, authored priority and the lead relation', () => {
+  const { frames } = buildWebSnapshot(section());
+  for (const { blocks } of Object.values(frames)) {
+    const emphasis = [1, 6, 1, 1];
+    const areas = blocks.map(({ box }, index) => box.width * box.height * emphasis[index]);
+    const sum = areas.reduce((total, area) => total + area, 0);
+    for (const [index, { focalWeight }] of blocks.entries()) {
+      assert.ok(Math.abs(focalWeight - areas[index] / sum) < 1e-12);
+    }
+  }
+  assert.notEqual(frames.wide.blocks[1].focalWeight, frames.compact.blocks[1].focalWeight);
+  assert.ok(frames.compact.blocks[1].focalWeight > frames.compact.blocks[0].focalWeight);
+});
+
 test('derived geometry uses the reference stack and focal points while indices follow authored order', () => {
   const input = section();
   delete input.layout.frames.compact.places;

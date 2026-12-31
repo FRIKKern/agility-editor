@@ -129,10 +129,10 @@ test('the Email frame is as tall as its email, without a jump as the email chang
     });
 
     // Each width meets both sheets and both schemes, once at each text size.
-    const looks = [320, 1440].flatMap((width) => [16, 32].flatMap((font) =>
+    const looks = [320, 390, 1440].flatMap((width) => [16, 32].flatMap((font) =>
       /** @type {[string, boolean][]} */ ([['mobile', font > 16], ['desktop', font === 16]])
         .map(([mode, dark]) => ({ width, font, mode, dark }))));
-    await t.test('short, medium, long and image emails at 320 and 1440 px, 100 and 200 % text', async () => {
+    await t.test('short, medium, long and image emails at 320, 390 and 1440 px, 100 and 200 % text', async () => {
       let n = 0;
       /** @type {Record<number, number[]>} */ const short = { 16: [], 32: [] };
       for (const view of looks) {
@@ -165,7 +165,7 @@ test('the Email frame is as tall as its email, without a jump as the email chang
     await t.test('typing that changes the email\'s height sizes the frame once, in the same task', async () => {
       const phone = { width: 390, height: 900, deviceScaleFactor: 1, mobile: false };
       await send('Emulation.setDeviceMetricsOverride', phone);
-      for (const count of [2, 0]) {
+      for (const count of [2, 4, 1, 0]) {
         const name = `Typing ${count}`;
         const heights = await evaluate(`(async () => {
           const heights = [];

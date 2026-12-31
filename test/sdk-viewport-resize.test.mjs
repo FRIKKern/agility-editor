@@ -106,6 +106,18 @@ test('Wide or Compact clicked in Screen size holds through later resizes', async
   }
 });
 
+test('a preview width or setViewport holds through later resizes too', async t => {
+  const first = await open(t);
+  await first.choose('Preview width', '768');
+  await resize(390);
+  assert.deepEqual(first.shown(), ['wide', '768px', '768 px · Wide']);
+  first.app.destroy();
+  const second = await open(t, 390);
+  assert.ok(second.app.setViewport('compact'));
+  await resize(1440);
+  assert.deepEqual(second.shown(), ['compact', '375px', '375 px · Compact']);
+});
+
 test('destroy stops every resize observer and a later resize changes nothing', async t => {
   const { app, editor, canvas } = await open(t);
   assert.ok([...observers].some(({ targets }) => targets.includes(editor)));
@@ -133,6 +145,20 @@ test('a width the window picks takes the focus from the width that had it, and o
   editor.querySelector('[data-slot=agility-canvas]').focus();
   await resize(390);
   assert.equal(document.activeElement.dataset.slot, 'agility-canvas', 'focus elsewhere stays where it is');
+});
+
+test('at large text, View says the width beside Wide layout, and none the author never picked', async t => {
+  document.body.style.fontSize = '32px';
+  t.after(() => { document.body.style.fontSize = ''; });
+  const { editor, choose } = await open(t);
+  const said = () => editor.querySelector('[data-slot=agility-view] button').textContent;
+  assert.deepEqual([editor.frame, said()], ['compact', 'View']);
+  await choose('Wide layout', 'on');
+  assert.deepEqual([editor.frame, said()], ['wide', 'View: wide']);
+  await choose('Preview width', '768');
+  assert.deepEqual([editor.frame, said()], ['wide', 'View: 768 px, wide']);
+  await choose('Preview width', '1440');
+  assert.equal(said(), 'View: wide');
 });
 
 test('the bar reads Wide or Compact, Undo and Redo, then View, on the screen and by Tab', async t => {

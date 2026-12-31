@@ -89,7 +89,7 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
   const shown = () => evaluate(`[...document.querySelectorAll('${CONTENT} [data-template-id]')]
     .filter((item) => item.checkVisibility()).map((item) => item.dataset.templateId)`);
 
-  const looks = /** @type {const} */ ([[1280, 'light', 16], [320, 'light', 32]]);
+  const looks = /** @type {const} */ ([[1280, 'light', 16], [375, 'dark', 16], [320, 'light', 32]]);
   for (const [width, scheme, font] of looks) {
     await load(width, scheme, null, font);
     const look = await evaluate(`(() => {
@@ -137,7 +137,7 @@ test('Basics: one-block buttons first, in keyboard order, filtered by group, and
   deepEqual((await shown()).slice(0, 5), BASICS);
 
   let saved;
-  for (const kind of ['paragraph', 'action']) {
+  for (const kind of ['paragraph', 'heading', 'action']) {
     if (kind !== 'paragraph') await load(1280, 'light');
     const { rev } = await draft();
     for (let step = 0; step <= BASICS.indexOf(kind); step++) await key('Tab');

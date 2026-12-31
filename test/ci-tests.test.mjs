@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { JOBS } from '../scripts/ci-list.mjs';
 import { near, nearParts } from '../scripts/ci-near.mjs';
-import { deal, readTimes, testFiles, wall } from '../scripts/ci-tests.mjs';
+import { deal, readTimes, testFiles, timesFrom, wall } from '../scripts/ci-tests.mjs';
 
 /** A folder of its own with these files.
  * @param {import('node:test').TestContext} t @param {Record<string, string>} tree */
@@ -47,6 +47,13 @@ test('the files are those `node --test` finds by itself', (t) => {
   assert.deepEqual(testFiles(root), found.sort());
 });
 
+test('a new file is dealt without a time, and long ones are spread', () => {
+  const times = { 'a.test.mjs': 100, 'b.test.mjs': 90, 'c.test.mjs': 80 };
+  const parts = deal(['new.test.mjs', ...Object.keys(times)], times, 3);
+  assert.deepEqual(parts.map((part) => part.filter((file) => file in times).length), [1, 1, 1]);
+  assert.ok(parts.flat().includes('new.test.mjs'));
+});
+
 const PASS = "import { test } from 'node:test'; test('a', () => {});", RED = 'throw new Error("red");';
 /** Runs files of a folder as a part does. @param {string} root @param {string[]} files */
 const run = (root, ...files) => spawnSync(process.execPath,
@@ -61,7 +68,8 @@ test('a part fails when one of its tests does, and says how long each file took'
 });
 
 test('a red test is run and red also in a folder whose name Node reads as a pattern', (t) => {
-  for (const dir of ['[id]', '{a,b}', '!a']) {
+  for (const dir of ['[id]', '[[...path]]', '{a,b}', '{a..c}', 'x(1)', '@(a)', '+(a)', '!(a)', 'a*b', 'a?b', '!a', '#a',
+    '[!a]', '[a', 'a b']) {
     const root = folder(t, { 'good.test.mjs': PASS, [`${dir}/bad.test.mjs`]: RED, [`${dir}/ok.test.mjs`]: PASS });
     assert.equal(run(root, 'good.test.mjs', `${dir}/ok.test.mjs`).status, 0, `${dir}: found`);
     const { status, stdout } = run(root, 'good.test.mjs', `${dir}/bad.test.mjs`);
@@ -93,6 +101,20 @@ test('the check that counts frames runs before the others and by itself, and the
   assert.match(red.stdout, /^# file time \d+\.\d s a\.test\.mjs$/m);
   assert.ok(testFiles().includes(FEEL), 'the file is still called that');
   assert.equal(Math.round(wall([FEEL, 'a', 'b'], { [FEEL]: 20, a: 10, b: 5 })), 31);
+});
+
+test('a part that is not there is refused', () => {
+  for (const part of ['0/10', '11/10', 'x', '']) {
+    const { status, stderr } = spawnSync(process.execPath, ['scripts/ci-tests.mjs', part], { encoding: 'utf8', env });
+    assert.equal(status, 1);
+    assert.match(stderr, /say which part/);
+  }
+});
+
+test('the times are the middle ones of the runs, and short ones are left out', () => {
+  const log = (/** @type {number} */ a) => `job\tstep\t2026-12-23T01:00:00Z # file time ${a}.0 s a.test.mjs\n`
+    + 'job\tstep\t2026-12-23T01:00:00Z # file time 0.3 s b.test.mjs\n';
+  assert.deepEqual(timesFrom([log(90), log(10), log(20)]), { 'a.test.mjs': 20 });
 });
 
 const TREE = {

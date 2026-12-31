@@ -23,6 +23,10 @@ const SPANS = [
   ['a span already under its floor does not shrink', [5, 6, -2, 3, 1, 25, true], [5, 6]],
 ];
 
+const failing = (fn) => SPANS.filter(([, args, want]) => {
+  try { assert.deepEqual(fn(...args), want); return false; } catch { return true; }
+}).map(([what]) => what);
+
 for (const [what, args, want] of SPANS) test(`mirrorSpan: ${what}`, () => assert.deepEqual(mirrorSpan(...args), want));
 
 /** @type {[string, string, Area, Area, number, number, Area][]} what, dir, orig, area, leastCols, lastLine, want */
@@ -37,3 +41,9 @@ const AREAS = [
 ];
 for (const [what, dir, orig, area, least, last, want] of AREAS)
   test(`mirrorArea: ${what}`, () => assert.deepEqual(mirrorArea(dir, orig, area, least, last), want));
+
+test('a broken twin with no shrink floor fails a case', () => {
+  const twin = (o0, o1, d, least, lo, hi) => [Math.max(lo, o0 - d), Math.min(hi, o1 + d)];
+  assert.deepEqual(failing(mirrorSpan), []);
+  assert.ok(failing(twin).includes('a shrink stops at the floor'), 'the twin with no floor passed every case');
+});

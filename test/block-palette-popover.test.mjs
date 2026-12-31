@@ -1,6 +1,6 @@
 // "+ Block" in the standalone editor, in headless Chrome against the dev server: the palette opens as a BarkUI popover
 // under its trigger (never as a panel row under the canvas), fits a 375px page, puts focus in its filter, and closes
-// on Escape (focus back on the trigger) and after an insert (focus on the new block).
+// on Escape (focus back on the trigger), on a press outside, and after an insert (focus on the new block).
 import { deepEqual, equal, fail, ok } from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -128,26 +128,27 @@ async function openPalette() {
     'the palette did not open with focus in its filter');
 }
 
-const width = 375;
-test(`at ${width}px the palette opens under its trigger and fits the page`, { skip }, async () => {
-  await load(width);
-  const closed = await state();
-  equal(closed.open, false);
-  equal(closed.expanded, 'false');
-  const s = await openPalette();
-  equal(s.expanded, 'true');
-  equal(s.inDetails, false, 'not a panel in the row under the canvas');
-  ok(s.content.t >= s.trigger.b && s.content.t - s.trigger.b <= 16, `right under the trigger: ${JSON.stringify(s)}`);
-  ok(s.content.l < s.trigger.r && s.content.r > s.trigger.l, 'it overlaps the trigger horizontally');
-  ok(s.content.l >= 0 && s.content.r <= s.viewWidth, `inside the window: ${JSON.stringify(s.content)}`);
-  equal(s.pageWidth, width, 'the page does not scroll sideways');
-  deepEqual([s.title, s.heading, s.bullets], ['Add a block', 'heading', 'none']);
-  const look = await sizes();
-  // Check page is the heavier word, as the next step.
-  equal(look.trigger, look.check.replace(' 600 ', ' 400 '), 'the trigger is the size of its nav neighbours');
-  deepEqual(await namedPopups(), [{ role: 'dialog', name: 'Add a block', labelledBy: true }],
-    'the open palette is announced by its title');
-});
+for (const width of [375, 1280]) {
+  test(`at ${width}px the palette opens under its trigger and fits the page`, { skip }, async () => {
+    await load(width);
+    const closed = await state();
+    equal(closed.open, false);
+    equal(closed.expanded, 'false');
+    const s = await openPalette();
+    equal(s.expanded, 'true');
+    equal(s.inDetails, false, 'not a panel in the row under the canvas');
+    ok(s.content.t >= s.trigger.b && s.content.t - s.trigger.b <= 16, `right under the trigger: ${JSON.stringify(s)}`);
+    ok(s.content.l < s.trigger.r && s.content.r > s.trigger.l, 'it overlaps the trigger horizontally');
+    ok(s.content.l >= 0 && s.content.r <= s.viewWidth, `inside the window: ${JSON.stringify(s.content)}`);
+    equal(s.pageWidth, width, 'the page does not scroll sideways');
+    deepEqual([s.title, s.heading, s.bullets], ['Add a block', 'heading', 'none']);
+    const look = await sizes();
+    // Check page is the heavier word, as the next step.
+    equal(look.trigger, look.check.replace(' 600 ', ' 400 '), 'the trigger is the size of its nav neighbours');
+    deepEqual(await namedPopups(), [{ role: 'dialog', name: 'Add a block', labelledBy: true }],
+      'the open palette is announced by its title');
+  });
+}
 
 test('Escape closes the palette and puts focus back on the trigger', { skip }, async () => {
   await load(1280);
@@ -155,6 +156,14 @@ test('Escape closes the palette and puts focus back on the trigger', { skip }, a
   await tab.key('Escape');
   const s = await until(state, (v) => v && !v.open, 'Escape did not close it');
   equal(s.focus, 'trigger');
+  equal(s.expanded, 'false');
+});
+
+test('a press outside closes the palette', { skip }, async () => {
+  await load(375);
+  await openPalette();
+  await tab.click('.top h1');
+  const s = await until(state, (v) => v && !v.open, 'a press outside did not close it');
   equal(s.expanded, 'false');
 });
 

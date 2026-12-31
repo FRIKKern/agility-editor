@@ -12,6 +12,22 @@ const audit = (html) => auditVmlFallback(html).findings.map(({ code }) => code);
 const branches = (html) =>
   html.match(/^<!--\[if mso\]>(.*)<!\[endif\]--><!--\[if !mso\]><!-->(.*)<!--<!\[endif\]-->$/s);
 
+test('a deterministic button has a linked Word shape and a visible anchor with matching dimensions', () => {
+  const args = Object.freeze({ ...button, ...options, width: 180, height: 40, radius: 8 });
+  const html = buildMsoButton(args);
+  assert.equal(html, buildMsoButton(args));
+  const [, mso, fallback] = branches(html);
+  assert.match(mso, /^<v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="[^"]+"/);
+  assert.match(mso, /href="https:\/\/example\.test\/start" style="width:180px;height:40px;v-text-anchor:middle;"/);
+  assert.match(mso, /arcsize="40%" .*stroked="f"><w:anchorlock\/><center.*>Get started<\/center><\/v:roundrect>$/);
+  assert.ok(mso.includes(`fillcolor="${options.fillColor}"`));
+  assert.match(fallback, /^<a href="https:\/\/example\.test\/start".*width:180px;height:40px;.*border-radius:8px;/);
+  assert.ok(fallback.includes(`background-color:${options.fillColor};border:0;color:${options.textColor};`));
+  assert.match(fallback, />Get started<\/a>$/);
+  assert.deepEqual(audit(html), []);
+  assert.match(buildMsoButton({ ...button, width: 10, height: 8 }), /arcsize="100%"/);
+});
+
 test('cards, generic containers and heroes have VML textboxes and responsive HTML tables', () => {
   for (const kind of /** @type {const} */ (['card', 'container', 'hero'])) {
     const html = wrapMsoContainer('Main content', { kind, heading: 'Welcome', width: 540, ...options });

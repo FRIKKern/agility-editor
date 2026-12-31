@@ -128,6 +128,15 @@ test('records explicit and default figure fallbacks and preserves a nested media
   assert.deepEqual(image.fallback, { kind: 'alt-text', alt: 'A branch' });
 });
 
+test('a missing Email block is named by its empty field title', () => {
+  const web = section([{ id: 'intro', type: 'heading', binding: { field: 'story.title' } }]);
+  const mail = transformWebToMail(web, { schema });
+  mail.chunks[0].nodes.length = 0;
+  const { findings } = verifyMailIntegrity(web, mail, { schema });
+  assert.equal(findings.find(({ code }) => code === 'mail-block-missing')?.message,
+    'missing “[Story heading: no value yet]”');
+});
+
 test('the verifier rejects dropped, changed or duplicated blocks and traces them to the Web source', () => {
   const web = section([
     { id: 'a', type: 'body', required: true, label: 'Essentials', content: { text: 'Essential' } },

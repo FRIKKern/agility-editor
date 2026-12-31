@@ -1,7 +1,7 @@
 // Escape in Layout cancels and closes it. Only words are kept by Escape, not numbers: a wrong Row and an emptied
 // Column span go, with their errors, Row and Column span are the block's own again, Apply layout is dimmed, and
 // focus is back on the block with its ring. Before, the wrong numbers, their red errors and the dimmed Apply stayed
-// until another block was selected. At 390 and 1440.
+// until another block was selected. At 390 and 1440, light and dark.
 // Layout opens at its top, with nothing half cut over it, and a press on the page closes it and does its own work.
 // With AGILITY_EVIDENCE_DIR set it saves layout-escape-<step>-<width>-<scheme>.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
@@ -28,7 +28,7 @@ const LAYOUT = `(() => {
 })()`;
 
 for (const [width, height] of [[390, 844], [1440, 900]]) {
-  for (const scheme of /** @type {const} */ (['light'])) {
+  for (const scheme of /** @type {const} */ (['light', 'dark'])) {
     test(`Escape in Layout puts the block's own place back, ${width} ${scheme}`, {
       skip: !findChrome(), timeout: 90000,
     }, async (t) => {
@@ -92,24 +92,24 @@ const TOP = `(() => {
   return { cut, room: Math.round(${q(OPEN)}.getBoundingClientRect().top - edge) };
 })()`;
 
-test('Layout for a title opens at its top, and a press on the block closes it', {
+for (const id of ['h1', 'img']) test(`Layout for ${id} opens at its top, and a press on the block closes it`, {
   skip: !findChrome(), timeout: 90000,
 }, async (t) => {
   const tab = await openPage(t, 1280, 'light', undefined, process.env.AGILITY_EVIDENCE_DIR);
   const { evaluate, send, shot, draft } = tab, { press } = keyboard(tab);
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
-  await evaluate(`${EDITOR}.focusBlock('h1')`);
+  await evaluate(`${EDITOR}.focusBlock('${id}')`);
   await pressInView(tab, TOGGLE);
   await until(() => evaluate(`!${q(OPEN)}.hidden`), 'Layout open');
   await setTimeout(300);
   const top = await evaluate(TOP);
   t.diagnostic(JSON.stringify(top));
-  await shot('layout-top-h1');
+  await shot(`layout-top-${id}`);
   deepEqual(top.cut, [], 'nothing stands half cut over it');
   ok(top.room >= 0 && top.room <= 24, `Layout begins at the top, not ${top.room} px below it`);
   const before = (await draft()).section;
   const spot = await evaluate(`(() => {
-    const { left, top, height } = ${q('[data-block-id=h1] h1')}.getBoundingClientRect();
+    const { left, top, height } = ${q(`[data-block-id=${id}] :is(h1, img)`)}.getBoundingClientRect();
     return { x: left + 20, y: Math.max(top, 0) + Math.min(height / 2, 120) };
   })()`);
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased', 'mouseMoved']) {
@@ -117,10 +117,10 @@ test('Layout for a title opens at its top, and a press on the block closes it', 
       button: type === 'mouseMoved' ? 'none' : 'left', clickCount: type === 'mouseMoved' ? 0 : 1 });
   }
   await until(() => evaluate(`${q(OPEN)}.hidden && !${q('.inspector')}.hasAttribute('data-open')`), 'Layout closed');
-  deepEqual(await evaluate(`${EDITOR}.selected`), ['h1']);
-  await until(() => evaluate(`Boolean(document.activeElement?.closest('[data-block-id=h1]')
+  deepEqual(await evaluate(`${EDITOR}.selected`), [id]);
+  if (id === 'h1') await until(() => evaluate(`Boolean(document.activeElement?.closest('[data-block-id=h1]')
     && document.activeElement.matches('[data-slot=agility-text]'))`), 'the title is open for writing');
-  await shot('layout-pressed-h1');
+  await shot(`layout-pressed-${id}`);
   await press('Escape');
   deepEqual((await draft()).section, before, 'and nothing moved');
 });

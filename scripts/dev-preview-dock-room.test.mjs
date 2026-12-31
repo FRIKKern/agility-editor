@@ -1,11 +1,11 @@
-// The docked preview's room on a phone at 200 % text: it always has a height cap. Set AGILITY_DOCK_EVIDENCE to a folder
-// to keep screenshots.
+// The docked preview's room on a phone at 200 % text: it always has a height cap. Content that arrives above the focus
+// keeps the focused control in its box. Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
 import { deepEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { findChrome } from './lib/chrome.mjs';
 import { EDITOR, PAINT, keyboard, waiter } from './lib/keyboard-journey.mjs';
 import { openEditor } from '../test-support/dev-editor-tab.mjs';
-import { LATE, RING, SEEN, SURFACE, reloadAt } from './lib/preview-dock-probes.mjs';
+import { BUTTONS, LATE, RING, SEEN, SIDEWAYS, SURFACE, reloadAt } from './lib/preview-dock-probes.mjs';
 
 const EVIDENCE = process.env.AGILITY_DOCK_EVIDENCE;
 
@@ -117,9 +117,42 @@ for (const scheme of /** @type {const} */ (['light', 'dark'])) {
   });
 }
 
+// Every button in Email's and Terminal's boxes wraps its label rather than run past the box's side, so neither box
+// scrolls sideways (View HTML source ran 92 px past at 320 with 200 % text, Previous block 38 px).
+
+for (const scheme of /** @type {const} */ (['light', 'dark'])) {
+  test(`at 390 and 320, 100 and 200 % text, Email's and Terminal's buttons wrap in their boxes, ${scheme}`, {
+    skip: !findChrome(), timeout: 120000,
+  }, async (t) => {
+    const { evaluate, send, ready, shot } = await openEditor(t, 390, scheme, undefined, EVIDENCE);
+    const wait = waiter(evaluate);
+    /** @type {string[]} */ const failed = [];
+    for (const [width, height, text] of [[390, 844, 16], [320, 568, 16], [390, 844, 32], [320, 568, 32]]) {
+      await reloadAt({ send, evaluate, ready }, width, height, text);
+      // Open at 100% shows once the email is drawn smaller than its width, as it is at 390 and 320.
+      for (const [value, id, labels] of /** @type {[string, string, string[]][]} */ ([
+        ['email', 'mail-preview', ['View HTML source', 'Open at 100%', 'Load images']],
+        ['tui', 'tui-preview', ['Previous block', 'Next block']]])) {
+        const look = `${width} ${text * 100 / 16} % ${value} ${scheme}`;
+        await evaluate(`document.querySelector('${SURFACE(value)}').click()`);
+        for (const label of labels) {
+          await wait(`${BUTTONS(id)}.some((el) => el.checkVisibility() && el.textContent === '${label}')`);
+        }
+        await evaluate(PAINT);
+        await evaluate(PAINT);
+        const seen = await evaluate(SIDEWAYS(id));
+        t.diagnostic(`${look}: ${JSON.stringify(seen)}`);
+        if (seen.sideways > 0 || seen.cut.length) failed.push(`${look}: ${JSON.stringify(seen)}`);
+        await shot(`dock-wrap-${value}-${width}-${text * 100 / 16}`);
+      }
+    }
+    deepEqual(failed, [], 'no box scrolls sideways and every button is whole in its box');
+  });
+}
+
 // Tab and Shift+Tab bring each control in the boxes in with its ring whole, 4px past it where BarkUI draws it outside
 // (Open at 100%, the width switch, the terminal): main cut up to 4.5px. A control taller than the box is left out.
-for (const scheme of /** @type {const} */ (['light'])) {
+for (const scheme of /** @type {const} */ (['light', 'dark'])) {
   test(`Tab brings each control in Email's and Terminal's boxes in with its whole ring, ${scheme}`, {
     skip: !findChrome(), timeout: 240000,
   }, async (t) => {
@@ -127,7 +160,7 @@ for (const scheme of /** @type {const} */ (['light'])) {
     const wait = waiter(evaluate), { press } = keyboard(send);
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     /** @type {string[]} */ const failed = [];
-    for (const [width, height, text] of [[390, 844, 32], [1440, 900, 16]]) {
+    for (const [width, height, text] of [[390, 844, 16], [1440, 900, 16], [390, 844, 32], [1440, 900, 32]]) {
       await reloadAt({ send, evaluate, ready }, width, height, text);
       for (const [value, id] of [['email', 'mail-preview'], ['tui', 'tui-preview']]) {
         const look = `${width} ${text * 100 / 16} % ${value} ${scheme}`;

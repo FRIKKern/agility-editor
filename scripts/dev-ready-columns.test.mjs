@@ -1,7 +1,7 @@
 // Three ready-made columns from + Block, as an author gets them: two presses, the first heading open for typing, and
 // one Undo. Then the same page filled in, with a heading of two lines, an empty picture, a long word and a wide
 // typeface: equal columns of 200 px or more where they stand side by side, else one below the other in the page's
-// order, 32 px of air round the row, and no words over other words. The editor, readers and the email.
+// order, 32 px of air round the row, and no words over other words. The editor, readers and the email, light and dark.
 // With AGILITY_EVIDENCE_DIR set it saves columns-<surface>-<width>-<theme>.png there.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -132,9 +132,8 @@ test('filled in, they stand side by side with 200 px or more, else one below the
         say('one column is not read before the next');
     }
   };
-  // Dark only changes colours, so it is drawn only when pictures are asked for.
-  for (const theme of /** @type {('light' | 'dark')[]} */ (CAPTURES ? ['light', 'dark'] : ['light'])) {
-    for (const width of theme === 'light' ? [1440, 984, 983, 390] : [1440, 390]) {
+  for (const theme of /** @type {const} */ (['light', 'dark'])) {
+    for (const width of theme === 'light' ? [1440, 1024, 984, 983, 768, 390] : [1440, 390]) {
       await view(width, theme);
       await open('/live', `!!${query(`[data-block="${id('third', 'text')}"]`)}`, theme);
       judge(`reader ${width} ${theme}`, await evaluate(READ('[data-section]')), width >= 984);

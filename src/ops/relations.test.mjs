@@ -89,6 +89,17 @@ test('keeps the largest aligned group and moves only the dissenting place', () =
   assert.deepEqual(undo(), saved);
 });
 
+test('keeps a shared edge aligned through overlapping declarations', () => {
+  const before = section({
+    a: { area: [1, 1, 2, 3] },
+    b: { area: [3, 3, 5, 5] },
+    c: { area: [3, 5, 6, 7] },
+  }, [align('top', 'a', 'b'), align('top', 'b', 'c')]);
+  const ops = planRelationRepair(before, 'wide');
+  assert.deepEqual(ops.map(({ id, area }) => [id, area]), [['a', [3, 1, 4, 3]]]);
+  assert.deepEqual(planRelationRepair(applyBatch(before, ops).next, 'wide'), []);
+});
+
 test('repairs intersecting groups with one place op and keeps focal and z', () => {
   const before = section({
     a: { area: [1, 1, 3, 4] },

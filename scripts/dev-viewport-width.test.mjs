@@ -10,7 +10,7 @@ import { chromeUp, startTestChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { openView } from '../test-support/view-tools.mjs';
 
 const CONTROL = '[data-slot=agility-viewport-bar] ui-segmented-control';
-const CASES = [[320, 375], [768, 768], [1700, 1280]];
+const CASES = [[390, 375], [450, 430], [768, 768], [1024, 768], [1280, 1280], [1700, 1280], [1920, 1440], [320, 375]];
 
 async function until(read, what) {
   for (let attempt = 0; attempt < 100; attempt++) {

@@ -111,3 +111,24 @@ test('Escape gives the old size back, and stores nothing', OPTIONS, async (t) =>
   deepEqual([await evaluate(state), await evaluate(box)], was);
   deepEqual(await evaluate(left('b5')), ['', '', '', 0]);
 });
+
+test('60 blocks: what a frame costs while a long text breaks its lines anew', OPTIONS, async (t) => {
+  const texts = Array.from({ length: 60 }, (_, i) => i === 7 ? 'The water comes from the harbour. '.repeat(120) : '')
+    .map((text) => text || undefined);
+  const me = await openPage(t, 60, 1440, 'light', /** @type {any} */ (texts)), { evaluate, mouse, paint } = me;
+  const from = await take(me, 'b7', 'e');
+  await mouse('mousePressed', from, 1);
+  for (let i = 1; i <= 60; i++) {
+    await mouse('mouseMoved', { x: from.x - 6 * i, y: from.y }, 1);
+    await paint();
+  }
+  const took = (await evaluate('stop()')).map((/** @type {any} */ f) => f.took).slice(1), first = took.slice(0, 6);
+  await mouse('mouseReleased', { x: from.x - 360, y: from.y });
+  const rest = took.slice(6).sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
+  t.diagnostic(`the first frames ${first.map((/** @type {number} */ n) => n.toFixed(0))}, then middle ${
+    rest[rest.length >> 1].toFixed(1)}, worst ${rest.at(-1).toFixed(1)} ms`);
+  equal(took.length > 60, true, `${took.length} frames`);
+  // In milliseconds it is a demand only in a lab, where nothing else runs on the machine.
+  if (!process.env.AGILITY_EVIDENCE_DIR) return;
+  ok(Math.max(...first) <= 100 && rest.at(-1) <= 34, `${Math.max(...first)} and ${rest.at(-1)} ms`);
+});

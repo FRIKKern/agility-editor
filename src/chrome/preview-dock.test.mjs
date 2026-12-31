@@ -1,12 +1,14 @@
 // The preview dock: first in main, so the open Email or Terminal preview reads right after the header and its switch,
 // before the canvas; the wide Email layout's container; and a preview height that leaves the canvas half the window.
 import { deepEqual, equal, ok } from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { MORE, cap, fitPreviews, mountPreviewDock, room } from './preview-dock.js';
 import { mountSurfaceSwitch } from './surface-switch.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
+const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 
 test('the previews join a dock first in main, before the canvas and the details', () => {
   const { window } = new JSDOM('<!doctype html><header><nav></nav></header><main><p id="draft-error"></p>'
@@ -30,6 +32,50 @@ test('the previews join a dock first in main, before the canvas and the details'
     deepEqual([region.style.marginBlock, region.style.overflowY], ['1rem', 'auto']);
     equal(region.style.scrollPaddingBlock, '8px', 'Tab brings a control in with its focus ring');
     ok(parseFloat(region.style.maxHeight) > 0, 'a preview has a height to scroll in');
+  }
+});
+
+test('the wide Email layout asks the dock, the only container named preview', () => {
+  ok(/@container preview \(width >= 58rem\) \{\s*#mail-preview \{/.test(html));
+  ok(!/container: details/.test(html), 'the details row is no longer its container');
+  const { window } = new JSDOM('<!doctype html><main><div id="c"></div></main>');
+  const dock = mountPreviewDock(/** @type {HTMLElement} */ (window.document.getElementById('c')));
+  equal(dock.style.getPropertyValue('container'), 'preview / inline-size');
+});
+
+test('a preview is at most half the window, less what sits between it and the canvas', () => {
+  // 1440 × 900: the bar and its gaps are 98 px; 1rem under the preview.
+  equal(room(900, 98, 16), 336);
+  // 1440 × 900 at 200 % text: 450 - 122 - 32 = 296, over the 8rem floor (256).
+  equal(room(900, 122, 32), 296);
+  // A short window keeps 8rem: the heading and a few lines.
+  equal(room(400, 98, 16), 128);
+});
+
+test('Terminal leaves half the window for the page even when a strip of title would show above the sheet', () => {
+  // At 768 the header and its message take 73px. At 1440 the message fits in the row.
+  // The last two layouts put the bar right at the sheet and leave more than 6rem of page, respectively.
+  for (const [width, height, header, expected] of [
+    [768, 1024, 73, 384], [1440, 900, 53, 328], [768, 1024, 106, 447], [1440, 1500, 53, 685],
+  ]) {
+    const { window } = new JSDOM('<main><article></article></main>');
+    Object.assign(window, { innerWidth: width, innerHeight: height, matchMedia: () => ({ matches: true }) });
+    const doc = window.document, editor = /** @type {HTMLElement} */ (doc.querySelector('article'));
+    doc.documentElement.style.fontSize = '16px';
+    const dock = mountPreviewDock(editor), mail = doc.createElement('section'), terminal = doc.createElement('section');
+    terminal.id = 'tui-preview';
+    mail.id = 'mail-preview';
+    mail.hidden = true;
+    dock.append(mail, terminal);
+    const below = 49;
+    dock.getBoundingClientRect = () => new window.DOMRect(0, header, width, 0);
+    editor.getBoundingClientRect = () => new window.DOMRect(0, header + below, width, height);
+    fitPreviews(dock, editor);
+    const box = parseFloat(terminal.style.maxHeight);
+    ok(box + 16 + below <= height / 2, `${width} × ${height}: the canvas keeps its half`);
+    equal(box, expected);
+    equal(parseFloat(mail.style.maxHeight), room(height, below, 16));
+    window.close();
   }
 });
 
@@ -123,4 +169,53 @@ test('content that arrives above a focused control in a preview scrolls its box 
     region.prepend(doc.createElement('div'));
     await settled();
     equal(top, 0, 'nothing scrolls for a focus outside');
+  });
+
+test('a step to a Terminal pane outside the box scrolls the box by the least that shows it whole, with ring room',
+  async () => {
+    const { window } = new JSDOM('<!doctype html><main><div id="c"></div></main>', { pretendToBeVisual: true });
+    const doc = window.document;
+    const editor = /** @type {HTMLElement} */ (doc.getElementById('c'));
+    const dock = mountPreviewDock(editor);
+    const region = doc.createElement('section');
+    const pre = doc.createElement('pre');
+    pre.textContent = '┌──┐\n│a │\n└──┘\n┏━━┓\n┃b ┃\n┗━━┛';
+    pre.dataset.focusBlock = 'a';
+    region.append(pre);
+    dock.append(region);
+    fitPreviews(dock, editor);
+    const settled = () => new Promise((done) => window.setTimeout(done, 0));
+    // jsdom has no layout: the box is 200 px tall at the window's top, and the heavy pane is where `pane` says.
+    let top = 0, pane = { top: 300, bottom: 400 };
+    Object.defineProperties(region, { clientHeight: { get: () => 200 },
+      scrollTop: { get: () => top, set: (/** @type {number} */ to) => { top = to; } } });
+    region.getBoundingClientRect = () => /** @type {DOMRect} */ ({ top: 0 });
+    /** @type {string[]} */ const ranges = [];
+    window.Range.prototype.getBoundingClientRect = function () {
+      ranges.push(this.toString());
+      return /** @type {DOMRect} */ ({ ...pane });
+    };
+    pre.dataset.focusBlock = 'b';
+    await settled();
+    equal(top, 208, 'scrolled down until the pane ends 8 px above the box\'s bottom edge, no further');
+    deepEqual(ranges, ['┏━━┓\n┃b ┃\n┗━━┛'], 'the heavy pane, corner to corner');
+    pane = { top: -40, bottom: 60 };
+    pre.dataset.focusBlock = 'a';
+    await settled();
+    equal(top, 160, 'a pane above the box: scrolled up until it starts 8 px under the box\'s top');
+    pane = { top: 20, bottom: 120 };
+    pre.dataset.focusBlock = 'b';
+    await settled();
+    equal(top, 160, 'a pane already in view moves nothing');
+    pane = { top: 300, bottom: 700 };
+    pre.dataset.focusBlock = 'a';
+    await settled();
+    equal(top, 452, 'a pane taller than the box starts at its top');
+    pre.dataset.focusBlock = 'a';
+    region.hidden = true;
+    pre.dataset.focusBlock = 'b';
+    delete pre.dataset.focusBlock;
+    pre.dataset.focusBlock = 'a';
+    await settled();
+    equal(top, 452, 'a closed preview, the same block again, or a first block moves nothing');
   });

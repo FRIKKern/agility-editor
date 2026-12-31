@@ -53,6 +53,15 @@ test('375px Web clamps spans to eight tracks and lays the panels out on separate
   assert.deepEqual(fit.findings, []);
 });
 
+test('Web chooses columns from safe width at both breakpoint edges', () => {
+  const cols = (width, right = 0) =>
+    computeSurfaceGrid({ surface: 'web', width, height: 800, insets: { right } }).cols;
+  assert.equal(cols(1024), 24);
+  assert.equal(cols(1024, 0.5), 12);
+  assert.equal(cols(768), 12);
+  assert.equal(cols(768, 0.5), 8);
+});
+
 test('375px Web accounts for all insets and accepts exact fold and touch boundaries', () => {
   const fit = fitSurfaceGrid({ surface: 'web', width: 375, height: 667,
     insets: { left: 15, right: 8, top: 20, bottom: 17 } }, [
@@ -110,6 +119,14 @@ test('mail caps the centered sheet within asymmetric safe insets and reports bou
   assert.deepEqual(shortfalls(fit), [['vertical-overflow', 'items[2]', 6]]);
 });
 
+test('375px mail shrinks to inset-adjusted width and fits a short action without a Web touch budget', () => {
+  const fit = fitSurfaceGrid({ surface: 'mail', width: 375, insets: { left: 12, right: 8, top: 6 } },
+    [{ id: 'action', height: 20, text: 'Open', interactive: true }]);
+  assert.deepEqual(fit.sheet, { x: 12, y: 6, width: 355, height: null });
+  assert.deepEqual(fit.boxes, [{ id: 'action', span: 1, x: 12, y: 6, width: 355, height: 20 }]);
+  assert.deepEqual(fit.findings, []);
+});
+
 test('mail reports text clipping in pixels at the inset-adjusted sheet width', () => {
   const fit = fitSurfaceGrid({ surface: 'mail', width: 375, insets: { right: 20 } }, [
     { id: 'token', height: 18, text: 'a'.repeat(45) },
@@ -119,7 +136,7 @@ test('mail reports text clipping in pixels at the inset-adjusted sheet width', (
   ]);
 });
 
-for (const [width, height, cols] of [[80, 24, 75], [160, 48, 155]]) {
+for (const [width, height, cols] of [[80, 24, 75], [100, 32, 95], [160, 48, 155]]) {
   test(`${width}x${height} TUI fits whole cell tracks and ends exactly at the safe bottom`, () => {
     const fit = fitSurfaceGrid({ surface: 'tui', width, height, insets: { left: 3, right: 2, top: 1, bottom: 2 } }, [
       { id: 'nav', span: 28, height: 4, interactive: true, text: 'Open item' },
@@ -176,6 +193,18 @@ test('a short pane cannot backfill space on an earlier row', () => {
   assert.deepEqual(fit.boxes.map(({ id, x, y }) => [id, x, y]), [
     ['first', 0, 0], ['second', 0, 5], ['third', 0, 6],
   ]);
+});
+
+test('fitting does not mutate inputs or reuse result objects between calls', () => {
+  const viewport = Object.freeze({ surface: 'web', width: 768, height: 750, insets: Object.freeze({ left: 2 }) });
+  const first = fitSurfaceGrid(viewport, panels);
+  const second = fitSurfaceGrid(viewport, panels);
+  assert.deepEqual(first, second);
+  first.safeArea.x = 8;
+  first.boxes[0].height = 300;
+  assert.equal(second.safeArea.x, 2);
+  assert.equal(second.boxes[0].height, 80);
+  assert.equal(panels[0].height, 80);
 });
 
 test('invalid viewport sizes and insets fail before layout', () => {

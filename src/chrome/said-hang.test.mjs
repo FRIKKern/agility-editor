@@ -47,10 +47,35 @@ test('what has no room in the row hangs under it, and the next one that has goes
     [undefined, '', undefined, undefined]);
 });
 
+test('on a phone everything does, and nothing is there when nothing is said', async () => {
+  const { said, say } = place();
+  said.setAttribute('data-own', '');
+  assert.deepEqual([await say('Saved.'), await say('')], ['', undefined]);
+});
+
 test('words with a button hang when both have no room in one row', async () => {
   const { offer, say } = place();
   offer.hidden = false;
   assert.deepEqual([await say('The page is blank again.'), await say('Blank.')], ['offers', undefined]);
+});
+
+test('a hint nobody asked for stands in the row or isn’t drawn, and on a phone it has a place of its own', async () => {
+  const { said, line, box, p, say } = place(), long = 'Page not checked yet. Click the text to write.';
+  box.toggleAttribute('data-hint', true);
+  const drawn = async (/** @type {string} */ words, short = '') => [await say(words, short),
+    line.style.visibility === 'hidden'];
+  const lines = () => p.style.whiteSpace === 'pre-line' ? 2 : 1;
+  assert.deepEqual([await drawn(long), await drawn(long, 'Page not checked yet'), lines()],
+    [[undefined, true], [undefined, false], 1]);
+  assert.deepEqual([await drawn('1 problem on Web\nmore in Proof'), lines()], [[undefined, false], 2]);
+  assert.deepEqual([await drawn('2 differences from Web'), lines(), await drawn(long)],
+    [[undefined, false], 2, [undefined, true]]);
+  box.toggleAttribute('data-hint', false);
+  p.removeAttribute('style'); // an answer has a box of its own
+  assert.deepEqual(await drawn(LONG), ['', false], 'an answer hangs');
+  box.toggleAttribute('data-hint', true);
+  said.toggleAttribute('data-own', true);
+  assert.deepEqual([await drawn(long), lines()], [['', false], 1], 'and there it takes the lines it needs');
 });
 
 test('a panel that writes what already stands there, as in every frame of a scroll, moves nothing', async () => {

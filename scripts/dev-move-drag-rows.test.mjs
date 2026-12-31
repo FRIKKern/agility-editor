@@ -108,46 +108,49 @@ test('drag and keyboard move only the moved block, resize closes the row it leav
 
   for (const [width, frame] of [[390, 'compact'], [1280, 'wide']]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
-    for (const kind of ['drag', 'keyboard', 'resize']) {
-      const name = `${width}-${kind}`;
-      await t.test(name, async () => {
-        const section = fixture();
-        const { rev } = await api('/api/draft', { method: 'PUT', body: JSON.stringify({ section, fields: [] }) });
-        await open('/', `${editor}?.readOnly === false`);
-        await evaluate(`${editor}.frame = '${frame}'; ${editor}.focusBlock('h1');
-          document.querySelector('${CANVAS}').scrollIntoView({ block: 'start' }); true`);
-        const before = await evaluate(`${editor}.section`);
-        const canvasBefore = await evaluate(drawn(CANVAS));
-        await shot(`${name}-before`);
-        if (kind === 'keyboard') {
-          // Alt+ArrowDown moves the block; a plain arrow moves focus between blocks.
-          await key('ArrowDown', 'ArrowDown', 1);
-        } else {
-          await drag(kind, name, before);
-        }
-        await settled(Number(rev) + 1);
-        if (kind === 'keyboard') assert.equal(await focus(), 'h1', `${name} keeps focus on the moved block`);
-        const after = structuredClone(before);
-        for (const [id, [start, end]] of Object.entries(expectedRows[kind])) {
-          const area = after.layout.frames[frame].places[id].area;
-          area[0] = start;
-          area[2] = end;
-        }
-        assert.deepEqual((await api('/api/draft')).section, after, `${name} lands as planned and preserves columns`);
-        const canvasAfter = await evaluate(drawn(CANVAS));
-        await shot(`${name}-after`);
-        await key('z', 'KeyZ', 2);
-        await settled(Number(rev) + 2);
-        assert.deepEqual((await api('/api/draft')).section, before, `${name} Undo restores the exact places`);
-        assert.deepEqual(await evaluate(drawn(CANVAS)), canvasBefore);
-        await shot(`${name}-undo`);
-        await key('z', 'KeyZ', 10);
-        await settled(Number(rev) + 3);
-        assert.deepEqual((await api('/api/draft')).section, after, `${name} Redo reapplies the closed rows`);
-        await open(`/live?frame=${frame}`, `!!document.querySelector('${LIVE} [data-block]')`);
-        assert.deepEqual(await evaluate(drawn(LIVE)), canvasAfter, `${name} agrees with /live on placement`);
-        await shot(`${name}-live`);
-      });
+    for (const theme of ['light', 'dark']) {
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      for (const kind of ['drag', 'keyboard', 'resize']) {
+        const name = `${width}-${theme}-${kind}`;
+        await t.test(name, async () => {
+          const section = fixture();
+          const { rev } = await api('/api/draft', { method: 'PUT', body: JSON.stringify({ section, fields: [] }) });
+          await open('/', `${editor}?.readOnly === false`);
+          await evaluate(`${editor}.frame = '${frame}'; ${editor}.focusBlock('h1');
+            document.querySelector('${CANVAS}').scrollIntoView({ block: 'start' }); true`);
+          const before = await evaluate(`${editor}.section`);
+          const canvasBefore = await evaluate(drawn(CANVAS));
+          await shot(`${name}-before`);
+          if (kind === 'keyboard') {
+            // Alt+ArrowDown moves the block; a plain arrow moves focus between blocks.
+            await key('ArrowDown', 'ArrowDown', 1);
+          } else {
+            await drag(kind, name, before);
+          }
+          await settled(Number(rev) + 1);
+          if (kind === 'keyboard') assert.equal(await focus(), 'h1', `${name} keeps focus on the moved block`);
+          const after = structuredClone(before);
+          for (const [id, [start, end]] of Object.entries(expectedRows[kind])) {
+            const area = after.layout.frames[frame].places[id].area;
+            area[0] = start;
+            area[2] = end;
+          }
+          assert.deepEqual((await api('/api/draft')).section, after, `${name} lands as planned and preserves columns`);
+          const canvasAfter = await evaluate(drawn(CANVAS));
+          await shot(`${name}-after`);
+          await key('z', 'KeyZ', 2);
+          await settled(Number(rev) + 2);
+          assert.deepEqual((await api('/api/draft')).section, before, `${name} Undo restores the exact places`);
+          assert.deepEqual(await evaluate(drawn(CANVAS)), canvasBefore);
+          await shot(`${name}-undo`);
+          await key('z', 'KeyZ', 10);
+          await settled(Number(rev) + 3);
+          assert.deepEqual((await api('/api/draft')).section, after, `${name} Redo reapplies the closed rows`);
+          await open(`/live?frame=${frame}`, `!!document.querySelector('${LIVE} [data-block]')`);
+          assert.deepEqual(await evaluate(drawn(LIVE)), canvasAfter, `${name} agrees with /live on placement`);
+          await shot(`${name}-live`);
+        });
+      }
     }
   }
 });

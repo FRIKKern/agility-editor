@@ -1,7 +1,7 @@
-import { deepEqual, doesNotThrow, equal } from 'node:assert/strict';
+import { deepEqual, doesNotThrow, equal, ok } from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
-import { FAILED_NEXT, NO_WORDS, mountPreviewRegion } from './preview-region.js';
+import { FAILED_NEXT, NO_BLOCKS, NO_WORDS, mountPreviewRegion } from './preview-region.js';
 
 const { JSDOM } = createRequire(import.meta.url)('jsdom');
 const section = (heading) => ({ id: 'story', type: 'section', blocks: [{ id: 'title', type: 'heading', heading }] });
@@ -105,6 +105,48 @@ test('several previews in one document use distinct region and heading IDs', () 
   const ids = ['first', 'second'].map((id) => mountPreviewRegion(dock, kind, id))
     .map(({ region, heading }) => [region.id, heading.id, region.getAttribute('aria-labelledby')]);
   deepEqual(ids, [['first', 'first-heading', 'first-heading'], ['second', 'second-heading', 'second-heading']]);
+});
+
+test("a panel's controls go right under the heading's note and hide with it; the host's rows follow the panel",
+  () => {
+    const { document, dock, kind } = setup();
+    let fault = false;
+    const controls = document.createElement('div');
+    const build = kind.createPanel;
+    kind.createPanel = (doc) => {
+      const panel = build(doc);
+      return { ...panel, controls, sync: (state) => { if (fault && state) throw new Error('x'); panel.sync(state); } };
+    };
+    const preview = mountPreviewRegion(dock, kind, 'sample');
+    const notes = document.createElement('section');
+    preview.region.append(notes);
+    preview.sync(section('Saved'));
+    preview.setOpen(true);
+    const [heading, note, ...rest] = /** @type {HTMLElement[]} */ ([...preview.region.children]);
+    const panel = rest[1];
+    deepEqual([heading, note.getAttribute('role'), ...rest], [preview.heading, 'status', controls, panel, notes]);
+    deepEqual([controls.hidden, panel.hidden, panel.textContent], [false, false, 'Saved']);
+    fault = true;
+    preview.sync(section('Broken'));
+    deepEqual([controls.hidden, panel.hidden, note.textContent], [true, true, `${kind.failed} ${FAILED_NEXT}`]);
+    deepEqual([panel.nextElementSibling, notes.hidden], [notes, false]);
+    fault = false;
+    preview.sync(section('Again'));
+    deepEqual([controls.hidden, panel.hidden, preview.region.children[2]], [false, false, controls]);
+  });
+
+test('a preview that cannot be built says so in the error style, says what to do, and shows no error text', () => {
+  const { dock, kind } = setup({ show: () => { throw new Error('TypeError: rows[3] is undefined'); } });
+  const preview = mountPreviewRegion(dock, kind, 'sample');
+  preview.sync(section('Saved'));
+  preview.setOpen(true);
+  const note = /** @type {HTMLElement} */ (preview.region.children[1]);
+  equal(note.textContent, 'Could not build the sample preview for the saved page. Saving is not affected. Undo your '
+    + 'last change or keep editing; the preview tries again after each save.');
+  equal(note.style.color, 'var(--ui-foreground)');
+  ok(!preview.region.textContent.includes('rows[3]'), 'no error text');
+  preview.sync({ id: 'story', type: 'section', blocks: [] });
+  deepEqual([note.textContent, note.style.color], [NO_BLOCKS, ''], 'an empty page is not an error');
 });
 
 test('an empty page says there is nothing to preview yet and how to start, with no empty frame', () => {

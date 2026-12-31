@@ -6,7 +6,8 @@ import { standaloneFixture as fixture } from '../../test-support/standalone-shel
 import { bootStandalone } from './standalone-shell.js';
 
 for (const [width, text, frame] of /** @type {const} */ ([
-  [767, 16, 'compact'], [768, 16, 'wide'], [768, 32, 'compact'],
+  [767, 16, 'compact'], [768, 16, 'wide'], [1440, 16, 'wide'],
+  [768, 32, 'compact'], [1440, 32, 'compact'], [1536, 32, 'wide'],
 ])) {
   test(`a ${width} px window at ${text} px text starts in ${frame}`, async (t) => {
     const { doc, editor } = fixture(t);

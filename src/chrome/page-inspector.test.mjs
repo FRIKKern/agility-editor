@@ -72,6 +72,15 @@ test('a first caption takes its own direction in the panel preview and after App
 
 for (const [block, field, words, tag] of [
   [{ type: 'heading', text: 'Before', level: 3 }, 'heading', 'North shore', 'h3'],
+  [{ type: 'paragraph', content: 'Before' }, 'text', 'First line\nSecond line', 'p'],
+  [{ type: 'action', label: 'Before', href: '/start' }, 'label', 'Go there', 'a'],
+  [{ type: 'action', text: 'Before', href: '/start' }, 'label', 'Start here', 'a'],
+  [{ type: 'callout', title: 'Before', text: 'Open' }, 'title', 'New title', 'strong'],
+  [{ type: 'callout', tone: 'metric', title: 'Before', text: 'Open' }, 'metricFigure', '48%', 'strong'],
+  [{ type: 'quote', text: 'Before' }, 'quote', 'See you soon', 'blockquote p'],
+  [{ type: 'quote', text: 'Speech' }, 'attribution', 'The guide', 'footer small'],
+  [{ type: 'callout', text: 'Before' }, 'body', 'Come along', 'p'],
+  [{ type: 'callout', tone: 'metric', title: '8', text: 'Old' }, 'metricLabel', 'Readers', 'p:last-child'],
   [{ type: 'figure', src: '/photo.png', alt: 'Picture' }, 'caption', 'Seen at sea', 'figcaption'],
   [{ type: 'image', src: '/photo.png', alt: 'Picture', caption: 'Before' }, 'caption', 'A boat', 'figcaption'],
 ]) {
@@ -236,6 +245,33 @@ test('Apply fits above the pinned line with the item, only on focus and only wit
   input.focus();
   frame();
   deepEqual(scrolls, [16]);
+});
+
+test('a list that wraps only rises by the new part under the sheet', t => {
+  const { window, root, aside, frame, enter } = page(t, { type: 'list', items: ['One'] }, 'list-item');
+  let resized = () => {}, high = 100, top = 450;
+  const moves = [];
+  window.ResizeObserver = class {
+    constructor(run) { resized = run; }
+    observe(node) { equal(node, root()); }
+    disconnect() { resized = () => {}; }
+  };
+  aside.classList.add('inspector');
+  aside.dataset.line = 'wide';
+  aside.getBoundingClientRect = () => new window.DOMRect(0, 560, 500, 340);
+  root().getBoundingClientRect = () => new window.DOMRect(0, top, 500, high);
+  window.scrollBy = by => { moves.push(by.top); top -= by.top; };
+  enter('One more line');
+  frame();
+  resized();
+  deepEqual(moves, []);
+  high += 30;
+  resized();
+  deepEqual(moves, [20]);
+  top += 50;
+  high += 30;
+  resized();
+  deepEqual(moves, [20], 'already under the sheet before this letter');
 });
 
 test('clearing a caption removes just its line, and typing it back restores the original', t => {

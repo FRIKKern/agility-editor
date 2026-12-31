@@ -33,6 +33,32 @@ test('each named preset has a distinct structural recipe for every Tier-1 surfac
   }
 });
 
+test('surface recipes resolve to bounded factors, measures and whole-cell density hints', () => {
+  for (const name of Object.keys(TASTE_PRESETS)) {
+    const [web, email, tui] = surfaces.map((surface) => resolveTastePreset(name, surface));
+    for (const { spacingCadence, focalProportion, sheetBalance } of [web, email, tui]) {
+      const { withinGroup, betweenGroups } = spacingCadence;
+      assert.ok(Number.isFinite(withinGroup) && withinGroup > 0 && withinGroup <= betweenGroups);
+      assert.ok(Number.isFinite(betweenGroups));
+      assert.ok(focalProportion > 0 && focalProportion <= 1);
+      assert.ok(sheetBalance.measure > 0 && sheetBalance.measure <= 1);
+    }
+    assert.equal(email.sheetBalance.align, 'center');
+    assert.ok(email.focalProportion > web.focalProportion);
+    assert.ok(tui.sheetBalance.measure >= web.sheetBalance.measure);
+    assert.equal(Object.hasOwn(web, 'densityHints'), false);
+    assert.equal(Object.hasOwn(email, 'densityHints'), false);
+    assert.deepEqual(Object.keys(tui.densityHints), ['paneInsetCols', 'paneInsetRows']);
+    for (const inset of Object.values(tui.densityHints)) assert.ok(Number.isInteger(inset) && inset >= 0);
+  }
+  for (const surface of surfaces) {
+    const feature = resolveTastePreset('feature', surface);
+    const compact = resolveTastePreset('compact', surface);
+    assert.ok(feature.spacingCadence.betweenGroups > compact.spacingCadence.betweenGroups);
+    assert.ok(feature.focalProportion > compact.focalProportion);
+  }
+});
+
 test('the catalog and resolved recipes are immutable at every presentation level', () => {
   const profile = TASTE_PRESETS.feature.tui;
   const recipe = resolveTastePreset('feature', 'tui');
@@ -101,6 +127,24 @@ test('rollback and switching recipes use the same Stage 1 data without accumulat
   assert.deepEqual(second.candidate.recipe, resolveTastePreset('feature', 'web'));
   assert.deepEqual(second, applyTastePreset(structuredClone(section), 'feature', 'web'));
   assert.throws(() => applyTastePreset(first.candidate, 'feature', 'web'), /expected a Stage 1 artifact/);
+});
+
+test('preview snapshots stay independent of later edits to the source', () => {
+  const { section, doc } = fixture();
+  const source = { ...section, doc };
+  const original = structuredClone(source);
+  const preview = applyTastePreset(source, 'editorial', 'web');
+  const binding = /** @type {object} */ (preview.candidate.ir.blocks[0].binding);
+  for (const value of [preview, preview.checkpoint, preview.candidate, preview.candidate.ir,
+    preview.candidate.ir.blocks, binding, preview.candidate.ir.doc.story]) {
+    assert.ok(Object.isFrozen(value));
+  }
+  assert.equal(Reflect.set(binding, 'field', 'story.other'), false);
+  section.blocks[0].heading = 'A later edit';
+  section.blocks[0].binding = { field: 'story.other', mode: 'text' };
+  doc.story.title = 'A new edition';
+  assert.deepEqual(preview.candidate.ir, original);
+  assert.deepEqual(preview.checkpoint.ir, original);
 });
 
 test('rejects empty, cross-surface and explicitly non-checkpoint input', () => {

@@ -17,9 +17,17 @@ function run(files) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
+test('a property name that contains a colour word is not a colour', () => {
+  assert.deepEqual(run({ 'src/chrome/layout.css': '.a { white-space: nowrap; }\n' }), []);
+});
+
 test('an apostrophe in a comment does not hide a later named colour', () => {
   const failures = run({ 'src/canvas/a.mjs': "// can't\nexport const t = 'red';\n" });
   assert.match(failures.join(), /a named colour \(red\)/);
+});
+
+test('a colour word in a comment alone is not flagged', () => {
+  assert.deepEqual(run({ 'src/canvas/a.mjs': '// the red outline is a token now\nexport const t = 1;\n' }), []);
 });
 
 test('a quote in a regex leaves real strings visible to the named-colour check', () => {

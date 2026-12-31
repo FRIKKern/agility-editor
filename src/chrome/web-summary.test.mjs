@@ -113,6 +113,19 @@ async function passed(on, more = []) {
     rows: [...document.querySelectorAll('#proof-issues > li')].map((row) => row.firstChild?.textContent) };
 }
 
+test('an empty title and an empty heading above it: the line asks for the title and counts the warning', async () => {
+  const { headline, summary, web, rows } = await passed([SUBHEADING, UNTITLED, WALKS]);
+  deepEqual(rows, ['Write a title first.', NO_HEADING], 'the list has the title and one warning');
+  equal(web, 'Write a title first · 1 warning on Web');
+  for (const line of [headline, summary]) match(line, /^Write a title first · 1 warning on Web · .*Email\b.*Terminal/);
+});
+
+test('with a problem on Web too, the title leads, then its warning, then the problem, in both lines', async () => {
+  const { headline, summary, web } = await passed([SUBHEADING, UNTITLED, WALKS, blocks[1]]);
+  equal(web, 'Write a title first · 1 warning on Web · 1 problem on Web');
+  for (const line of [headline, summary]) ok(line.startsWith(`${web} · `), line);
+});
+
 test('two warnings beside an empty title are counted as two, and the title is not a third', async () => {
   // A check that passes finds one at most today, so the second is handed in.
   const second = 'Intro has no value yet, so readers’ headings start at level 3. Give it a fallback.';
@@ -125,6 +138,16 @@ test('two warnings beside an empty title are counted as two, and the title is no
 test('a warning about the empty title itself is one fault, so the line asks for the title alone', async () => {
   const { headline, summary, web, rows } = await passed([UNTITLED, WALKS]);
   deepEqual(rows, [NO_HEADING], 'one row, and its Show leads to the title');
+  equal(web, 'Write a title first');
+  for (const line of [headline, summary]) {
+    ok(line.startsWith(`${web} · `), line);
+    doesNotMatch(line, /warning/);
+  }
+});
+
+test('an empty title and no warning: the line asks for the title alone, as before', async () => {
+  const { headline, summary, web, rows } = await passed([UNTITLED, { ...blocks[0], id: 'more' }, WALKS]);
+  deepEqual(rows, ['Write a title first.']);
   equal(web, 'Write a title first');
   for (const line of [headline, summary]) {
     ok(line.startsWith(`${web} · `), line);

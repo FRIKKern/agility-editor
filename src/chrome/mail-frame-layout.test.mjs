@@ -39,7 +39,8 @@ test('Email preview keeps its controls usable across widths and sections', { ski
 
   await t.test('keeps the source disclosure below the frame, drawn at 100% where it fits', async () => {
     const cases = [
-      ['desktop', 600, 479.5, 21], ['desktop', 600, 1440, 16], ['mobile', 375, 1440, 14],
+      ['desktop', 600, 375, 16], ['desktop', 600, 479.5, 21], ['desktop', 600, 599.75, 14],
+      ['desktop', 600, 1440, 16], ['mobile', 375, 375, 21], ['mobile', 375, 1440, 14],
     ];
     for (const [mode, frameWidth, panelWidth, fontSize] of cases) {
       await evaluate(`Object.assign(document.querySelector('main').style, {
@@ -146,7 +147,7 @@ test('Email preview keeps its controls usable across widths and sections', { ski
     await evaluate("document.querySelector('main').style.width = 'min(270px, 100%)'");
     await click('ui-segmented-control-item[value=desktop]');
     await click(imagesButton);
-    for (const [width, frameWidth, mode] of [[1280, 600, 'desktop'], [375, 375, 'mobile']]) {
+    for (const [width, frameWidth, mode] of [[1280, 600, 'desktop'], [375, 600, 'desktop'], [375, 375, 'mobile']]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height: 820, deviceScaleFactor: 1, mobile: false });
       await click(`ui-segmented-control-item[value=${mode}]`);
       await openFullSizeEmail(tab);

@@ -137,6 +137,15 @@ test('an Action lists the headings with a link target, and picking one writes an
   assert.equal(picker.value, null);
 });
 
+test('with no heading to link to, the list is disabled and says how to get one', () => {
+  const { editor, select, picker } = fixture();
+  editor.section = { ...editor.section, blocks: editor.section.blocks.filter(({ id }) => id !== 'h2') };
+  select('a1');
+  assert.deepEqual([picker.items, picker.hasAttribute('disabled'),
+    picker.closest('ui-field').querySelector('ui-field-description').textContent],
+  [[], true, 'No heading has a link target yet. Choose a heading and give it one to list it here.']);
+});
+
 test('the list skips headings without visible words and fields with no value or fallback', () => {
   const { editor, select, picker, $, calls } = fixture();
   editor.section.blocks.find(({ id }) => id === 'a1').href = '#missing';

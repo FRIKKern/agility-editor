@@ -76,6 +76,12 @@ test('Gmail counts UTF-8 bytes in content, links, and markup', () => {
   assert.deepEqual(codes(malformed), ['mail-html', 'gmail-clip']);
 });
 
+test('Outlook accepts an MSO-only wrapper with an optional explicit table body', () => {
+  const start = "<!--[IF MSO]><TABLE role='presentation' WIDTH=580><TBODY><TR><TD><![ENDIF]-->";
+  const end = '<!--[IF MSO]></TD></TR></TBODY></TABLE><![ENDIF]-->';
+  assert.deepEqual(codes(head + start + table + end), []);
+});
+
 test('Outlook detects missing, non-MSO, misplaced, empty and invalid ghost wrappers', () => {
   const goodBody = open + table + close;
   for (const body of [table, table + close, open + table, table + open + close, close + table + open,
@@ -100,6 +106,12 @@ test('text, comments and quoted attributes cannot supply structural evidence', (
   assert.deepEqual(codes(mail.replace('<p>', '<p title=">" data-example="&lt;td&gt;">')), []);
   assert.deepEqual(codes(mail.replace(theme, `/* ${theme} */`)), ['apple-mail-dark-tokens']);
   assert.deepEqual(codes(mail.replace(meta, `<!--${meta}-->`)), ['apple-mail-dark-tokens']);
+});
+
+test('Apple Mail accepts paired root token overrides and a case-insensitive screen query', () => {
+  const replacement = `.letter { ${paint} } @MEDIA screen and (Prefers-Color-Scheme: DARK) ` +
+    `{ :root { --bark-ink: ${paper}; --ui-paper: ${ink}; } }`;
+  assert.deepEqual(codes(mail.replace(theme, replacement)), []);
 });
 
 test('Apple Mail requires a genuine dark rule with an opt-in and a resolved token pair', () => {

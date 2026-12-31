@@ -59,8 +59,7 @@ for (const [name, mount] of Object.entries(WAYS)) {
     return { app, canvas, block, ops, pointer, touch, down, unchanged };
   }
 
-  const own = name === 'Agility’s own page';
-  for (const time of own ? [1050, 1130] : [1050]) test(`${name}: second finger after ${time - 1000} ms`, async (t) => {
+  for (const time of [1050, 1130]) test(`${name}: second finger after ${time - 1000} ms`, async (t) => {
     const { canvas, block, pointer, touch, down, unchanged } = await page(t);
     down();
     const other = time === 1050 ? inShadow(canvas) : block;
@@ -77,8 +76,7 @@ for (const [name, mount] of Object.entries(WAYS)) {
     assert.deepEqual([captured, refused, held], [false, false, false]);
   });
 
-  const both = own ? [false, true] : [];
-  for (const handle of both) test(`${name}: a pinch cancels a ${handle ? 'resize' : 'carry'}`, async (t) => {
+  for (const handle of [false, true]) test(`${name}: a pinch cancels a ${handle ? 'resize' : 'carry'}`, async (t) => {
     const { canvas, block, pointer, touch, down, unchanged } = await page(t);
     down(handle);
     const time = handle ? 1010 : 1150;
@@ -98,7 +96,7 @@ for (const [name, mount] of Object.entries(WAYS)) {
     await unchanged();
   });
 
-  for (const kind of own ? ['start', 'move'] : []) test(`${name}: two touches at touch${kind} suffice`, async (t) => {
+  for (const kind of ['start', 'move']) test(`${name}: two touches at touch${kind} suffice`, async (t) => {
     const { canvas, block, pointer, touch, down, unchanged } = await page(t);
     down();
     assert.equal(touch(kind, 1150, block, inShadow(canvas)), false);
@@ -108,7 +106,7 @@ for (const [name, mount] of Object.entries(WAYS)) {
     await unchanged();
   });
 
-  for (const where of own ? ['bar', 'host'] : []) test(`${name}: a touch on the ${where} keeps the drag`, async (t) => {
+  for (const where of ['bar', 'host', 'shadow']) test(`${name}: a touch on the ${where} keeps the drag`, async (t) => {
     const { app, canvas, block, ops, pointer, touch, down } = await page(t);
     const bar = app.editor.querySelector('[data-slot=agility-bar]');
     const other = where === 'bar' ? bar : where === 'host' ? view.document.body : inShadow(bar);
@@ -131,7 +129,7 @@ for (const [name, mount] of Object.entries(WAYS)) {
     assert.deepEqual(app.stored().layout.frames.compact.places.h1.area, [1, 3, 3, 7]);
   });
 
-  for (const type of ['touch']) test(`${name}: one ${type} still moves a block`, async (t) => {
+  for (const type of ['touch', 'pen', 'mouse']) test(`${name}: one ${type} still moves a block`, async (t) => {
     const { app, canvas, block, ops, pointer, touch, down } = await page(t);
     down(false, type);
     if (type !== 'touch') {

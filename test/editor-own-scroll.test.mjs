@@ -2,6 +2,7 @@
 // a block that a save then pushes comes back (src/chrome/scrolled-away.js).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { mountPanelLine, openForm } from '../src/chrome/panel-line.js';
 import { revealBlock } from '../src/element/history-view.js';
 import { frame, mount } from '../test-support/sheet-page.mjs';
 
@@ -70,6 +71,25 @@ const OWN = {
     told();
     field.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     assert.equal(window.document.activeElement, block, 'back at the block');
+  },
+  'the form that opens'({ window, doc, aside, editor }) {
+    window.matchMedia = () => ({ matches: false, addEventListener() {} });
+    const panel = aside.querySelector('[data-slot=agility-block-inspector]'), name = doc.createElement('div');
+    name.dataset.slot = 'agility-panel-add';
+    name.append(panel.querySelector('h2'));
+    panel.prepend(name);
+    editor.frame = 'wide';
+    mountPanelLine({ doc, editor, inspector: aside });
+    openForm(aside);
+    assert.ok(aside.hasAttribute('data-open'));
+  },
+  // It says why the page's only block can't be deleted.
+  async 'the panel’s room for the last block'({ window, page, editor, block }) {
+    editor.section.blocks = editor.section.blocks.filter((/** @type {{ id: string }} */ { id }) => id === 'a1');
+    block.setAttribute('aria-selected', 'true');
+    page.canvasBottom = 844 + 8;
+    editor.dispatchEvent(new window.CustomEvent('bp-agility:select', { bubbles: true }));
+    await frame();
   },
 };
 for (const [what, scroll] of Object.entries(OWN)) {

@@ -11,6 +11,32 @@ test('each panel ID resolves to its chrome mounting module', async () => {
   }
 });
 
+test('each shape has a primary surface and matching controls', () => {
+  const { page, email, terminal } = SHELL_SHAPES;
+  assert.equal(page.primarySurface, 'web');
+  assert.deepEqual(page.surfaces, ['web', 'email', 'tui']);
+  assert.deepEqual(page.frames, ['wide', 'compact']);
+  assert.equal(page.defaultFrame, 'wide');
+  for (const panel of ['block-inspector', 'binding-panel', 'history-panel', 'viewport-bar']) {
+    assert.ok(page.panels.includes(panel), panel);
+  }
+
+  assert.equal(email.primarySurface, 'email');
+  assert.deepEqual(email.surfaces, ['email']);
+  assert.deepEqual(email.frames, ['desktop', 'mobile']);
+  assert.equal(email.defaultFrame, 'desktop');
+  assert.equal(email.frameKind, 'preview-mode');
+  assert.ok(email.panels.includes('mail-preview-panel'));
+
+  assert.equal(terminal.primarySurface, 'tui');
+  assert.deepEqual(terminal.surfaces, ['tui']);
+  assert.deepEqual(terminal.cols, [80, 100, 120]);
+  assert.equal(terminal.defaultCols, 80);
+  assert.equal(Object.hasOwn(terminal, 'frames'), false);
+  assert.equal(Object.hasOwn(terminal, 'defaultFrame'), false);
+  assert.ok(terminal.panels.includes('tui-preview-panel'));
+});
+
 test('the table, shape entries and their lists are frozen', () => {
   assert.ok(Object.isFrozen(SHELL_SHAPES));
   assert.ok(Object.isFrozen(panelModules));

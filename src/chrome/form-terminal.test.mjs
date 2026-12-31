@@ -16,12 +16,12 @@ const section = { type: 'section', id: 'invite',
   layout: { mode: 'place', grid: {}, frames: { wide: { cols: 24, ref: true, places: {} } } },
   blocks: [{ id: 'title', type: 'heading', text: 'Garden party', level: 2 }, form] };
 
-test('Terminal frames a form as a field list with its submit row and destination, at 80 and 120', () => {
+test('Terminal frames a form as a field list with its submit row and destination, at 80, 100 and 120', () => {
   deepEqual(formDetail(form), [
     `Your name: [ — ]\n${WALK} [ Yes / No ]\nMeal: [ Fish / Vegetarian ]`,
     '[ Send RSVP ] → /rsvp',
   ]);
-  for (const cols of [80, 120]) {
+  for (const cols of [80, 100, 120]) {
     const { panes, blocks, plan } = project(/** @type {any} */ (section), { cols, readOnly: true }, undefined);
     const frame = renderTuiFrame(panes, { cols, focusId: plan.focusOrder[0] });
     deepEqual(validateTuiFrame(frame, cols, { blocks, focusId: plan.focusOrder[0] }), [], `${cols} cols`);

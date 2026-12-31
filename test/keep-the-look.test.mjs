@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { renderLive } from '../scripts/lib/dev-live-page.mjs';
+import { LIVE_CSS, renderLive } from '../scripts/lib/dev-live-page.mjs';
 import { renderLiveCss, renderLiveHtml } from '../scripts/lib/live-page.mjs';
 import { renderSitePage } from '../scripts/lib/site-live.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
@@ -71,8 +71,7 @@ function mount() {
   return ctrl;
 }
 
-for (const [name, read] of Object.entries(SURFACES)) for (const [shape, ops] of [Object.entries(COLUMNS)[
-  name === 'live' ? 1 : 0]]) {
+for (const [shape, ops] of Object.entries(COLUMNS)) for (const [name, read] of Object.entries(SURFACES)) {
   test(`${shape}: the ${name} page keeps its look when a column is made, undone and made again`, () => {
     for (const frame of ['wide', 'compact']) {
       const ctrl = mount(), before = read(ctrl.section, frame);
@@ -141,5 +140,16 @@ test('one mark tells every surface whether quotes in one column may share their 
       const says = / data-article(?:="([^"]*)")?[ >]/.exec(tag);
       assert.equal(says ? says[1] ?? '' : null, chosen ? mark : null, `${name}, ${chosen}, ${frame}, ${surface}`);
     }
+  }
+});
+
+test('the rule for quotes in one column asks for that mark, and every other rule for the look alone', () => {
+  const page = startPage(), published = renderPageShape({ id: 'p', draft: false, rev: '1',
+    updatedAt: '2026-12-01T10:00:00Z', sections: [page], fields: [], readingOrder: ['h1', 'p1', 'img', 'a1'] }).css;
+  for (const css of [LIVE_CSS, published]) {
+    const strict = [...css.matchAll(/^.*\[data-article=.*$/gm)].map(([line]) => line);
+    assert.equal(strict.length, 1);
+    assert.match(strict[0], /\[data-article=""\] (\S+:has\(> blockquote\)) \+ \1 \{ padding-block-start: 0; \}$/);
+    assert.ok(css.includes('[data-article] figcaption'));
   }
 });

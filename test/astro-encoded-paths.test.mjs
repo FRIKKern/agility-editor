@@ -78,6 +78,12 @@ test('a page at an encoded path that is broken, or that Barkpark fails to give, 
   }
 });
 
+test('control: a page at an encoded path that Barkpark does not have is a 404', async () => {
+  const site = siteOf([{ id: 'spaced', path: '/a%20b', title: 'Title spaced' }]);
+  const gone = await open(site, 'a b', { fetch: barkpark([]).fetch });
+  assert.deepEqual([gone.kind, gone.status, gone.body], ['missing', 404, 'Not found.']);
+});
+
 test('a draft at an encoded path opens in a drafts preview, marked noindex', async () => {
   const site = siteOf([page('plan', '/a%20b', { draft: true })]);
   assert.deepEqual(await params(site, DRAFTS), [undefined, 'a b']);
@@ -90,6 +96,13 @@ test('a missing path stays missing when two encoded pages match', async () => {
   const site = siteOf([page('first', '/a%28b)'), page('second', '/a(b%29')]);
   assert.deepEqual(await params(site), [undefined, 'a(b)', 'a(b)']);
   assert.deepEqual(await open(site, 'a(b)'), NOT_FOUND);
+});
+
+test('a missing path stays missing when a page and a redirect match', async () => {
+  const site = siteOf([page('spaced', '/%61%20b'), page('about', '/about')],
+    [{ from: '/a%20b', to: '/about', status: 301 }]);
+  assert.deepEqual(await params(site), [undefined, 'a b', 'about', 'a b']);
+  assert.deepEqual(await open(site, 'a b'), NOT_FOUND);
 });
 
 test('a hidden draft blocks fallback to an encoded page with the same parameter', async () => {

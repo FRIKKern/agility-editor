@@ -7,6 +7,7 @@ import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { mountAgilityEditor } from '@agility/editor';
 import { editorAssets } from '@agility/editor/server';
+import { tellWithoutParts, USED } from '../src/element/host-check.js';
 import { service } from '../test-support/field-flow-service.mjs';
 
 const { window } = new JSDOM('<main></main>', { url: 'https://example.org' });
@@ -88,10 +89,10 @@ test('two mounts at once in one container: one goes in, whichever is ready first
   assert.ok(late.editor.isConnected);
 });
 
-for (const order of ['the given up one is answered first', 'the given up one is answered last']) {
+for (const order of ['in memory', 'the given up one is answered first', 'the given up one is answered last']) {
   test(`mounted, given up with its signal and mounted again, ${order}: one editor`, async t => {
     const host = container(t), pages = [slow(), slow()];
-    const options = page => ({ barkpark: page.barkpark });
+    const options = page => order === 'in memory' ? { section: whole() } : { barkpark: page.barkpark };
     const first = effect(host, options(pages[0]));
     first.stop();
     const second = effect(host, options(pages[1]));
@@ -111,6 +112,11 @@ for (const order of ['the given up one is answered first', 'the given up one is 
 /** The same without the signal: the clean-up sets a flag, and the first editor is destroyed when it comes. */
 const APPS = {
   'with then': host => mountAgilityEditor(host, { section: whole() }),
+  'with functions of its own around it': async host => {
+    const start = async () => { const app = await mountAgilityEditor(host, { section: whole() }); return app; };
+    const app = await start();
+    return app;
+  },
 };
 for (const [way, mount] of Object.entries(APPS)) {
   test(`mounted, given up without a signal and mounted again, ${way}: one live editor`, async t => {
@@ -313,6 +319,32 @@ test('without a page from Barkpark, `barkpark: false` is as if it weren’t give
   assert.equal(app.unsaved, true);
   assert.match(JSON.stringify(await app.save()), /Mine\./);
   app.destroy();
+});
+
+test('the console names the parts that are missing, once, a while after the page has loaded', async t => {
+  const { window } = new JSDOM('<main></main>'), { document } = window;
+  if (document.readyState !== 'complete') await new Promise(done => { window.addEventListener('load', done); });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  Object.assign(window, { setTimeout: globalThis.setTimeout });
+  const said = [], editor = document.createElement('bp-agility');
+  Object.assign(window.console, { warn: words => said.push(words) });
+  tellWithoutParts(editor);
+  t.mock.timers.tick(2000);
+  assert.deepEqual(said, [], 'it was taken away');
+  document.querySelector('main')?.append(editor);
+  tellWithoutParts(editor);
+  t.mock.timers.tick(1900);
+  assert.deepEqual(said, [], 'an app may load its parts late');
+  // A textarea is drawn first when the author opens the form.
+  for (const name of USED) if (name !== 'ui-textarea' && name !== 'ui-popover')
+    window.customElements.define(name, class extends window.HTMLElement {});
+  t.mock.timers.tick(100);
+  const LINE = 'Agility: 2 seconds after the page, these BarkUI parts weren’t loaded: ui-popover, ui-textarea. '
+    + 'What needs them doesn’t work until they are. docs/SDK.md says how to load them, under “Mount a workspace”.';
+  assert.deepEqual(said, [LINE]);
+  tellWithoutParts(editor);
+  t.mock.timers.tick(2000);
+  assert.deepEqual(said, [LINE], 'once');
 });
 
 test('a mounted editor without parts gives one line, also about the part that View needs', async t => {

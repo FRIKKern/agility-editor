@@ -104,7 +104,7 @@ test('an edit after a Redo of Reset another tab refused offers Copy my edit and 
 });
 
 /** @type {[number, string][]} */
-const PHONES = [[320, 'dark'], [390, 'light']];
+const PHONES = [[320, 'dark'], [320, 'light'], [390, 'light'], [390, 'dark']];
 for (const [width, scheme] of PHONES) {
   test(`Reset's and Load's dialogs keep their buttons whole and focus in view at ${width} in ${scheme}, 200 % text`, {
     skip: !findChrome(), timeout: 120000,

@@ -64,6 +64,19 @@ test('while a text is open the author has begun: no hint, and it is back when no
   equal(await i.said(), BEGIN);
 });
 
+test('written and emptied again: no hint then either', async (t) => {
+  const i = panelPage(t);
+  i.editor.section = createNewPage();
+  mountWriteHint(i.doc, i.editor);
+  use(i.doc, 'touch');
+  i.editor.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Mine' } });
+  equal((await i.said()).includes('write.'), false);
+  i.editor.undo();
+  equal(i.block('h1').heading, '');
+  i.select();
+  equal((await i.said()).includes('write.'), false);
+});
+
 test('Page not checked yet is said with it, and what the check found alone', async (t) => {
   const i = panelPage(t), found = i.doc.createElement('p');
   mountWriteHint(i.doc, i.editor);

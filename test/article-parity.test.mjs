@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { renderLive } from '../scripts/lib/dev-live-page.mjs';
 import { startPage } from '../scripts/lib/start-page.mjs';
@@ -8,6 +9,16 @@ import { createM1Page } from '../src/model/m1-page.js';
 import { createController } from '../src/element/controller.js';
 import { articleColumn, articleLook } from '../src/model/article.js';
 import { validateSection } from '../src/model/place.js';
+
+const editor = readFileSync(new URL('../src/chrome/layout.css', import.meta.url), 'utf8');
+
+test('only article blocks get the centered measure, action inset and caption face in the editor', () => {
+  const rules = /\[data-article\] > \[data-slot=agility-block\] \{([\s\S]*?)\n\}/.exec(editor)?.[1] ?? '';
+  for (const value of ['var(--agility-column)', 'var(--inset)', 'var(--cap)']) {
+    assert.ok(rules.includes(value), value);
+    assert.ok(!editor.replace(rules, '').includes(value), 'unguarded ' + value);
+  }
+});
 
 function mixedPage() {
   const plain = createM1Page();
@@ -25,7 +36,7 @@ function mixedPage() {
   return { live, site: published.css + published.html };
 }
 
-for (const [name, page] of Object.entries(mixedPage()).slice(1)) {
+for (const [name, page] of Object.entries(mixedPage())) {
   test(name + ' applies the ordinary body size even beside an article', () => {
     const sections = [...page.matchAll(/<section [^>]*data-section="([^"]+)"([^>]*)>/g)];
     assert.deepEqual(sections.map(m => [m[1], m[2].includes('data-article')]), [['s1', true], ['plain', false]]);

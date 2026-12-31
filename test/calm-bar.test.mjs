@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
-import { keepBarInView } from '../src/chrome/calm-bar.js';
+import { keepBarInView, rowHeight } from '../src/chrome/calm-bar.js';
 
 /** An editor `top` px down the window with a bar `high` px tall. */
 function mount({ high = 49, tall = 844, wide = false, line = 0 } = {}) {
@@ -54,4 +54,39 @@ test('a fixed bar that grows, as with a refused save, gives the page its new hei
   Object.assign(bar, { getBoundingClientRect: () => ({ height: 90, top: 0 }) });
   fit();
   assert.equal(editor.style.paddingBlockStart, '90px');
+});
+
+test('where the bar would take over a fifth of the window, only its line of messages stays', () => {
+  const { bar, said, window, scrolled } = mount({ high: 280, line: 220 });
+  assert.equal(bar.style.insetBlockStart, '-220px');
+  assert.deepEqual(said(), ['60px', '60px']);
+  // Focus on a button above the line brings the whole bar back.
+  bar.dispatchEvent(new window.Event('focusin'));
+  assert.deepEqual(scrolled, []);
+  Object.assign(bar, { getBoundingClientRect: () => ({ height: 280, top: -220 }) });
+  bar.dispatchEvent(new window.Event('focusin'));
+  assert.deepEqual(scrolled, [0]);
+});
+
+test('in a low, wide window the words stand beside the buttons, and the whole bar scrolls away, never a part', () => {
+  const { bar, said, fit } = mount({ high: 97, tall: 450, line: 28 });
+  const button = bar.insertBefore(bar.ownerDocument.createElement('button'), bar.children[0]);
+  Object.assign(button, { getBoundingClientRect: () => ({ top: 12, bottom: 84 }) });
+  fit();
+  assert.equal(bar.style.insetBlockStart, 'auto', 'it isn’t held 28 px over the top');
+  assert.deepEqual(said(), ['0px', '0px']);
+  // Under the buttons, the line of messages stays as before, also while View's menu lies open further down.
+  Object.assign(button, { getBoundingClientRect: () => ({ top: 6, bottom: 28 }) });
+  const menu = bar.insertBefore(bar.ownerDocument.createElement('ui-popover-content'), button);
+  const inside = menu.appendChild(bar.ownerDocument.createElement('button'));
+  Object.assign(inside, { getBoundingClientRect: () => ({ top: 90, bottom: 160 }) });
+  fit();
+  assert.equal(bar.style.insetBlockStart, '-28px');
+});
+
+test('a switch is as high as a button, its frame included', () => {
+  const node = new JSDOM('').window.document.createElement('div');
+  rowHeight(node);
+  assert.equal(node.style.boxSizing, 'border-box');
+  rowHeight(null);
 });

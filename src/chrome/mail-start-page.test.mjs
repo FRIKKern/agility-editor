@@ -190,6 +190,16 @@ test('only an absolute link with words is a button or a chip and relative destin
     /<h2 dir="auto">Hi<\/h2><table role="presentation" .*>Learn more<\/a><\/td><\/tr><\/table>/);
 });
 
+test('the email draws the description as its one italic line', () => {
+  const { window } = new JSDOM('');
+  const page = createM1Page();
+  page.blocks[2].src = 'data:image/png;base64,AAAA';
+  const { html } = inspect(page);
+  const mail = new window.DOMParser().parseFromString(html, 'text/html');
+  const italic = [...mail.querySelectorAll('[style]')].filter((node) => /italic/.test(node.getAttribute('style')));
+  assert.deepEqual(italic.map((node) => [node.localName, node.textContent]), [['p', `Image: ${ALT}`]]);
+});
+
 test('a row names a block by its canvas label, else its type, never its id', () => {
   const blocks = [{ id: 'w1', type: 'rich-text' }, { id: 'h', type: 'heading', heading: 'Hello' }, { id: 'x' }];
   const names = blockNames(blocks, (block) => own(block, 'id'));

@@ -66,15 +66,17 @@ test('choosing Email shows the desktop email at 100% in view beside its controls
   };
 
   // The email sits right under the header, by the switch: choosing it scrolls at most to the preview's top.
-  const shown = await open(1280, 900, 'light');
-  assert.deepEqual({ ...shown, scrollY: undefined }, {
-    focus: 'mail-preview-heading', scrollY: undefined, top: true, stageInView: true, width: 600, scaled: false,
-    beside: true, sideways: 0,
-  });
-  await click(IMAGES);
-  await until(() => evaluate(`!document.querySelector('#mail-preview iframe').srcdoc.includes("img-src 'none'")`),
-    'images to load');
-  assert.deepEqual(await evaluate(`[${MEASURE}.width, ${MEASURE}.sideways]`), [600, 0], 'Load images keeps 600 px');
+  for (const [width, scheme] of [[1280, 'light'], [1440, 'dark'], [1920, 'light']]) {
+    const shown = await open(width, 900, scheme);
+    assert.deepEqual({ ...shown, scrollY: undefined }, {
+      focus: 'mail-preview-heading', scrollY: undefined, top: true, stageInView: true, width: 600, scaled: false,
+      beside: true, sideways: 0,
+    }, `${width} px ${scheme}`);
+    await click(IMAGES);
+    await until(() => evaluate(`!document.querySelector('#mail-preview iframe').srcdoc.includes("img-src 'none'")`),
+      'images to load');
+    assert.deepEqual(await evaluate(`[${MEASURE}.width, ${MEASURE}.sideways]`), [600, 0], 'Load images keeps 600 px');
+  }
 
   // A window tall enough to show the email where it is: choosing Email does not scroll.
   assert.deepEqual(await open(1280, 3000, 'light'), {

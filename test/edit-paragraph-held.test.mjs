@@ -10,6 +10,7 @@ const doc = view.document, FORM = '[aria-label="Edit paragraph"][role=group]', X
  * @type {[string, (page: any, y: number) => Promise<unknown>, boolean][]} */
 const ENDS = [
   ['it is dropped in another place', (page, y) => page.letGo(X, y + 250), true],
+  ['it is dropped where it was', async (page, y) => { await page.move(X, y + 2); await page.letGo(X, y + 2); }, false],
   ['Escape', async (page) => {
     doc.activeElement?.dispatchEvent(new view.KeyboardEvent('keydown', { key: 'Escape', bubbles: true,
       cancelable: true }));

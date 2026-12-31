@@ -44,6 +44,21 @@ test('an answer that is on its way comes whole, and the server closes with it', 
   ok(performance.now() - from < 1000, 'without waiting for the connection to be given up');
 });
 
+test('connections that ask for nothing do not keep the server open', { timeout: 20000 }, async () => {
+  const server = await startDevServer(0), unused = await connected(server.url), done = await connected(server.url);
+  done.write('GET /api/draft HTTP/1.1\r\nHost: x\r\n\r\n');
+  await once(done, 'data');
+  const gone = [unused, done].map((socket) => once(socket.resume(), 'close'));
+  equal(await server.close({ waitMs: 2000 }), undefined);
+  await Promise.all(gone);
+});
+
+test('a dev server with nobody on it closes at once', { timeout: 20000 }, async () => {
+  const server = await startDevServer(0);
+  equal((await fetch(server.url)).status, 200);
+  equal(await server.close({ waitMs: 5000 }), undefined);
+});
+
 test('a browser that leaves while its answer is held does not keep the server open', { timeout: 20000 }, async (t) => {
   const server = await startDevServer(0), page = gate();
   const url = await slowly(t, server.url, { picture: 0, page: page.kept, fails: false });

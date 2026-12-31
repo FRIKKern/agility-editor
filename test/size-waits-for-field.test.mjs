@@ -98,6 +98,13 @@ test('Layout that is closed lets the layout go', async (t) => {
   assert.equal(editor.frame, 'wide');
 });
 
+test('a width that is picked never waits', async (t) => {
+  const { app, editor, number } = await open(t);
+  await number('5');
+  app.setViewport('wide');
+  assert.equal(editor.frame, 'wide');
+});
+
 test('an open text and a number wait for each other', async (t) => {
   const { editor, canvas, number, turn, leave } = await open(t);
   await number('5');

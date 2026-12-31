@@ -1,7 +1,7 @@
-import { equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { createM1Page } from '../model/m1-page.js';
-import { LIST_ITEM } from './mail-list-style.js';
+import { LIST_ITEM, listBox } from './mail-list-style.js';
 import { mailList } from './mail-list.js';
 import { renderMailHtml, validateMailHtml } from './mail-render.js';
 import { transformWebToMail } from './mail-transform.js';
@@ -41,6 +41,17 @@ test('a numbered list keeps its start; nested lists sit in their item; a task it
     + `<ul role="list"><li>${item('☑ Packed')}</li><li>${item('☐ Charged')}</li></ul></li></ul></li></ol>`);
   equal(bare(row(mail([{ id: 'one', type: 'list', ordered: true, items: ['Alone'] }]), 'one')),
     `<ol><li>${item('Alone')}</li></ol>`, 'a list from 1 needs no start');
+});
+
+test('inline styles only: each level draws its own bullet, a task list none, and the items sit tight', () => {
+  const markup = row(mail([STEPS]), 'steps');
+  deepEqual(markup.match(/<[uo]l[^>]*>/g), [`<ol start="9"${listBox(0, 'decimal')}>`, `<ul${listBox(1)}>`,
+    `<ul${listBox(2, 'none')}>`]);
+  ok(listBox(0).includes('list-style-type: disc;') && listBox(1).includes('circle') && listBox(2).includes('square'));
+  ok(listBox(0).includes('margin: 1em 0 1em 24px; padding: 0;'), 'the margin Outlook reads, the same everywhere');
+  equal(markup.match(/<li[^>]*>/g)?.length, 6);
+  ok(markup.match(/<li[^>]*>/g)?.every((tag) => tag === `<li${LIST_ITEM}>`));
+  ok(!/color|class=/.test(markup));
 });
 
 test('the mail grammar reads a list back only whole, closed by its own tags and in its own styles', () => {

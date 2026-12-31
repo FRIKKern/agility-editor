@@ -1,7 +1,7 @@
 // Regression test for the served reader's fluid type scale and large-text heading clamp.
 // At 200% text, headings grow with the canvas between level-specific floors and their full sizes.
 // Measure the words on the served pages. Expectations are independent of the CSS builders in src/canvas/.
-import { deepEqual, equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok, throws } from 'node:assert/strict';
 import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { productBlocks } from '../test-support/heading-anchor-page.mjs';
@@ -115,6 +115,10 @@ function checkRuns(runs, ids, root, label, width, article = false, sans = '') {
     if (run.tag === 'p') ok(Math.abs(line - want * leading) < 0.01, at + ': line height ' + line);
   }
 }
+
+test('the reader type scale check refuses missing measurements', () => {
+  throws(() => checkRuns([], '', 16, 'empty', 320), /no text measured/);
+});
 
 async function navigate(tab, url, root) {
   await tab.send('Page.setFontSizes', { fontSizes: { standard: root, fixed: root * 13 / 16 } });

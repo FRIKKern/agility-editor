@@ -1,4 +1,4 @@
-// A heading filled from “title”, a field the draft no longer has, at 390 px: the canvas and Block
+// A heading filled from “title”, a field the draft no longer has, at 390 px in light and dark: the canvas and Block
 // content name the field in quotes, as Fill from a field does. Stop filling it, then Undo by keys: the block is bound
 // to the missing field again and the saved draft still has no such field. The canvas block's own edit note, its hover
 // and what a screen reader adds, names the field the same way. Set AGILITY_EVIDENCE_DIR for the shots.
@@ -42,40 +42,44 @@ test('a missing field is named in quotes, and Undo of Stop filling leaves it mis
   };
   const { section } = await draft();
   section.blocks.find(({ id }) => id === 'h1').binding = { field: 'title' };
-  await send('Page.navigate', { url: 'about:blank' });
-  const metrics = { width: 390, height: 844, deviceScaleFactor: 1, mobile: false };
-  await send('Emulation.setDeviceMetricsOverride', metrics);
-  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
-  // Filled from Title, then a save from elsewhere drops the field and keeps the binding.
-  await put([{ name: 'title', title: 'Title', type: 'string' }]);
-  await put([]);
-  assert.equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
-  await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
-    && !!customElements.get('ui-select')`);
-  await evaluate(`${EDITOR}.select(['h1'])`);
-  await wait(`!!document.querySelector('${LINE}')?.textContent`);
-  assert.deepEqual(await evaluate(SHOWN), EVERY, 'canvas, Block content, the panel');
-  await evaluate(`document.querySelector('[data-block-id=h1]').scrollIntoView({ block: 'start' })`);
-  await saveEvidence(tab, 'missing-words-390-light');
+  for (const scheme of ['light', 'dark']) {
+    await t.test(scheme, async () => {
+      await send('Page.navigate', { url: 'about:blank' });
+      const metrics = { width: 390, height: 844, deviceScaleFactor: 1, mobile: false };
+      await send('Emulation.setDeviceMetricsOverride', metrics);
+      await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
+      // Filled from Title, then a save from elsewhere drops the field and keeps the binding.
+      await put([{ name: 'title', title: 'Title', type: 'string' }]);
+      await put([]);
+      assert.equal((await send('Page.navigate', { url: server.url })).errorText, undefined);
+      await wait(`document.readyState === 'complete' && ${EDITOR}?.readOnly === false
+        && !!customElements.get('ui-select')`);
+      await evaluate(`${EDITOR}.select(['h1'])`);
+      await wait(`!!document.querySelector('${LINE}')?.textContent`);
+      assert.deepEqual(await evaluate(SHOWN), EVERY, 'canvas, Block content, the panel');
+      await evaluate(`document.querySelector('[data-block-id=h1]').scrollIntoView({ block: 'start' })`);
+      await saveEvidence(tab, `missing-words-390-${scheme}`);
 
-  // Stop filling by keyboard, then Undo by keys: back to the missing field, and no field is made for it.
-  // From the line that names the field, Tab passes Add field back and reaches Stop filling.
-  await evaluate(`document.querySelector('${LINE}').focus()`);
-  await press('Tab');
-  await press('Tab');
-  await wait(is(STOP));
-  assert.deepEqual(await evaluate(SEEN), [true, true, true], 'Stop filling this block, with its ring');
-  await press('Enter');
-  await wait(`!${EDITOR}.section.blocks.find(({ id }) => id === 'h1').binding && ${EDITOR}.readOnly === false`);
-  assert.equal((await draft()).section.blocks.find(({ id }) => id === 'h1').binding, undefined);
-  await press('z', MOD);
-  await wait(`document.querySelector('${LINE}').textContent === ${JSON.stringify(GONE)}
-    && ${EDITOR}.readOnly === false`);
-  const saved = await draft();
-  assert.deepEqual([saved.section.blocks.find(({ id }) => id === 'h1').binding, saved.fields],
-    [{ field: 'title' }, []], 'the saved draft is as it was: bound, and the field still missing');
-  assert.equal(await evaluate(`${EDITOR}.redoTitle()`), 'Redo Stopped filling from “title”');
-  assert.deepEqual(await evaluate(SHOWN), EVERY, 'and every place says so again');
-  await evaluate(`document.querySelector('${LINE}').scrollIntoView({ block: 'center' })`);
-  await saveEvidence(tab, 'undo-stop-filling-390-light');
+      // Stop filling by keyboard, then Undo by keys: back to the missing field, and no field is made for it.
+      // From the line that names the field, Tab passes Add field back and reaches Stop filling.
+      await evaluate(`document.querySelector('${LINE}').focus()`);
+      await press('Tab');
+      await press('Tab');
+      await wait(is(STOP));
+      assert.deepEqual(await evaluate(SEEN), [true, true, true], 'Stop filling this block, with its ring');
+      await press('Enter');
+      await wait(`!${EDITOR}.section.blocks.find(({ id }) => id === 'h1').binding && ${EDITOR}.readOnly === false`);
+      assert.equal((await draft()).section.blocks.find(({ id }) => id === 'h1').binding, undefined);
+      await press('z', MOD);
+      await wait(`document.querySelector('${LINE}').textContent === ${JSON.stringify(GONE)}
+        && ${EDITOR}.readOnly === false`);
+      const saved = await draft();
+      assert.deepEqual([saved.section.blocks.find(({ id }) => id === 'h1').binding, saved.fields],
+        [{ field: 'title' }, []], 'the saved draft is as it was: bound, and the field still missing');
+      assert.equal(await evaluate(`${EDITOR}.redoTitle()`), 'Redo Stopped filling from “title”');
+      assert.deepEqual(await evaluate(SHOWN), EVERY, 'and every place says so again');
+      await evaluate(`document.querySelector('${LINE}').scrollIntoView({ block: 'center' })`);
+      await saveEvidence(tab, `undo-stop-filling-390-${scheme}`);
+    });
+  }
 });

@@ -201,6 +201,49 @@ test('a save with a return path while editing outside Terminal leaves its scroll
   equal(p.pre.scrollTop, LINE, 'ending the visit does not turn a save into a new request');
 });
 
+test('a row added above a checklist moves the marker without pulling the reader back', () => {
+  const p = mount();
+  const kit = { id: 'kit', type: 'list', task: true, items: ['Map', 'Water'] };
+  const draw = text => p.sync({ selectedBlockId: 'kit', selectedItem: 1, previousIds: ['above'],
+    section: { id: 'trip', blocks: [...blocks, { id: 'above', type: 'paragraph', text }, kit] } });
+  draw('Trail');
+  const row = Number(p.pre.dataset.focusLine);
+  assertShown(p);
+  p.pre.scrollTop = LINE;
+  p.pre.dispatchEvent(new Event('wheel'));
+  draw('Trail '.repeat(15));
+  equal(Number(p.pre.dataset.focusLine), row + 1);
+  equal(p.pre.scrollTop, LINE);
+});
+
+test('only an offered width changes the rendered frame', () => {
+  const p = mount();
+  p.sync({ section });
+  for (const [width, fits] of [[100, 100], [120, 120], [90, 120], [80, 80]]) {
+    p.columns(String(width));
+    const style = p.pre.getAttribute('style');
+    match(style, /^max-block-size: 24lh; overflow: auto; background: /);
+    match(style, new RegExp(`font-size: clamp\\(0\\.625rem, .* / ${fits} / .*1rem\\);`));
+    // Each end's cover scrolls with the text (local); the shades under them stay at the frame's edges.
+    equal(p.pre.getAttribute('style').match(/no-repeat local, /g)?.length, 2, 'a shade at each edge');
+    ok(p.pre.textContent.split('\n').every((line) => line.length === fits), 'the frame text uses the offered width');
+  }
+});
+
+test('the audit reports horizontal scrolling at the current width', () => {
+  const p = mount();
+  const status = p.element.querySelector('[role="status"]');
+  p.pre.clientWidth = 400;
+  p.pre.scrollWidth = 480;
+  p.sync({ section });
+  equal(status.textContent, 'Keyboard order looks good. Scroll sideways to see all 80 characters.');
+  p.columns('120');
+  equal(status.textContent, 'Keyboard order looks good. Scroll sideways to see all 120 characters.');
+  p.pre.clientWidth = 800;
+  p.sync({ section });
+  equal(status.textContent, 'Keyboard order looks good. Terminal layout looks good.');
+});
+
 test('a short checklist has room below its border and a tall one starts at the first line when it can', () => {
   const p = mount();
   const show = count => {

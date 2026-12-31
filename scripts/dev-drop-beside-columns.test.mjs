@@ -16,37 +16,39 @@ const CAPTURES = process.env.AGILITY_EVIDENCE_DIR;
 /** What is carried, and the block whose top it is held at: it goes above that one. */
 const DROPS = /** @type {const} */ ([['button', 'quote'], ['button', 'c0p'], ['quote', 'c0p'], ['quote', 'title']]);
 
-test(`past a row of columns a block lands where it was shown, 1440 px`, {
-  skip: !findChrome(), timeout: 180000,
-}, async (t) => {
-  const port = await freePort(), server = await startDevServer(0);
-  let pid, tab;
-  t.after(async () => {
-    try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+for (const width of [1440, 390]) {
+  test(`past a row of columns a block lands where it was shown, ${width} px`, {
+    skip: !findChrome(), timeout: 180000,
+  }, async (t) => {
+    const port = await freePort(), server = await startDevServer(0);
+    let pid, tab;
+    t.after(async () => {
+      try { await tab?.close(); } finally { await stopOwnedChrome(port, pid); await server.close(); }
+    });
+    pid = await startTestChrome(t, port);
+    tab = await openTab(port);
+    const { open, block, carry, draft, wait } = dropper(tab, server.url);
+    const shot = async (/** @type {string} */ name) => {
+      if (!CAPTURES) return;
+      await mkdir(CAPTURES, { recursive: true });
+      const { data } = await tab.send('Page.captureScreenshot', { format: 'png' });
+      await writeFile(join(CAPTURES, `columns-${name}.png`), Buffer.from(data, 'base64'));
+    };
+    const places = async () => (await draft()).section.layout.frames[width === 390 ? 'compact' : 'wide'].places;
+    for (const [id, at] of DROPS) {
+      const name = `${id} above ${at}`, file = `${width}-${id}-${at}`;
+      await open(width, 4600, 16, true, columnsPage(3));
+      const before = await places(), { x, y } = await block(at), held = await carry(id, { x, y });
+      ok(held.shown, `${name}: a dashed box`);
+      await shot(`carried-${file}`);
+      await held.let();
+      await wait(`document.querySelector('bp-agility').readOnly === false && !document.querySelector('${GHOST}')`);
+      const landed = await block(id), { shown } = held;
+      await shot(`landed-${file}`);
+      t.diagnostic(`${name}: ${Math.round(landed.y + landed.scroll - shown.y - shown.scroll)} px from the box`);
+      notDeepEqual(await places(), before, `${name}: it moved`);
+      for (const side of ['x', 'w', 'h']) ok(Math.abs(landed[side] - shown[side]) <= 1, `${name}: ${side}`);
+      ok(Math.abs(landed.y + landed.scroll - shown.y - shown.scroll) <= 1, `${name}: where the box stood`);
+    }
   });
-  pid = await startTestChrome(t, port);
-  tab = await openTab(port);
-  const { open, block, carry, draft, wait } = dropper(tab, server.url);
-  const shot = async (/** @type {string} */ name) => {
-    if (!CAPTURES) return;
-    await mkdir(CAPTURES, { recursive: true });
-    const { data } = await tab.send('Page.captureScreenshot', { format: 'png' });
-    await writeFile(join(CAPTURES, `columns-${name}.png`), Buffer.from(data, 'base64'));
-  };
-  const places = async () => (await draft()).section.layout.frames.wide.places;
-  for (const [id, at] of DROPS) {
-    const name = `${id} above ${at}`, file = `1440-${id}-${at}`;
-    await open(1440, 4600, 16, true, columnsPage(3));
-    const before = await places(), { x, y } = await block(at), held = await carry(id, { x, y });
-    ok(held.shown, `${name}: a dashed box`);
-    await shot(`carried-${file}`);
-    await held.let();
-    await wait(`document.querySelector('bp-agility').readOnly === false && !document.querySelector('${GHOST}')`);
-    const landed = await block(id), { shown } = held;
-    await shot(`landed-${file}`);
-    t.diagnostic(`${name}: ${Math.round(landed.y + landed.scroll - shown.y - shown.scroll)} px from the box`);
-    notDeepEqual(await places(), before, `${name}: it moved`);
-    for (const side of ['x', 'w', 'h']) ok(Math.abs(landed[side] - shown[side]) <= 1, `${name}: ${side}`);
-    ok(Math.abs(landed.y + landed.scroll - shown.y - shown.scroll) <= 1, `${name}: where the box stood`);
-  }
-});
+}

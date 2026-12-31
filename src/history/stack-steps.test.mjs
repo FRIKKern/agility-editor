@@ -29,6 +29,15 @@ function apply(ops) {
   return edited.layout.frames.compact.places;
 }
 
+test('layer steps exchange neighboring z values, not adjacent children or rows', () => {
+  const places = apply(planLayerStep(section, 'compact', 'sky', 'forward'));
+  assert.deepEqual(places.leaf, { ...section.layout.frames.compact.places.leaf, z: 2 });
+  assert.equal(places.sky.z, 8);
+  assert.equal(places.hill.z, -1);
+  assert.deepEqual(planLayerStep(section, 'compact', 'hill', 'backward'), []);
+  assert.deepEqual(planLayerStep(section, 'compact', 'missing', 'forward'), []);
+});
+
 test('compact steps trade vertical slots, preserving gap, spans and metadata', () => {
   const places = apply(planCompactStep(section, 'leaf', 'up'));
   assert.deepEqual(places.leaf, { area: [1, 4, 5, 7], z: 8, focal: [0.4, 0.9] });

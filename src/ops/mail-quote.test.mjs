@@ -12,6 +12,7 @@ import { renderMailHtml, validateMailHtml } from './mail-render.js';
 const quote = (id, attribution) => ({ id, type: 'quote', content: { text: 'Good tools stay out of the way.',
   ...(attribution === undefined ? {} : { attribution }) } });
 const paragraph = (id) => ({ id, type: 'paragraph', content: { text: 'Plain words.' } });
+const callout = (id) => ({ id, type: 'callout', content: { title: 'Note', text: 'A detail.' } });
 const codes = (html, spec) => validateMailHtml(html, spec).findings.map(({ code }) => code);
 const spec = (...entries) => ({ entries: entries.map(([id, sourceType]) => ({ id, boundFieldRefs: [], sourceType })) });
 
@@ -20,6 +21,25 @@ test('a quote is a ruled, indented cell: its words slanted, then the attribution
   assert.ok(html.includes(`<td data-block-id="q"${QUOTE_CELL}><p${DESCRIPTION_STYLE} dir="auto">`
     + 'Good tools stay out of the way.</p><p dir="auto">— A designer</p></td>'), html);
   assert.deepEqual(codes(html, spec(['q', 'quote'])), []);
+});
+
+test('a quote with no attribution keeps its rule and draws no dash line', () => {
+  for (const attribution of [undefined, '', '   ']) {
+    const html = renderMailHtml([quote('q', attribution)]);
+    assert.ok(html.includes(`${QUOTE_CELL}><p${DESCRIPTION_STYLE} dir="auto">`
+      + 'Good tools stay out of the way.</p></td>'), html);
+    assert.ok(!html.includes('—'), `${JSON.stringify(attribution)}: no dash`);
+  }
+});
+
+test('two ruled cells in a row are kept apart, a quote pair as a callout pair is', () => {
+  const pair = renderMailHtml([quote('a', 'One'), quote('b', 'Two')]);
+  assert.ok(pair.includes(`</td></tr>${CALLOUT_GAP}<tr><td data-block-id="b"${QUOTE_CELL}>`), pair);
+  const mixed = renderMailHtml([callout('c'), quote('q', 'One'), paragraph('p')]);
+  assert.ok(mixed.includes(`</td></tr>${CALLOUT_GAP}<tr><td data-block-id="q"${QUOTE_CELL}>`), mixed);
+  assert.ok(mixed.includes('</td></tr><tr><td data-block-id="p">'), 'no gap before a plain paragraph');
+  assert.deepEqual(codes(pair), []);
+  assert.deepEqual(codes(mixed), []);
 });
 
 test('the grammar refuses a quote cell or a gap where they do not belong', () => {

@@ -31,7 +31,7 @@ const MEASURE = `(async () => {
   });
 })()`;
 
-test('/live gives a picture that fails room for its words at 320 and 1440', {
+test('/live gives a picture that fails room for its words at 320 and 1440, light and dark', {
   timeout: 120000, skip: !findChrome(),
 }, async (t) => {
   const port = await freePort();
@@ -50,7 +50,7 @@ test('/live gives a picture that fails room for its words at 320 and 1440', {
   equal(put.status, 200);
   for (const width of [320, 1440]) {
     await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
-    for (const theme of ['light']) {
+    for (const theme of ['light', 'dark']) {
       await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       const url = new URL('/live', server.url).href;
       equal((await send('Page.navigate', { url })).errorText, undefined);

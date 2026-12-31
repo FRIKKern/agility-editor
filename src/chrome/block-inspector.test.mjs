@@ -176,6 +176,21 @@ test('validates the heading and numeric level live and clears errors on revert',
   assert.ok(i.disabled());
 });
 
+test('requires Text, Alt text, Link text and Link URL', () => {
+  /** @type {[Block, string][]} */
+  const cases = [[paragraph, 'Text'], [figure, 'Alt text'], [action, 'Link text'],
+    [actionText, 'Link text'], [action, 'Link URL']];
+  for (const [block, label] of cases) {
+    const i = mount();
+    i.sync({ block });
+    i.edit(label, '');
+    assert.ok(i.disabled());
+    i.apply();
+    i.assertIssue(label, `${label} cannot be empty.`);
+    assert.deepEqual(i.calls, []);
+  }
+});
+
 test('validates an image URL as pasted, and says so once the author tries Apply, as Link URL does', () => {
   const i = mount();
   i.sync({ block: figure });

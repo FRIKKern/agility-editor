@@ -59,3 +59,17 @@ test('a text size changed while the editor is open calls for a new frame, once',
   assert.equal(calls, 2, 'back to the usual size');
   assert.equal(fit.frame(1440), 'wide');
 });
+
+test('a change in the editor width says so, once per width, and nothing else does', () => {
+  const { text, resize, nodes: [editor, ...nodes] } = room('16px');
+  Object.assign(editor, { clientWidth: 1440 });
+  /** @type {boolean[]} */ const calls = [];
+  canvasFit(editor, nodes, (resized) => { calls.push(resized); });
+  resize();
+  Object.assign(editor, { clientWidth: 390 });
+  resize();
+  resize();
+  text.size = '32px';
+  resize();
+  assert.deepEqual(calls, [true, false], 'the window narrowed, then only the text changed');
+});

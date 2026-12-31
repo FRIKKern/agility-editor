@@ -1,10 +1,18 @@
 // Terminal's stacking note is one note for the page, listing each group of side-by-side Web blocks that stacks.
-import { deepEqual } from 'node:assert/strict';
+import { deepEqual, equal } from 'node:assert/strict';
 import { test } from 'node:test';
+import { richLetterSection } from '../../test-support/rich-letter-page.mjs';
 import { webStackGroups } from '../ops/web-placement-loss.js';
 import { STACKED, surfaceParity } from './surface-parity-checks.js';
 
 const STACK = 'Web placement becomes a single-column stack.';
+
+test('Terminal says once for the page which groups stack, never pinned to one block', () => {
+  const { tui } = surfaceParity(richLetterSection(), 80);
+  deepEqual(tui.differences.filter(({ message }) => message === STACKED || message === STACK), [{ message: STACKED,
+    groups: [['read', 'also'], ['pic', 'plots'], ['m1', 'm2', 'm3'], ['specs', 'past']] }]);
+  equal(tui.differences.filter(({ groups }) => groups).every(({ blockId }) => blockId === undefined), true);
+});
 
 test('a group joins every block that shares rows with another, and a group held as columns is not listed', () => {
   const placed = (/** @type {Record<string, number[]>} */ areas) => ({ type: 'section', id: 's',
