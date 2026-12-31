@@ -5,6 +5,7 @@ import { readHeadings } from '../model/heading-sizes.js';
 export { setHeadings } from '../canvas/lead.js';
 import { createNewPage } from '../model/new-page.js';
 import { migrateSection } from '../model/migrate-section.js';
+import { fieldCopyError } from '../model/saved-fields.js';
 
 const TOKEN = 'the name of a token, such as token:row.m or token:gap.m', FRAME = 'an object with cols and places';
 /** What each part of a section should be. */
@@ -89,6 +90,13 @@ export const nextTask = () => new Promise(done => {
 export function refuseSecond(container) {
   if (holdsEditor(container))
     throw new Error('This container already holds an editor. Call `app.destroy()` on that one first.');
+}
+
+/** Refuses fields the editor can't copy, before anything of the open page is replaced.
+ * @param {{ fields?: unknown }} draft */
+export function checkCopy({ fields }) {
+  const why = fieldCopyError(fields);
+  if (why) throw new Error(why);
 }
 
 /** Where a section can't be read, up to three places, and what should be there. @param {unknown} section */

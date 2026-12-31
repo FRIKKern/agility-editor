@@ -79,7 +79,7 @@ export function wholeFields(read, saving = false) {
       } catch (error) {
         // A stored page can't hold a loop, so only a limit can cost it something it has.
         if (saving && error === STOP)
-          throw new Error('This editor can’t copy all the field data. Check its size and nesting.');
+          throw new Error('This editor can’t copy all the field data. It is too big, or its lists go too deep.');
         left = room;
         if (inner) apply(mapSet, copied, [given, null]);
       }

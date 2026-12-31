@@ -42,6 +42,22 @@ test('a refused reopen leaves the author’s edit and the old revision in place'
   assert.equal(server.posts().length, 0);
 });
 
+test('a refused reopen without a store keeps the author’s edit and the fields', async t => {
+  const app = await mount({ fields: [field([]), { ...field(['Stay']), name: 'next' }] });
+  t.after(() => app.destroy());
+  app.editor.fields[0].options.push(deep);
+  await app.save();
+  assert.ok(app.editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Mine' } }));
+  await assert.rejects(app.reopen({ discard: true }), refused);
+  assert.equal(app.editor.section.blocks.find(({ id }) => id === 'p1').text, 'Mine');
+  assert.equal(app.dirty, true);
+  assert.ok(app.editor.undo());
+  assert.ok(app.editor.redo());
+  const { fields } = await app.save();
+  assert.deepEqual(fields.map(({ name }) => name), ['lead', 'next']);
+  assert.deepEqual(fields[1].options, ['Stay']);
+});
+
 test('a page opens when the app’s own options point back to themselves', async t => {
   const options = [];
   options.push(options);
