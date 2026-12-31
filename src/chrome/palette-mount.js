@@ -53,6 +53,7 @@ export function addedSaid({ label, state, blockIds }) {
 /**
  * Lays the palette out as three groups of compact rows with no bullets, under the filter and its status line: the
  * basics and the columns as a wrapping row of buttons each, the layouts each a title over its description and button.
+ * Each block's drawing stands before its name.
  * Structure only, inline, so layout.css keeps its budget; colour and type stay with the tokens and BarkUI. Nothing the
  * filter hides takes a display, which would beat its hidden attribute.
  * @param {HTMLElement} panel
@@ -70,10 +71,16 @@ function compact(panel) {
     const row = part.dataset.group !== 'layouts';
     heading.style.cssText = 'margin: 0 0 0.5rem; font-size: inherit; color: var(--ui-foreground)';
     list.style.cssText = `${bare}; display: ${row ? 'flex; flex-wrap: wrap' : 'grid; gap: 0.75rem'}`;
-    if (row) continue;
     for (const item of Array.from(list.children)) {
+      if (row) {
+        // the drawing sits a little nearer the edge than words do, and "Three columns" wraps at 200 % text
+        const slot = /** @type {HTMLElement} */ (item.children[0].children[0]);
+        slot.style.cssText = 'gap: calc(var(--ui-spacing) * 1.5); padding-inline-start: calc(var(--ui-spacing) * 2.5);'
+          + ' white-space: normal; text-align: start; height: auto; min-height: calc(var(--ui-spacing) * 9)';
+        continue;
+      }
       const [title, summary, add] = /** @type {HTMLElement[]} */ (Array.from(item.children));
-      title.style.cssText = 'margin: 0; font-size: inherit';
+      title.style.cssText = 'display: flex; align-items: center; gap: 0.5rem; margin: 0; font-size: inherit';
       summary.style.cssText = 'margin: 0.25rem 0';
       // "Add Callout card" wraps rather than hold the popover wider than a 320px window at 200 % text
       const slot = /** @type {HTMLElement | undefined} */ (add?.children[0]);
@@ -108,8 +115,9 @@ export function mount({ doc, editor, nav, say, onBusy }) {
   content.id = `agility-block-palette-${++mounts}`;
   for (const [name, value] of Object.entries(PLACEMENT)) content.setAttribute(name, value);
   // and no wider than the window less 16px each side, padding and all: at 200 % text on a 320px phone it ran 57px
-  // past the edge, held there by UI SDK's 10rem least width
-  content.style.cssText = 'box-sizing: border-box; min-inline-size: 0; max-inline-size: calc(100vw - 32px)';
+  // past the edge, held there by UI SDK's 10rem least width. Nor wider than 27rem, so it has
+  // room to end at the edge of the trigger, which a Mac's narrower letters bring nearer: the basics take two lines
+  content.style.cssText = 'box-sizing: border-box; min-inline-size: 0; max-inline-size: min(100vw - 32px, 27rem)';
   const title = doc.createElement('ui-popover-title');
   title.textContent = 'Add a block';
   panel.removeAttribute('aria-label');

@@ -1,5 +1,6 @@
 import { instantiateTemplate, listBlockTemplates } from '../core/block-templates.js';
 import { OpRefused } from '../ops/place.js';
+import { blockDrawing } from './block-drawings.js';
 import { createChromeButton } from './button.js';
 
 /** @typedef {Parameters<typeof instantiateTemplate>[1]} TemplateState */
@@ -108,14 +109,17 @@ export function createBlockPalette(doc, { onInsert, refresh: read }) {
     const item = doc.createElement('li');
     item.dataset.templateId = id;
     const add = createChromeButton(doc, `Add ${title}`, () => insert(id, title));
+    const drawing = blockDrawing(doc, id);
     const owner = groups.find(({ name }) => name === (SIDE.includes(id) ? 'side' : group)) ?? groups[2];
     if (owner !== groups[2]) {
       // one word on the button; its name still says what it does
       add.slot.textContent = title;
+      if (drawing) add.slot.prepend(drawing);
       item.append(add.host);
     } else {
       const heading = doc.createElement('h4');
       heading.textContent = title;
+      if (drawing) heading.prepend(drawing);
       const summary = doc.createElement('p');
       summary.textContent = description;
       item.append(heading, summary, add.host);

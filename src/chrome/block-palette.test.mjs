@@ -34,6 +34,9 @@ class MockElement extends EventTarget {
   /** @param {MockElement[]} nodes */
   append(...nodes) { this.children.push(...nodes); }
 
+  /** @param {MockElement[]} nodes */
+  prepend(...nodes) { this.children.unshift(...nodes); }
+
   /** @returns {MockElement[]} */
   descendants() { return this.children.flatMap((child) => [child, ...child.descendants()]); }
 }
@@ -42,7 +45,7 @@ function mount() {
   const doc = {
     createElement: (tag) => new MockElement(tag),
     createElementNS(namespace, tag) {
-      assert.equal(namespace, 'http://www.w3.org/1999/xhtml');
+      assert.equal(namespace, tag === 'input' ? 'http://www.w3.org/1999/xhtml' : 'http://www.w3.org/2000/svg');
       return new MockElement(tag);
     },
   };
