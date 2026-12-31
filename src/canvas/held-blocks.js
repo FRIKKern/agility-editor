@@ -8,15 +8,14 @@
 // 107. A grid that is an article ends right under its last words, so the hand lost it here on every short page.
 // The pointer alone says where it lands (article-flow.js).
 import { dragAxis } from '../core/gesture/drag-axis.js';
+import { pageShown } from './composing.js';
 import { letPageStand } from './drop-in-sight.js';
 import { endFlight, endFlights, flightOf, takeOff } from './flights.js';
 import { isCalm } from './motion.js';
 import { PAPER } from './prose.js';
 import { whenAnswered } from './when-answered.js';
 
-/** `flight`: what it was on when it was seen, and `rest`: the place it was on its way to.
- * @typedef {{ left: number, top: number, right: number, bottom: number, flight?: import('./flights.js').Flight,
- *   rest?: Edges }} Edges */
+/** @typedef {{ left: number, top: number, right: number, bottom: number, carried?: boolean }} Edges */
 /** The air on the sheet round the words, in px. `BESIDE`: how much of a level line is seen beside it, `RIM`: and how
  * near the window's edge that may come. `PAST`: how much of an upright line is seen above it and below. */
 const SIDE = 16, ABOVE = 12, BESIDE = 24, RIM = 4, PAST = 12;
@@ -49,32 +48,33 @@ function sheetFor(words, at, box, node) {
 
 /** The blocks go from where they were seen to where they are now, all as one. All are read before any is moved, so the
  * page is laid out once. @param {HTMLElement} canvas @param {Map<string, Edges>} was @param {Set<string>} held */
-export function slide(canvas, was, held) {
+export function slide(canvas, was, held, late = false) {
   const { innerHeight = 0 } = canvas.ownerDocument.defaultView ?? {};
-  // One that was still on its way goes on from where it was seen.
   endFlights(canvas);
   if (isCalm(canvas.ownerDocument)) return;
   const moves = blocksOf(canvas).flatMap((node) => {
-    const then = was.get(idOf(node)), content = contentOf(node), to = boxOf(content);
-    // An app took its time, and one that was on its way has landed since: it goes on from its place, as the others do.
-    const landed = then?.flight?.landed, from = landed ? then?.rest : then;
-    const box = boxOf(node);
-    if (!from || !to || !box || !content.animate) return [];
+    const from = was.get(idOf(node));
+    // A quick answer continues the earlier flight. After a wait it stands at its place, without paper.
+    if (!from || (late && from.carried !== undefined)) return [];
+    const content = contentOf(node), to = boxOf(content), box = boxOf(node);
+    if (!to || !box || !content.animate) return [];
     const x = from.left - to.left, y = from.top - to.top;
     const seen = [from, to].some(({ top, bottom }) => bottom > 0 && top < innerHeight);
-    const carried = held.has(idOf(node)) || (!landed && then?.flight?.carried === true);
+    const carried = held.has(idOf(node)) || from.carried === true;
     return seen && Math.hypot(x, y) >= 1 ? [{ node, content, box, to, x, y, carried }] : [];
   });
   for (const { node, content, box, to, x, y, carried } of moves) {
     const sheet = carried && isWords(content) ? sheetFor(content, to, box, node) : undefined;
-    takeOff(node, content, x, y, carried, { to, box }, sheet);
+    takeOff(node, content, x, y, carried, sheet);
   }
 }
 
-/** Where each block is seen, and where it is going. @param {HTMLElement} canvas @returns {Map<string, Edges>} */
+/** Where each block is seen. During a flight `carried` is true for a card and false for a neighbour.
+ * @param {HTMLElement} canvas @returns {Map<string, Edges>} */
 export const seen = (canvas) => new Map(blocksOf(canvas).flatMap((node) => {
   const box = boxOf(contentOf(node)), flight = flightOf(node);
-  return box ? [[idOf(node), Object.assign(box, { flight, rest: flight?.rest() })]] : [];
+  if (box && flight) box.carried = flight.carried;
+  return box ? [[idOf(node), box]] : [];
 }));
 
 /** A picture of `node` where it is seen, in `layer`. @param {HTMLElement} layer @param {HTMLElement} node */
@@ -109,6 +109,7 @@ function picture(layer, node) {
 /** Takes `nodes` in the hand. @param {HTMLElement} canvas @param {HTMLElement[]} nodes @param {boolean} copy they stay
  * where they are, and what is let go is new */
 export function holdBlocks(canvas, nodes, copy) {
+  const page = pageShown(canvas);
   const win = canvas.ownerDocument.defaultView, grid = canvas.getBoundingClientRect(), held = new Set(nodes.map(idOf));
   // One that was on its way is at its place, and there is one paper under its words.
   nodes.forEach((node) => endFlight(node));
@@ -157,10 +158,11 @@ export function holdBlocks(canvas, nodes, copy) {
     show(true);
   }
 
-  /** From where they were seen to where they are. @param {Map<string, Edges>} was */
-  function land(was) {
+  /** @param {Map<string, Edges>} was @param {boolean} late */
+  function land(was, late) {
     const carried = copies.map((each) => boxOf(contentOf(each)));
     release();
+    if (page !== pageShown(canvas)) return;
     if (!copy) nodes.forEach((node, i) => { if (carried[i]) was.set(idOf(node), carried[i]); });
     else {
       // The ones that were taken never left. The new ones come from the hand, in the same order.
@@ -168,7 +170,7 @@ export function holdBlocks(canvas, nodes, copy) {
       const fresh = blocksOf(canvas).filter((node) => !was.has(idOf(node)));
       fresh.forEach((node, i) => { if (carried[i]) { was.set(idOf(node), carried[i]); held.add(idOf(node)); } });
     }
-    slide(canvas, was, held);
+    slide(canvas, was, held, late);
   }
 
   return {
@@ -195,7 +197,7 @@ export function holdBlocks(canvas, nodes, copy) {
     letGo(store, waits) {
       const was = seen(canvas), landed = store && letPageStand(canvas);
       store?.();
-      stopWaiting = whenAnswered(canvas, nodes[0], store && waits, () => { land(was); landed?.(); });
+      stopWaiting = whenAnswered(canvas, nodes[0], store && waits, (late) => { land(was, late); landed?.(); });
     },
     release,
   };

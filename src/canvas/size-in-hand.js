@@ -4,6 +4,7 @@
 // else moves until it is let go. Its words break as they will, and a picture keeps its shape: its height comes from its
 // width. Only what is seen: nothing here is stored.
 import { articleFlow } from './article-order.js';
+import { pageShown } from './composing.js';
 import { endFlight } from './flights.js';
 import { seen, slide } from './held-blocks.js';
 import { isCalm, MOTION } from './motion.js';
@@ -52,6 +53,7 @@ function settle(node, was) {
 /** Takes an edge or a corner of `node` in the hand. @param {HTMLElement} canvas @param {HTMLElement} node
  * @param {string} dir which one */
 function holdSize(canvas, node, dir) {
+  const page = pageShown(canvas);
   const win = canvas.ownerDocument.defaultView, id = node.dataset?.blockId ?? '';
   // Dropped just now, it is at its place at once.
   endFlight(node);
@@ -110,13 +112,13 @@ function holdSize(canvas, node, dir) {
       // Until the app has answered it stays as it was let go.
       const again = !!(store && last && node.isConnected && waits?.());
       if (again) draw(floor);
-      stopWaiting = whenAnswered(canvas, node, store && waits, () => {
+      stopWaiting = whenAnswered(canvas, node, store && waits, (late) => {
         // Else it was itself again above, and may have got a new place since, by a key for one.
         if (again) release();
-        if (isCalm(canvas.ownerDocument)) return;
+        if (page !== pageShown(canvas) || isCalm(canvas.ownerDocument)) return;
         // As it is seen: at the foot of the page the shorter page has scrolled up by itself, and that isn't done twice.
         const shorter = end - canvas.getBoundingClientRect().bottom;
-        slide(canvas, was, new Set());
+        slide(canvas, was, new Set(), late);
         // What stands after the page comes up with its last words. At once, and they would glide over it.
         if (shorter >= 1) {
           canvas.animate?.([{ marginBottom: `${shorter}px` }, { marginBottom: '0px' }],

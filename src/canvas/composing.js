@@ -8,6 +8,9 @@ export const COMPOSING = 'data-composing';
 /** @type {WeakMap<HTMLElement, number>} the page each canvas shows */ const shown = new WeakMap();
 /** @type {WeakSet<Element>} */ const waiting = new WeakSet();
 
+/** Stable through edits and redraws. A replacement has its own number. @param {HTMLElement} canvas */
+export const pageShown = (canvas) => shown.get(canvas);
+
 /** Marks `box` while a letter is composed in it. @param {HTMLElement} box */
 export function markComposing(box) {
   box.addEventListener('compositionstart', () => box.setAttribute(COMPOSING, ''));
@@ -18,7 +21,7 @@ export function markComposing(box) {
  * the text belongs to the one before. Somebody else's step gives the same page.
  * @param {HTMLElement} canvas @param {number} page @param {() => void} again */
 export function drawingWaits(canvas, page, again) {
-  const box = shown.get(canvas) === page ? canvas.querySelector(`[${COMPOSING}]`) : null;
+  const box = pageShown(canvas) === page ? canvas.querySelector(`[${COMPOSING}]`) : null;
   shown.set(canvas, page);
   if (!box) return false;
   if (!waiting.has(box)) {
