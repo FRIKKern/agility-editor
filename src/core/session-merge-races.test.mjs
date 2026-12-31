@@ -105,6 +105,8 @@ test('equal relations keep their own identity, and a place its own view never ha
 });
 
 const key = (/** @type {unknown} */ relation) => JSON.stringify(sortKeys(relation));
+/** @param {() => number} rnd @param {any[]} list */
+const pick = (rnd, list) => list[Math.floor(rnd() * list.length)];
 /** @param {number} seed */
 function random(seed) {
   let t = seed >>> 0;
@@ -192,4 +194,27 @@ test('pin null with places keeps the frame pinned, so a place over it replaces n
   assert.deepEqual(checkRestores(keep, trace('b', [[2, placeCompact('img', [3, 2, 6, 9])]])).restores, []);
   const { restores } = checkRestores(keep, trace('b', [[2, pin('b', { places: boxes(1) })]]));
   assert.deepEqual(restores.map(({ restoreOp }) => restoreOp?.places), [boxes()]);
+});
+
+test('random pin, unpin and place races: every restore applies and is exact', () => {
+  const rnd = random(61216);
+  let restores = 0;
+  for (let run = 0; run < 40; run += 1) {
+    const [a, b] = ['a', 'b'].map((name) => {
+      const ops = [];
+      for (let k = 0, lamport = 0; k < 2 + Math.floor(rnd() * 4); k += 1) {
+        lamport += 1 + Math.floor(rnd() * 2);
+        const row = 1 + Math.floor(rnd() * 5), col = 1 + Math.floor(rnd() * 6);
+        ops.push([lamport, pick(rnd, [
+          () => pin(name, { places: boxes(Math.floor(rnd() * 3)) }), () => pin(name, {}), unpin,
+          () => placeCompact(pick(rnd, ['h1', 'img', 'txt']), [row, col, row + 1, col + 2]),
+        ])()]);
+      }
+      const session = createSession(draft(), schema());
+      return /** @type {[number, object][]} */ (ops).filter(([, op], k) =>
+        session.applyUserOp(op, { ifRev: session.getSnapshot().rev, rev: `${name}${k}` }).ok);
+    }).map((ops, k) => trace(k ? 'b' : 'a', ops));
+    restores += checkRestores(a, b).restores.length;
+  }
+  assert.ok(restores > 40, `the races replace writes (${restores} restores)`);
 });

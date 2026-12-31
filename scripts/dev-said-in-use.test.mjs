@@ -69,7 +69,7 @@ for (const width of [1440, 390]) {
     equal(await a.evaluate('document.activeElement === document.body'), false, 'the focus goes on to something');
   });
 
-  if (width === 390) the('no button that is covered can be reached', async a => {
+  the('no button that is covered can be reached', async a => {
     a.server.answer({ change: (/** @type {any} */ draft) => { draft.toFix = toFix; } });
     await a.write('p1');
     const go = query('[data-slot=agility-go-to-fix] [data-slot=button]');
@@ -139,6 +139,16 @@ for (const width of [1440, 390]) {
     await a.rest();
     await a.shot('retry-not-kept');
     equal(await a.seen(PAGE), true);
+  });
+
+  the('a picture that was not added is said whole, dot in its name and all', async a => {
+    await a.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+    await a.evaluate(`import('/src/chrome/picture-page.js').then(({ replacedWords }) => {
+      ${PAGE}.textContent = replacedWords('harbour-view.jpg'); return true; })`);
+    const drawn = () => a.evaluate(`${PAGE}.dataset.said ?? ${PAGE}.textContent`);
+    await until(drawn, Boolean);
+    await a.react(200);
+    match(await drawn(), /^“harbour-view\.jpg” was not added/);
   });
 
   the('a new page takes away what the bar’s Undo said of the one before', async a => {

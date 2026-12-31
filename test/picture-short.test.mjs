@@ -24,11 +24,11 @@ function bar(width = 410) {
 
 const formats = 'Choose a PNG, JPEG, GIF, WebP or AVIF file.';
 const svg = 'SVG files can’t be added from your computer. ' + formats;
-for (const width of [410]) test(`dropping an SVG in a bar of ${width} px`, async t => {
+for (const width of [410, 1000]) test(`dropping an SVG in a bar of ${width} px`, async t => {
   const me = pictures(t, await own(t, [], { section: startPage() })), says = bar(width);
   const icon = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="5"/></svg>';
   ok(await me.drop('p1', new view.File([icon], 'map.svg', { type: 'image/svg+xml' }), 0));
-  says(svg, 'SVG not added. Choose a PNG or JPEG.');
+  says(svg, width === 410 ? 'SVG not added. Choose a PNG or JPEG.' : undefined);
 });
 
 test('a file the page can’t show can still be an image', async t => {
@@ -36,6 +36,12 @@ test('a file the page can’t show can still be an image', async t => {
   const bitmap = new view.File(['P1\n1 1\n1\n'], 'dot.pbm', { type: 'image/x-portable-bitmap' });
   ok(await me.drop('p1', bitmap, 0));
   says('“dot.pbm” is not an image the page can show. ' + formats, '“dot.pbm” can’t be added.');
+});
+
+test('the bar names the text file it couldn’t add', async t => {
+  const me = pictures(t, await own(t, [], { section: startPage() })), says = bar();
+  ok(await me.drop('p1', new view.File(['Notes'], 'notes.txt', { type: 'text/plain' }), 0));
+  says('“notes.txt” is not an image the page can show. ' + formats, '“notes.txt” can’t be added.');
 });
 
 test('a photo loses detail before the page is full', async t => {
@@ -90,6 +96,45 @@ function closedBar(editor) {
   const draw = mountLineSaid({ editor, panel, closed: () => true, open() {} });
   const says = bar();
   return { panel, draw, says };
+}
+
+for (const refused of [true, false]) {
+  const why = refused ? 'the editor refused it' : 'the picture here changed while it was made ready';
+  test(`a pasted picture needs no file to choose again when ${why}`, async t => {
+    const me = await story(t, EMPTY, { late: refused }), { editor } = me;
+    const { panel, draw, says } = closedBar(editor);
+    const opening = Promise.withResolvers(), finish = Promise.withResolvers();
+    t.mock.method(view.Image.prototype, 'decode', () => { opening.resolve(); return finish.promise; });
+    const paste = Object.assign(new view.Event('paste', { bubbles: true, cancelable: true }), {
+      clipboardData: { types: ['Files'], files: [file('image.png', PIXEL)], getData: () => '' },
+    });
+    view.document.activeElement.dispatchEvent(paste);
+    ok(paste.defaultPrevented);
+    await opening.promise;
+    deepEqual(me.given, ['img']);
+    const full = `The image was not added: ${why}. Choose it again.`;
+    const told = new Promise(done => {
+      const watch = new view.MutationObserver(() => {
+        if (me.panel().includes(full)) { watch.disconnect(); done(); }
+      });
+      watch.observe(panel, { subtree: true, childList: true, attributes: true });
+    });
+    if (!refused) ok(editor.apply({ op: 'patch-block', id: 'img', set: { src: '/other.png', alt: 'A pier' } }));
+    finish.resolve();
+    if (refused) {
+      await quiet();
+      await me.answer(true, 0);
+    }
+    await told;
+    if (refused) {
+      // A successful step clears the editor error that covers the picture message.
+      ok(editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'New' } }));
+      await me.answer(false, 0);
+    }
+    await me.settle();
+    draw();
+    says(full, 'Not added. Try again.');
+  });
 }
 
 for (const textFirst of [false, true]) test(`two files named scan, ${textFirst ? 'text' : 'bitmap'} first`, async t => {

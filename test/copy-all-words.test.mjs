@@ -179,3 +179,11 @@ test('the page is as it was, and only the form has words: Copy is there for them
   await settled();
   equal(p.byId('copy-edit').hidden, true);
 });
+
+test('Load says how to keep the words that aren’t applied', async (t) => {
+  const p = await conflict(t);
+  await p.target();
+  await p.press(p.byId('load-newer'));
+  equal(p.question(), 'Your unsaved edit and words you haven’t applied will be lost. '
+    + 'Press Copy my edit first to keep your words.');
+});

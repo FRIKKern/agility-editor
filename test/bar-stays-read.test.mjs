@@ -43,6 +43,21 @@ for (const [where, way] of Object.entries(ALL)) {
       deepEqual(heard.filter((each) => /Somebody/.test(each)), [], 'it isn’t read out again');
       await me.settle();
     });
+
+  test(`${where}: a letter is not written, and the author clicks a text: the bar says it still`, async (t) => {
+    const me = await page(t, way);
+    await me.click('p1');
+    ok(me.editor.apply({ op: 'remove-block', id: 'p1' }, 'Deleted'));
+    await me.settle();
+    await me.key('q');
+    equal(me.note(), `“q” ${OPEN}`);
+    await later();
+    const heard = hears(t);
+    await me.click('h1');
+    equal(me.open(), 'h1');
+    deepEqual([me.note(), me.seen().includes(`“q” ${WAS}`)], [`“q” ${WAS}`, true]);
+    deepEqual(heard.filter((each) => /q/.test(each)), []);
+  });
 }
 
 /** The start page, with a picture that a press only chooses. @param {any} t */
@@ -81,6 +96,30 @@ test('once it is read it goes by itself, and the next text says how it ends', as
     await me.key('Enter');
     match(me.note(), /^Esc or Ctrl\+Enter saves/);
   } finally { t.mock.timers.reset(); }
+});
+
+test('it was read before the click: it goes at the click, as ever', async (t) => {
+  const me = await page(t, own);
+  await taken(me);
+  reads(t);
+  await me.click('p1');
+  match(me.note(), /^Esc or Ctrl\+Enter saves/);
+});
+
+test('it came while the author looked at another window: the time counts from when they are back', async (t) => {
+  const me = await page(t, own);
+  let state = 'hidden';
+  Object.defineProperty(doc, 'visibilityState', { configurable: true, get: () => state });
+  t.after(() => { Reflect.deleteProperty(doc, 'visibilityState'); });
+  await taken(me);
+  reads(t);
+  state = 'visible';
+  doc.dispatchEvent(new view.Event('visibilitychange'));
+  await me.click('p1');
+  equal(me.note(), THERE);
+  t.mock.timers.tick(9000);
+  await me.click('h1');
+  doesNotMatch(me.note(), /Somebody/);
 });
 
 test('it goes as soon as it isn’t true: changed again, undone, the block deleted, another page', async (t) => {

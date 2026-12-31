@@ -167,6 +167,18 @@ test('a failed Reopen leaves the save that was waiting', async (t) => {
   assert.equal(status.textContent, HEAD + 'Saved');
 });
 
+test('a failed Reopen gives a reason once', async (t) => {
+  const { get, status, editor, state, write, lose } = await paper(t);
+  lose();
+  write('Words to keep');
+  await state('error');
+  editor.undo();
+  get('#reopen').click();
+  await pause(50);
+  assert.equal(status.textContent, NOT_SAVED.trim() + ' Could not reopen the page.\n'
+    + 'Could not reach Barkpark. Check your connection and try again.');
+});
+
 test('Reopen waits while an open box holds words, also after an unconfirmed save', async (t) => {
   const { get, editor, state, press, type, write, lose } = await paper(t);
   lose();

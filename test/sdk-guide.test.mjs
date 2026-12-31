@@ -166,6 +166,25 @@ test('it happens twice: both of the author’s versions stand there, and leaving
   assert.equal(asks(), false);
 });
 
+test('an app that copies first, as the guide once said, is still handed what was written after the copy', async (t) => {
+  const { app, write } = await conflict(t);
+  const { section, fields, values } = app.editor, copy = structuredClone({ section, fields, values });
+  write('Mine one. And a new sentence.');
+  const { discarded } = await app.reopen({ discard: true });
+  assert.doesNotMatch(JSON.stringify(copy), /new sentence/);
+  assert.match(JSON.stringify(discarded), /And a new sentence\./);
+});
+
+test('what an editor hands over is taken back as it is, also a page that an app may not give', async (t) => {
+  const { app, besideIt } = await conflict(t);
+  app.editor.fields = /** @type {any} */ ([{ name: 'later', title: 'Later', type: 'a-type-from-later' }]);
+  const { discarded } = await app.reopen({ discard: true });
+  Object.assign(discarded, { fields: [{ name: 'later', title: 'Later', type: 'a-type-from-later' }] });
+  const mine = await mountAgilityEditor(besideIt, discarded);
+  assert.match(besideIt.textContent ?? '', /Mine one\./);
+  mine.destroy();
+});
+
 test('the page is left as the sample leaves it, and nothing asks any more', async (t) => {
   const { app, host, close, asks } = await conflict(t);
   close();
@@ -190,6 +209,20 @@ test('in one column the keys never lay a block over another; a row typed under L
   /** @type {HTMLElement} */ (host.querySelector('ui-button[aria-label="Apply layout"] [data-slot=button]')).click();
   assert.deepEqual(areas(), ['1,5,2,21', '1,5,2,21']);
   assert.match(host.querySelector('[data-slot=agility-place-said]')?.textContent ?? '', /^Covers /);
+});
+
+test('a form that can’t be applied, with a text box beside it: both stay, and nothing is opened', async (t) => {
+  const { app, host, besideIt, openTheirs, open, type } = await conflict(t);
+  app.editor.select(['p1']);
+  /** @type {HTMLElement} */ (host.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]')).click();
+  const form = /** @type {HTMLTextAreaElement} */ (host.querySelector('[role=group] textarea'));
+  type(form, '');
+  const field = open('h1');
+  type(field, 'In the box');
+  await assert.rejects(openTheirs(), /Apply or cancel the paragraph edit first\./);
+  await pause(5);
+  assert.deepEqual([form, field].map((each) => host.contains(each) && each.value), ['', 'In the box']);
+  assert.equal(besideIt.children.length, 0, 'the place is taken away again');
 });
 
 test('without a place for the author’s version, their page stands', async (t) => {
@@ -256,6 +289,16 @@ test('an answer that never comes: at the time limit the author’s page stands, 
   assert.match(words(host), /Mine one\./);
   assert.equal(besideIt.children.length, 0);
   assert.equal((await app.save().catch((error) => error)).name, 'DraftConflict', 'the next request is let through');
+});
+
+test('a plain reopen is as before: a text box with nothing written in it doesn’t stop it', async (t) => {
+  const app = await mountAgilityEditor(box(t), { barkpark: service().options });
+  t.after(app.destroy);
+  app.editor.focusBlock('p1');
+  app.editor.querySelector('[data-block-id=p1]')?.dispatchEvent(
+    new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  assert.ok(app.editor.querySelector('[data-slot=agility-text]'));
+  assert.equal('discarded' in await app.reopen(), false);
 });
 
 test('the author writes on in the box they had open as they said yes: it stays, and so does every letter', async (t) => {

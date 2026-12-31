@@ -537,3 +537,51 @@ test('Layout numbers stay when the block gets another place, and are named when 
   assert.match(me.shown(), /^“The lamp.*” was deleted, so numbers .* are gone: Row empty, Column span 9\.$/);
   await me.settle();
 });
+
+test('Layout numbers never go into a page that takes the old one’s place', async (t) => {
+  const me = await page(t);
+  await me.open('p2');
+  await me.type(' Earlier.');
+  await me.key('Escape');
+  me.fail('conflict');
+  await me.answer();
+  await me.choose('p1');
+  await me.press('Layout');
+  await me.write('colSpan', '10');
+  me.fail('');
+  await me.renew();
+  await me.choose('p1');
+  assert.equal(span(me.editor), 16);
+  assert.equal(me.field('colSpan').value, '16');
+  await me.settle();
+  assert.equal(me.stored().layout.frames.wide.places.p1.area[3], 21);
+});
+
+test('in an app the same holds for Layout numbers', async (t) => {
+  const me = await WAYS['an app'](t), { editor } = me;
+  const [first, other] = editor.section.blocks.map((/** @type {any} */ block) => block.id);
+  const box = () => /** @type {any} */ (doc.querySelector('[data-slot=agility-place-inspector] [name=colSpan]'));
+  const write = async (/** @type {string} */ value) => {
+    box().focus();
+    box().value = value;
+    box().dispatchEvent(new view.Event('input', { bubbles: true }));
+    await quiet();
+  };
+  const choose = async (/** @type {string} */ id) => { editor.focusBlock(id); await quiet(); };
+  await choose(first);
+  const was = Number(box().value);
+  await write(String(was - 1));
+  await choose(other);
+  await choose(first);
+  assert.equal(Number(box().value), was - 1);
+  await write('0');
+  me.undo();
+  await quiet();
+  assert.equal(box().value, '0');
+  assert.match(editor.textContent, /Undo waits\. /);
+  await write(String(was - 1));
+  me.undo();
+  await quiet();
+  assert.equal(Number(box().value), was);
+  await me.settle();
+});

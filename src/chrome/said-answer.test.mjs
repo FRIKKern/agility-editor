@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { createM1Page } from '../model/m1-page.js';
 import { picturePage, replacedWords } from './picture-page.js';
-import { putSaid, sayIn } from './said-place.js';
+import { putSaid, sayIn, saidPlace, stopSaid } from './said-place.js';
 import { HISTORY_NOT_KEPT } from './standalone-history.js';
 import { mountReset } from './standalone-reset.js';
 import { createSaveState, ON_ITS_WAY } from './standalone-save-state.js';
@@ -174,4 +174,40 @@ test('Reset on a page that is already the first one is answered each time', asyn
     await pause(80);
   }
   deepEqual(heard, [words, words]);
+});
+
+test('an editor that is taken down says nothing more, and speaks again when it is put back', async t => {
+  const { window, doc, editor, aloud } = open(t), home = editor.parentElement, live = new Set();
+  const frames = [];
+  Object.assign(window, { requestAnimationFrame: run => frames.push(run), cancelAnimationFrame: id => {
+    frames[id - 1] = undefined;
+  } });
+  window.ResizeObserver = class {
+    constructor(run) { this.run = run; }
+    observe() { live.add(this); this.run(); }
+    disconnect() { live.delete(this); }
+  };
+  stopSaid(editor);
+  const note = doc.createElement('p');
+  ok(putSaid(editor, [note], 'answer'));
+  sayIn(note, 'Moved to block 2 of 4.');
+  deepEqual([live.size, frames.filter(Boolean).length], [1, 1]);
+  editor.remove();
+  stopSaid(editor);
+  await pause(80);
+  deepEqual([live.size, frames.filter(Boolean).length, aloud.childElementCount], [0, 0, 0]);
+  sayIn(note, 'Moved to block 3 of 4.');
+  await pause(80);
+  equal(aloud.childElementCount, 0, 'nor what is said while it is away');
+  // Nobody follows what is written in it either.
+  const { parentElement: box } = note;
+  note.textContent = '';
+  await pause(5);
+  equal(box.hidden, false);
+  home.append(editor);
+  saidPlace(editor);
+  equal(box.hidden, true);
+  sayIn(note, 'Moved to block 4 of 4.');
+  await pause(80);
+  equal(aloud.textContent, 'Moved to block 4 of 4.');
 });

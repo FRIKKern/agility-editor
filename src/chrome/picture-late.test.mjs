@@ -46,6 +46,16 @@ test('a description being typed goes in without the spaces around it, and stays 
   assert.deepEqual([field('alt').value, field('alt').selectionStart], ['  Harbour at ', 9]);
 });
 
+test('the note about an old caption goes as soon as another is begun', async () => {
+  const i = mount(), { write, offers } = panel(i);
+  await i.open(await i.choose(picture(1)));
+  assert.deepEqual(offers(), ['Use the old description', 'Keep caption', 'Remove caption']);
+  write('caption', 'At s');
+  assert.deepEqual(offers(), ['Use the old description']);
+  write('caption', START[0].caption);
+  assert.deepEqual(offers(), ['Use the old description', 'Keep caption', 'Remove caption']);
+});
+
 test('pressing Use a web address stops the photo on its way, before a letter is typed', async () => {
   const i = mount(), { press, at } = panel(i);
   i.set(START.map((block) => block.id === 'img' ? { ...block, src: url(picture(9)) } : block));

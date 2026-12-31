@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { availableFrames, effectiveFrame, resolvePlaces } from '../canvas/grid.js';
 import { createController } from './controller.js';
+import { startServer } from './chrome-harness.mjs';
 
 const ALT_RIGHT = { key: 'ArrowRight', altKey: true };
 const tap = (ctrl, ev) => {
@@ -150,6 +151,25 @@ test('stale async acceptance or rejection after setSection(s2) is ignored', asyn
   assert.equal(events.filter((e) => e.name === 'error').length, 0);
 });
 
+test('apply() deep-snapshots ops so caller mutations while pending cannot diverge', async () => {
+  const { ctrl, events } = makeHarness();
+  ctrl.setSection(TWO_FRAME);
+  /** @type {(v: any) => void} */ let resolveAccept = () => {};
+  /** @type {any[]} */ let submitted = [];
+  ctrl.accept = (ops) => { submitted = ops; return new Promise((res) => { resolveAccept = res; }); };
+
+  /** @type {any} */ const op = { op: 'place', frame: 'wide', id: 'h1', area: [1, 3, 5, 17] };
+  ctrl.apply(op);
+  op.area[1] = 4;
+  op.area[3] = 18;
+  submitted[0].area[1] = 5;
+  resolveAccept({ rev: '11' });
+  await flush();
+
+  assert.deepEqual(ctrl.section.layout.frames.wide.places.h1.area, [1, 3, 5, 17]);
+  assert.deepEqual(events.filter((e) => e.name === 'ops')[0].detail.ops[0].area, [1, 3, 5, 17]);
+});
+
 test('re-entrant setSection during focus or bp-agility:select aborts stale ops emission', async () => {
   /** @type {{ name: string, detail: any }[]} */ const events = [];
   let swapOnFocus = false, swapOnSelect = false;
@@ -260,4 +280,17 @@ test('a rejected group drop leaves no step, and a retry records the selection at
   assert.deepEqual(ctrl.selected, ids);
   assert.deepEqual(ctrl.section, TWO_FRAME);
   assert.equal(ctrl.undo(), false);
+});
+
+test('seam 5: browser harness serves chrome strictly via @barkpark/barkui paths', async () => {
+  const srv = await startServer();
+  try {
+    const html = await (await fetch(srv.url)).text();
+    for (const p of ['/barkui/tokens.css', '/barkui/css/base.css', '/barkui/parts/button/part.css',
+      '/barkui/parts/segmented-control/part.css', '/barkui/parts/toolbar/part.css', '/barkui/boot.js']) {
+      assert.ok(html.includes(p), `missing ${p}`);
+    }
+    const urls = [...html.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(urls.length > 0 && urls.every((u) => u.startsWith('/barkui/') || u.startsWith('/src/')));
+  } finally { await srv.close(); }
 });

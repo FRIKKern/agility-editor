@@ -87,6 +87,17 @@ test('a selection or address refusal still explains what to fix and leaves the a
   equal(shown().querySelector('em, a'), null);
 });
 
+test('taking back italics after another edit still gives the old words warning', t => {
+  const { editor, mark, note, shown } = editing(t);
+  mark('Italic', 0, 3);
+  ok(editor.apply({ op: 'patch-block', id: 'p1', set: { text: 'Their words' } }, 'Changed elsewhere'));
+  equal(note.textContent, 'The paragraph has changed. Applying this puts these words in its place.');
+  equal(mark('Italic', 0, 3),
+    'The paragraph has changed. These are its old words, and they won’t take the place of the new ones.');
+  equal(shown().querySelector('em'), null);
+  equal(shown().textContent, words);
+});
+
 const gone = word => `You pressed Cancel, so words you hadn’t applied there are gone: ${word}.`;
 
 async function cancelled(t, word) {

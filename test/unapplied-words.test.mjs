@@ -8,6 +8,8 @@ import { resolvePlaces } from '../src/canvas/grid.js';
 import { keptFields } from '../src/chrome/binding-kept.js';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { mountBlockInspector } from '../src/chrome/block-inspector-row.js';
+import { formGone } from '../src/chrome/inspector-notice.js';
+import { shortOf } from '../src/chrome/said-fit.js';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 
 const doc = view.document;
@@ -92,6 +94,19 @@ test('a half-written Field name is there again after another block was chosen', 
   assert.equal(me.input('Field name').value, 'summ');
 });
 
+test('a half-written Field name is there again when Undo went to another block', async (t) => {
+  const me = await page(t);
+  me.editor.apply({ op: 'patch-block', id: 'p2', set: { text: 'Changed' } }, 'Edited');
+  await quiet();
+  await me.choose('p1');
+  await me.write('Field name', 'summ');
+  me.undo();
+  await quiet();
+  await me.choose('p1');
+  assert.equal(me.input('Field name').value, 'summ');
+  await me.settle();
+});
+
 test('a half-written Field name stays when Undo changes its own block', async (t) => {
   const me = await page(t);
   await me.choose('p1');
@@ -104,6 +119,24 @@ test('a half-written Field name stays when Undo changes its own block', async (t
   await me.settle();
 });
 
+test('a half-written Field title goes the same way as the name', async (t) => {
+  const me = await page(t);
+  await me.choose('p1');
+  await me.write('Field title', 'Summ');
+  await me.choose('p2');
+  await me.choose('p1');
+  assert.equal(me.input('Field title').value, 'Summ');
+});
+
+test('a half-written Field name is named when its block is deleted', async (t) => {
+  const me = await page(t);
+  await me.choose('p1');
+  await me.write('Field name', 'summ');
+  await me.removes('p1');
+  assert.equal(me.has('p1'), false);
+  assert.match(me.shown(), /“One” was deleted, so words you hadn’t applied there are gone: summ/);
+});
+
 // Layout (row 41).
 
 /** @param {Me} me @param {string} value */
@@ -112,21 +145,33 @@ async function number(me, value) {
   await me.press('Layout');
   await me.write('Row', value);
 }
-test('Row 30 stays in its field when somebody else moves the block', async (t) => {
-  const me = await page(t);
-  await number(me, '30');
-  await me.moves('p2', [11, 5, 13, 21]);
-  assert.equal(me.row('p2'), 11, 'the step is in the page');
-  assert.equal(me.input('Row').value, '30');
-  assert.ok(me.warns(), 'leaving asks');
-});
+for (const value of ['30', '0']) {
+  test(`Row ${value} stays in its field when somebody else moves the block`, async (t) => {
+    const me = await page(t);
+    await number(me, value);
+    await me.moves('p2', [11, 5, 13, 21]);
+    assert.equal(me.row('p2'), 11, 'the step is in the page');
+    assert.equal(me.input('Row').value, value);
+    assert.ok(me.warns(), 'leaving asks');
+  });
 
-test('Row 30 is named when somebody else deletes the block', async (t) => {
-  const me = await page(t);
+  test(`Row ${value} is named when somebody else deletes the block`, async (t) => {
+    const me = await page(t);
+    await number(me, value);
+    await me.removes('p2');
+    assert.equal(me.has('p2'), false);
+    assert.match(me.shown(), new RegExp(`“Two” was deleted, so numbers you hadn’t applied are gone: Row ${value}\\.`));
+  });
+}
+
+test('Row 30 stays in its field when somebody else deletes another block, and this one moves up', async (t) => {
+  const me = await page(t, { article: true, compactOrder: 'article' });
   await number(me, '30');
-  await me.removes('p2');
-  assert.equal(me.has('p2'), false);
-  assert.match(me.shown(), /“Two” was deleted, so numbers you hadn’t applied are gone: Row 30\./);
+  const was = me.input('Row').value;
+  await me.removes('p1');
+  t.diagnostic(`p1 there: ${me.has('p1')}; the field: ${was} and then ${me.input('Row').value}`);
+  assert.equal(me.has('p1'), false);
+  assert.equal(me.input('Row').value, '30');
 });
 
 test('the number that is typed stays, and the others show the block’s new place', async (t) => {
@@ -134,6 +179,16 @@ test('the number that is typed stays, and the others show the block’s new plac
   await number(me, '30');
   await me.moves('p2', [11, 5, 13, 15]);
   assert.deepEqual([me.input('Row').value, me.input('Column span').value], ['30', '10']);
+});
+
+test('an app moves the block: Row 30 stays in its field', async (t) => {
+  const me = await page(t);
+  await number(me, '30');
+  me.editor.apply({ op: 'place', section: 's1', frame: 'wide', id: 'p2', area: [11, 5, 13, 21] }, 'Moved');
+  await quiet();
+  t.diagnostic(`the bar: ${me.shown()}`);
+  assert.equal(me.input('Row').value, '30');
+  await me.settle();
 });
 
 // "Edit paragraph" (row 42).
@@ -145,6 +200,14 @@ async function address(me) {
   await me.press('Edit paragraph');
   await me.write('Link URL', LINK);
 }
+
+test('an address typed alone in Edit paragraph is named when somebody else deletes the paragraph', async (t) => {
+  const me = await page(t);
+  await address(me);
+  await me.removes('p2');
+  assert.equal(me.has('p2'), false);
+  assert.equal(me.shown().trim(), `The paragraph was deleted, so words you hadn’t applied there are gone: ${LINK}`);
+});
 
 test('an address that is data is never put in the bar when somebody else deletes the paragraph', async (t) => {
   const me = await page(t), DATA = 'data:image/png;base64,iVBORw0KGgo=';
@@ -161,6 +224,14 @@ test('an address and new words in Edit paragraph are both named when somebody el
   await me.removes('p2');
   assert.equal(me.shown().trim(),
     `The paragraph was deleted, so words you hadn’t applied there are gone: Two and more … ${LINK}`);
+});
+
+test('an address stands alone when the text beside it has only spaces, and the paragraph is deleted', async (t) => {
+  const me = await page(t);
+  await address(me);
+  await me.write('Paragraph text', '  ');
+  await me.removes('p2');
+  assert.equal(me.shown().trim(), `The paragraph was deleted, so words you hadn’t applied there are gone: ${LINK}`);
 });
 
 test('an address typed alone in Edit paragraph is named when an app deletes the paragraph', async (t) => {
@@ -374,6 +445,19 @@ test('a number that takes the place of somebody else’s says so, when another b
   await me.settle();
 });
 
+test('a number that closes up to where somebody else’s change put the block replaced nothing', async (t) => {
+  const me = await page(t, { article: true, compactOrder: 'article' });
+  await me.choose('p3');
+  await me.press('Layout');
+  await me.write('Row', '30');
+  await me.removes('p1');
+  assert.deepEqual([me.row('p3'), me.input('Row').value], [5, '30']);
+  await me.choose('h1');
+  assert.equal(me.row('p3'), 5, 'the empty rows closed');
+  assert.doesNotMatch(me.shown(), /replaced/);
+  await me.settle();
+});
+
 /** Field name “summ” goes with its block, and a number takes the place of somebody else's change. */
 const GONE = /“Three” was deleted, so words you hadn’t applied there are gone: summ/, TOOK = /You replaced a change\./;
 for (const first of ['gone', 'replaced']) {
@@ -421,6 +505,26 @@ test('words and then a number replace a change: once Undo has taken the number, 
     assert.doesNotMatch(me.shown(), /replaced/);
     await me.settle();
   });
+
+test('a number says nothing of a change to another number', async (t) => {
+  const me = await page(t);
+  await number(me, '30');
+  await me.moves('p2', [5, 5, 7, 15]);
+  await me.press('Apply layout');
+  const [, left, , right] = me.editor.section.layout.frames.wide.places.p2.area;
+  assert.deepEqual([left, right], [5, 15], 'their width stays');
+  assert.doesNotMatch(me.shown(), /replaced/);
+  await me.settle();
+});
+
+test('a number under Layout goes with the page that is replaced, and none goes in', async (t) => {
+  const me = await page(t);
+  await number(me, '30');
+  await me.renew();
+  await me.choose('p2');
+  assert.deepEqual([me.input('Row').value, me.row('p2')], ['5', 5]);
+  assert.doesNotMatch(me.shown(), /numbers/);
+});
 
 test('Pin frame keeps a number that is typed, and Reset to derived layout takes it and names it', async (t) => {
   const me = await page(t);
@@ -483,4 +587,10 @@ test('an address that Apply link has used isn’t named', async (t) => {
   await me.removes('p2');
   assert.match(me.shown(), /words you hadn’t applied there are gone: Two\./);
   assert.ok(!me.shown().includes(LINK));
+});
+
+test('an address stands last, without a full stop, for a paragraph that is changed and in few words too', () => {
+  const said = formGone(`Two and more … ${LINK}`, false, LINK);
+  assert.equal(said, `The paragraph was changed, so words you hadn’t applied there are gone: Two and more … ${LINK}`);
+  assert.equal(shortOf(said), `The paragraph was changed. Gone: Two and more … ${LINK}`);
 });

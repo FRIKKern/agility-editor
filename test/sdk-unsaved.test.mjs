@@ -31,6 +31,40 @@ async function mount(t) {
   return { app, get, key, type, press, open };
 }
 
+test('unsaved is false after destroy, and nothing listens any more', async (t) => {
+  const { app, get, type, open } = await mount(t);
+  type(open('p1'), 'Half a sentence');
+  assert.equal(app.unsaved, true);
+  const root = get('[data-slot=agility-workspace]');
+  app.destroy();
+  assert.equal(app.unsaved, false);
+  let told = 0;
+  app.editor.addEventListener('bp-agility:unsaved', () => { told += 1; });
+  const box = document.createElement('textarea');
+  box.dataset.slot = 'agility-text';
+  root.append(box);
+  type(box, 'Later');
+  await null;
+  assert.equal(told, 0);
+  assert.equal(app.unsaved, false);
+});
+
+test('unsaved is false right after a box closes, and Reopen works straight away', async (t) => {
+  const { app, get, type, press, open } = await mount(t);
+  app.editor.select(['p1']);
+  press('Edit paragraph');
+  type(get('textarea[aria-label="Paragraph text"]'), 'Half a sentence');
+  assert.equal(app.unsaved, true);
+  press('Cancel paragraph');
+  assert.equal(app.unsaved, false);
+  await app.reopen();
+  type(open('p1'), 'Half a sentence');
+  await assert.rejects(app.reopen(), /Save your changes/);
+  await app.reopen({ discard: true });
+  assert.equal(app.unsaved, false);
+  await app.reopen();
+});
+
 test('a cleared caption the canvas refused is still unsaved', async (t) => {
   const { app, get, type, open } = await mount(t);
   type(open('img'), '');

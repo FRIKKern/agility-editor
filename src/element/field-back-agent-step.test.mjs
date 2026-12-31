@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  addBack, document, heldMoves, lost, mountBindingPanel, open, settle, steps,
+  addBack, document, heldMoves, lost, mountBindingPanel, open, openApp, settle, steps,
 } from '../../test-support/field-back-page.mjs';
 
 test('Undo takes the field out again and Redo brings it back', async () => {
@@ -11,6 +11,15 @@ test('Undo takes the field out again and Redo brings it back', async () => {
   assert.deepEqual(page.fields(), ['intro']);
   assert.deepEqual(await page.take('undo'), []);
   assert.deepEqual(await page.take('redo'), ['intro']);
+});
+
+test('Undo of an agent’s step leaves the field that was added back before it', async () => {
+  const page = await open();
+  await page.agent('Words from Bot');
+  assert.deepEqual([await page.take('undo'), page.text()], [['intro'], 'Return to the top']);
+  assert.deepEqual(await page.take('undo'), []);
+  assert.deepEqual([await page.take('redo'), page.text()], [['intro'], 'Return to the top']);
+  assert.deepEqual([await page.take('redo'), page.text()], [['intro'], 'Words from Bot']);
 });
 
 test('held moves are one step, and the Undo after theirs takes the field out', async () => {
@@ -77,6 +86,21 @@ test('a step with the same name, or the same op, takes no field along', async ()
     assert.deepEqual(await page.take('undo'), ['intro'], label);
     assert.deepEqual(await page.take('redo'), ['intro'], label);
   }
+});
+
+test('in an app, the field follows its own step past held moves and a step of the app’s', async () => {
+  const { app, saved } = await openApp();
+  await addBack(app.editor, 'h1', 'intro');
+  await heldMoves(app.editor, 'p1');
+  app.editor.apply(/** @type {any} */ ({ op: 'patch-block', id: 'a1', set: { label: 'From the app' } }),
+    'Added field “intro” back');
+  /** @type {string[][]} */ const seen = [];
+  for (const side of /** @type {const} */ (['undo', 'undo', 'undo', 'redo', 'redo', 'redo'])) {
+    assert.equal(app[side](), true);
+    await settle();
+    seen.push(await saved());
+  }
+  assert.deepEqual(seen, [['intro'], ['intro'], [], ['intro'], ['intro'], ['intro']]);
 });
 
 test('Redo brings back all of the field, also what the editor doesn’t use', () => {

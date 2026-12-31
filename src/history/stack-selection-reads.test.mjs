@@ -28,6 +28,22 @@ function hostile() {
 /** @param {any} before @param {any} after */
 const entry = (before, after) => ({ label: 'one', actor: PERSON, text: false, before, after, ops: [-1] });
 
+test('restoreSnapshot refuses a hostile selection in an entry before either stack changes', () => {
+  const { list, seen } = hostile();
+  const h = createStack({ apply });
+  h.gesture(0, 'kept', [5]);
+  for (const bad of list) {
+    assert.throws(() => h.restoreSnapshot({ undo: [entry(bad, null)], redo: [] }), HistoryError);
+    assert.throws(() => h.restoreSnapshot({ undo: [], redo: [entry(null, bad)] }), HistoryError);
+    assert.deepEqual(h.names('undo'), ['kept']);
+    assert.deepEqual(h.names('redo'), []);
+  }
+  assert.equal(seen.getter, 0);
+  const proto = Object.assign(Object.create({ ids: ['forged'] }), { section: 's1' });
+  assert.throws(() => h.restoreSnapshot({ undo: [entry(proto, null)], redo: [] }), HistoryError);
+  assert.equal(h.undo(5)?.label, 'kept');
+});
+
 test('a restored selection is a copy: undo and redo bring back own data, never the caller’s object', () => {
   const before = { section: 's1', ids: ['a'] };
   const h = createStack({ apply });
@@ -72,4 +88,17 @@ test('begin, gesture, select and typing refuse a hostile selection before anythi
   }
   assert.equal(h.isOpen(), false);
   assert.equal(seen.getter, 0);
+});
+
+test('restoreSnapshot replaces both stacks whole, even with a list too long to spread', () => {
+  const h = createStack({ apply });
+  h.gesture(0, 'kept', [5]);
+  const redo = Array.from({ length: 150_000 }, () => entry(null, null));
+  h.restoreSnapshot({ undo: [entry(SEL, SEL)], redo });
+  assert.equal(h.steps('undo').length, 1);
+  assert.equal(h.steps('redo').length, 150_000);
+  const back = h.checkpoint();
+  h.restoreSnapshot({ undo: [], redo: [] });
+  back();
+  assert.equal(h.steps('redo').length, 150_000);
 });

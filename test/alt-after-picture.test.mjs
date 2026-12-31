@@ -4,6 +4,8 @@
 import { deepEqual, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { startPage } from '../scripts/lib/start-page.mjs';
+import { READY } from '../src/chrome/picture-said.js';
+import { NO_DESCRIPTION } from '../src/chrome/picture-words.js';
 import { EMPTY, field, SRC, story } from '../test-support/first-picture-app.mjs';
 import { quiet, view } from '../test-support/held-saves.mjs';
 
@@ -11,6 +13,8 @@ const PICTURE = { ...EMPTY, src: SRC }, PIER = { ...PICTURE, alt: 'A pier' };
 // Written out here (src/chrome/first-alt.js), so that these tests also run, and fail, on a version without that file.
 const ALT_NOT_IN = 'The alt text isn’t in the page. The words are still here. Press Enter in the field to try again.';
 const ALT_NEVER = 'The alt text was not added: this block can’t be changed that way here. The words are still here.';
+/** What the panel asks of a picture without an alt text. */
+const NO_WORDS = `${NO_DESCRIPTION}Use the old description`;
 const LEFT = /^Your edit to Block content on “Image” wasn’t applied\. .* Select the block to return to it\.$/;
 const alt = () => field('alt').value;
 /** What the panel says of words left with another block. */
@@ -93,6 +97,17 @@ test('it goes in where another block was chosen while the file was read', async 
   await me.settle();
 });
 
+test('a first caption beside it goes in with it, in one step', async (t) => {
+  const me = await story(t, { id: 'img', type: 'figure', src: '/old.png' });
+  ok(me.editor.apply({ op: 'patch-block', id: 'img', set: { alt: 'A pier', caption: 'At dawn' } }));
+  await quiet();
+  deepEqual([me.now().alt, me.now().caption, me.sent.length], ['A pier', 'At dawn', 1]);
+  me.undo();
+  await quiet();
+  deepEqual([me.now(), me.stored()], [{ id: 'img', type: 'figure', src: '/old.png', alt: '', caption: '' }, me.now()]);
+  await me.settle();
+});
+
 test('emptied before it is sent, nothing is sent; emptied after, Escape puts it back', async (t) => {
   const me = await chosen(t);
   await wrote(me, '');
@@ -103,6 +118,22 @@ test('emptied before it is sent, nothing is sent; emptied after, Escape puts it 
   await me.press('Escape');
   deepEqual([me.now(), alt(), me.sent.length, me.errors], [PIER, 'A pier', 2, []]);
   await me.settle();
+});
+
+test('a picture that has an alt text, and a page without contract 0.2, are as before', async (t) => {
+  const me = await story(t, { ...PIER, alt: 'A boat' });
+  await me.write('alt', 'A pier');
+  await me.leave('alt');
+  me.undo();
+  await quiet();
+  deepEqual([me.now().alt, me.sent], ['A boat', [{ alt: 'A pier' }, { alt: 'A boat' }]]);
+  await me.settle();
+  const other = await chosen(t, { contract: '' });
+  await wrote(other);
+  deepEqual(other.now(), PIER);
+  await other.undid();
+  deepEqual([other.now(), other.errors], [PICTURE, []], 'the key is taken away there');
+  await other.settle();
 });
 
 test('while the page is locked the words stay, and go in afterwards', async (t) => {
@@ -193,6 +224,17 @@ test('a late no when the block was left and chosen again: the words are back, un
     equal(me.stored().alt, newer || 'A pier');
     await me.settle();
   }
+});
+
+test('a late yes when another block is chosen: it is in, and nothing is said', async (t) => {
+  const me = await chosen(t, { late: true });
+  await me.write('alt', 'A pier');
+  await me.choose('p1');
+  await me.answer();
+  deepEqual([me.now(), me.left()], [PIER, '']);
+  await me.choose('img');
+  deepEqual([alt(), me.panel()], ['A pier', '']);
+  await me.settle();
 });
 
 const DROPS = /** @type {[string, (editor: any) => void][]} */ ([
@@ -402,4 +444,38 @@ test('a picture filled from a field, with a fallback, is refused too, and the pa
     deepEqual([alt(), me.panel()], ['A pier', ALT_NEVER]);
     await me.settle();
   }
+});
+
+test('a picture that waited for an open text is on its way until the app answers', async (t) => {
+  const me = await story(t, EMPTY, { late: true });
+  let writing = true;
+  const query = me.editor.querySelector;
+  me.editor.querySelector = (/** @type {string} */ what) =>
+    what.startsWith('[data-agility-unsaved]:not([data-block-type])') && writing ? view.document.body
+      : query.call(me.editor, what);
+  await me.bring('chosen');
+  equal(me.panel(), READY);
+  writing = false;
+  await me.later(300);
+  deepEqual([me.waits(), me.panel()], [1, 'Getting “shot.png” ready for the page…']);
+  await me.answer();
+  deepEqual([me.now().src, me.panel()], [SRC, NO_WORDS]);
+  await me.settle();
+});
+
+test('a late no to the picture of a block that is deleted then: Undo brings it back with nothing said', async (t) => {
+  const more = [{ ...EMPTY, id: 'two' }], me = await story(t, EMPTY, { late: true, more });
+  me.editor.focusBlock('two');
+  await quiet();
+  await me.bring('chosen');
+  match(me.panel(), /ready for the page/);
+  await me.answer(true, 0);
+  ok(me.editor.deleteBlock());
+  await me.answer();
+  me.undo();
+  await me.answer();
+  me.editor.focusBlock('two');
+  await quiet();
+  deepEqual([me.block('two'), me.panel()], [{ ...EMPTY, id: 'two' }, '']);
+  await me.settle();
 });

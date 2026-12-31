@@ -6,7 +6,7 @@ import test from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
 import { mountAgilityEditor } from '@agility/editor';
 import { service } from '../test-support/field-flow-service.mjs';
-import { document, Event, mountPanel, SEND, STEP } from '../test-support/publish-panel.mjs';
+import { document, Event, HTMLElement, mountPanel, MutationObserver, SEND, STEP } from '../test-support/publish-panel.mjs';
 
 const { KeyboardEvent } = document.defaultView;
 const NUMBERS = 'Apply the numbers you typed under Layout, or put the old ones back. Then publish.';
@@ -74,6 +74,17 @@ test('an edit and a number: the save takes the edit, and the number is what is l
   assert.deepEqual([app.dirty, app.typing, app.unsaved, told(), says()], [false, false, true, [true], NUMBERS],
     'it is told that the edit is saved, so that the next edit is told of too');
   await escape();
+  assert.deepEqual([app.unsaved, told(), says()], [false, [false], CHECK]);
+});
+
+test('an edit and a number: with the number gone, what is left is to save', async (t) => {
+  const { app, write, number, was, told, says } = await open(t);
+  await write('Mine');
+  await number('0');
+  told();
+  await number(was);
+  assert.deepEqual([app.unsaved, told(), says()], [true, [true], SAVE]);
+  await app.save();
   assert.deepEqual([app.unsaved, told(), says()], [false, [false], CHECK]);
 });
 
@@ -209,6 +220,22 @@ test('a number typed after the step before publishing: nobody is told to save it
   assert.equal(app.publishLanded, true);
 });
 
+test('a number and a lock after the step before publishing: nobody is told to save, or to apply it', async (t) => {
+  const it = await open(t), { app, says } = it;
+  await it.press(STEP);
+  await numberMeanwhile(it, () => { app.editor.readOnly = true; });
+  assert.equal(says(), `The version you published is public. What you have written since isn’t. ${LOCKED}`);
+});
+
+test('a review that is out of date, and a number: the panel names the number, not a save', async (t) => {
+  const it = await open(t), { says, server } = it;
+  await it.press(STEP);
+  server.state.minutes += 31;
+  await numberMeanwhile(it);
+  assert.equal(says(), 'Nothing was published. The page changed, or more than 30 minutes went by. '
+    + `Look it over again, then publish. ${NUMBERS}`);
+});
+
 test('on a locked page nobody can apply the number: that is said, and it still counts', async (t) => {
   const { app, write, number, refused } = await open(t);
   await write('Mine');
@@ -249,4 +276,28 @@ for (const [what, go] of GONE) test(`a number that can’t be used, and ${what}:
   await go(it);
   await pause(5);
   assert.deepEqual([it.app.unsaved, it.told().at(-1)], [false, false]);
+});
+
+test('nothing is left behind after destroy', async (t) => {
+  /** @type {any[]} */ const watching = [];
+  const { observe, disconnect } = MutationObserver.prototype;
+  t.mock.method(MutationObserver.prototype, 'observe', function (/** @type {any[]} */ ...how) {
+    if (how[1].attributeFilter?.join() === 'data-changed') watching.push(this);
+    return observe.apply(this, /** @type {any} */ (how));
+  });
+  t.mock.method(MutationObserver.prototype, 'disconnect', function () {
+    if (watching.includes(this)) watching.splice(watching.indexOf(this), 1);
+    return disconnect.call(this);
+  });
+  const { app, number, span, told } = await open(t), field = span().closest('ui-field');
+  assert.ok(field instanceof HTMLElement);
+  assert.equal(watching.length, 1);
+  await number('0');
+  told();
+  app.destroy();
+  assert.deepEqual([app.unsaved, watching.length], [false, 0]);
+  field.removeAttribute('data-changed');
+  field.setAttribute('data-changed', '');
+  await pause(5);
+  assert.deepEqual([told(), app.unsaved], [[], false]);
 });

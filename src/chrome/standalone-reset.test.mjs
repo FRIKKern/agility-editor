@@ -222,6 +222,20 @@ async function edited(t, edit) {
   return setup;
 }
 
+test('after only a move, Reset names the edits it removes and brings back, never a count that did not change',
+  async (t) => {
+    const { editor, elements, text } = await edited(t, (blocks) => blocks.reverse());
+    pressReset(elements);
+    assert.equal(text('reset-detail'), 'Your edits' + REMOVED);
+    await setImmediate();
+    assert.equal(text('reset-status'), 'The page is back to how it started. Undo reset brings your edits'
+    + UNTIL);
+    elements.get('undo-reset').dispatchEvent(new Event('action'));
+    await setImmediate();
+    assert.equal(text('reset-status'), 'Reset undone: your edits are back.');
+    assert.equal(editor.section.blocks.length, 4);
+  });
+
 test('when the count changed, Reset still counts the blocks it removes', async (t) => {
   const { elements, text } = await edited(t, (blocks) => blocks.slice(1));
   pressReset(elements);

@@ -74,6 +74,18 @@ test('a picture that can’t be used: its name while it is read, and then the ed
   equal(p.words()[0], p.was);
 });
 
+test('two on their way: the name is a picture’s until both are given up', async (t) => {
+  const p = await edited(t);
+  await p.drop('h1', file('one.png'), 20);
+  await p.drop('p1', file('two.png'), 20);
+  await p.take();
+  p.said(undoneWords('two.png'));
+  equal(p.says(), ADD);
+  await p.take();
+  p.said(undoneWords('one.png'));
+  match(p.says(), EDIT);
+});
+
 test('an edit on another page has its own name, not the old page’s picture', async (t) => {
   const p = await page(t);
   await p.drop('p1', file(), 20);

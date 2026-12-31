@@ -43,6 +43,31 @@ for (const width of [1440, 390]) {
       }
     }
   });
+
+  test(`at ${width} px a press where it stood lands on the page, and it does not come up under it`, OPTIONS,
+    async (t) => {
+      const { evaluate, send, look, write } = await open(t, width);
+      await write('p1');
+      equal((await look()).seen, false);
+      // The middle of the line's own place: canvas or page, and never a button of the panel.
+      const spot = await evaluate(`(() => { const r = ${PANEL}.getBoundingClientRect();
+        window.hits = [];
+        for (const type of ['pointerdown', 'pointerup', 'click']) addEventListener(type, ({ target }) =>
+          hits.push([type, Boolean(target.closest('.inspector'))].join(' ')), true);
+        return { x: r.left + r.width - 60, y: r.top + r.height / 2 }; })()`);
+      const mouse = (/** @type {string} */ type) => send('Input.dispatchMouseEvent',
+        { type, ...spot, button: 'left', clickCount: 1 });
+      await mouse('mousePressed');
+      await evaluate(PAINT);
+      await mouse('mouseReleased');
+      const hits = await evaluate('hits');
+      ok(hits.length >= 2 && hits.every((/** @type {string} */ hit) => hit.endsWith('false')), hits.join(', '));
+      await until(() => evaluate(`!document.querySelector('${TEXT}')`), 'the closed text');
+      // It waits until the mouse is on its way.
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: spot.x - 12, y: spot.y });
+      const chosen = await evaluate(`${EDITOR}.selected.length > 0`);
+      await until(async () => (await look()).seen === chosen, 'the panel, if a block is still chosen');
+    });
 }
 
 test('from one text to the next with Enter it never shows', OPTIONS, async (t) => {
@@ -58,6 +83,17 @@ test('from one text to the next with Enter it never shows', OPTIONS, async (t) =
     await send('Input.insertText', { text });
   }
   equal(await evaluate('window.seen'), 0);
+});
+
+test('a wrong field keeps it there, with the way to it', OPTIONS, async (t) => {
+  const { evaluate, look, write, shot } = await open(t, 1440);
+  await evaluate(`${EDITOR}.select(['h1'])`);
+  await evaluate(`(() => { const level = document.querySelector('.inspector [name=level]');
+    level.focus(); level.value = '9'; level.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  await write('h1');
+  equal((await look()).seen, true);
+  await shot('waits');
+  equal(await evaluate("document.querySelector('.inspector [name=level]').value"), '9');
 });
 
 test('a button that leads to a field there gets to it, pressed with the mouse while a text is open', OPTIONS,
@@ -115,29 +151,3 @@ for (const width of [1440, 390]) {
     ok(back.before && !back.inside, JSON.stringify(back));
   });
 }
-
-const width = 390;
-test(`at ${width} px a press where it stood lands on the page, and it does not come up under it`, OPTIONS,
-  async (t) => {
-    const { evaluate, send, look, write } = await open(t, width);
-    await write('p1');
-    equal((await look()).seen, false);
-    // The middle of the line's own place: canvas or page, and never a button of the panel.
-    const spot = await evaluate(`(() => { const r = ${PANEL}.getBoundingClientRect();
-        window.hits = [];
-        for (const type of ['pointerdown', 'pointerup', 'click']) addEventListener(type, ({ target }) =>
-          hits.push([type, Boolean(target.closest('.inspector'))].join(' ')), true);
-        return { x: r.left + r.width - 60, y: r.top + r.height / 2 }; })()`);
-    const mouse = (/** @type {string} */ type) => send('Input.dispatchMouseEvent',
-      { type, ...spot, button: 'left', clickCount: 1 });
-    await mouse('mousePressed');
-    await evaluate(PAINT);
-    await mouse('mouseReleased');
-    const hits = await evaluate('hits');
-    ok(hits.length >= 2 && hits.every((/** @type {string} */ hit) => hit.endsWith('false')), hits.join(', '));
-    await until(() => evaluate(`!document.querySelector('${TEXT}')`), 'the closed text');
-    // It waits until the mouse is on its way.
-    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: spot.x - 12, y: spot.y });
-    const chosen = await evaluate(`${EDITOR}.selected.length > 0`);
-    await until(async () => (await look()).seen === chosen, 'the panel, if a block is still chosen');
-  });
