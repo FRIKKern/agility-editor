@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { saysRefused } from '../src/element/move-said.js';
 import { changedSaid, reopenedSaid } from '../src/element/reopened-said.js';
+import { readingOrder } from '../src/model/place.js';
 import { initialPage } from '../test-support/field-flow-service.mjs';
 import { area, drag, moved, old, saving, yes } from '../test-support/move-in-save.mjs';
 
@@ -21,6 +22,13 @@ const NO_COPY = `The copy of Paragraph “Draft” isn’t shown, and may not be
 
 /** @typedef {Awaited<ReturnType<typeof saving>>} Page */
 /** @typedef {(section: any, ops: any[]) => void} Change */
+
+/** Changes the stored page, and its reading order with it, as a page out of order can't be opened.
+ * @param {any} db @param {Change} change @param {any[]} [ops] */
+function changeStored({ page }, change, ops = []) {
+  change(page.sections[0], ops);
+  page.readingOrder = page.sections.flatMap(readingOrder);
+}
 
 /** Somebody else adds a block above all the others, three rows tall. @type {Change} */
 function above(section) {
@@ -88,7 +96,7 @@ for (const [name, make, count, changes, words] of CASES) test(`the page is opene
   assert.equal(asked.length, 1, 'the app is asked');
   const { ops } = asked[0];
   assert.equal(new Set(ops.filter(({ op }) => op === 'place').map(({ id }) => id)).size, count);
-  for (const change of changes) change(db.page.sections[0], structuredClone(ops));
+  for (const change of changes) changeStored(db, change, structuredClone(ops));
   const stored = structuredClone(db.page.sections[0].layout.frames.wide.places);
   await app.reopen();
   await flush();
@@ -138,7 +146,7 @@ async function discards({ app, db, asked, flush }, make, changes = []) {
   await make();
   await flush();
   assert.equal(asked.length, 1, 'the app is asked');
-  for (const change of changes) change(db.page.sections[0], []);
+  for (const change of changes) changeStored(db, change);
   await app.reopen({ discard: true });
   await flush();
   assert.deepEqual(app.editor.section.layout.frames.wide.places, db.page.sections[0].layout.frames.wide.places,
@@ -306,7 +314,7 @@ test('a save ended without the move: it could not be moved, also where a block w
   const { app, db, move: start, saved, bar, flush } = await saving(t);
   await start('Space');
   await saved();
-  above(db.page.sections[0], []);
+  changeStored(db, above);
   await app.reopen();
   await flush();
   assert.equal(bar(), 'Could not move Paragraph “Draft”.');
