@@ -3,6 +3,7 @@ import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock } from '../ca
 import { waitsFor } from '../canvas/refused-text.js';
 import { putBack } from './back-to-text.js';
 import { putLeft, toTell } from './clicks-left.js';
+import { apple } from './edit-hint.js';
 import { sayKey } from './key-note.js';
 import { KEY_WAITS, notWritten, WRITE_AGAIN } from './one-click-said.js';
 import { pasteWords } from './paste-words.js';
@@ -22,7 +23,8 @@ export function keepLetters(canvas, ctrl, waits) {
    * its own. When the last one is deleted no block has them, and letters are kept with its own, to be named together.
    * @param {Event} ev */
   const elsewhere = (ev) => {
-    if (isTextInput(ev)) return true;
+    const target = /** @type {Element} */ (ev.target);
+    if (isTextInput(ev) || target.closest?.('button, ui-button, [role=button]')) return true;
     const { waiting, passing } = waits();
     const id = liveBlock(canvas, ev.target)?.dataset.blockId, last = waiting.at(-1)?.id ?? '';
     if (id === undefined) return ctrl.hasBlock(last);
@@ -36,23 +38,33 @@ export function keepLetters(canvas, ctrl, waits) {
 /** @param {HTMLElement} canvas @param {HTMLElement} at @param {() => Press[]} pending
  * @param {(ev: Event) => boolean} elsewhere */
 function listen(canvas, at, pending, elsewhere) {
+  const inText = at === canvas;
   const key = (/** @type {KeyboardEvent} */ ev) => {
     const waiting = pending(), press = waiting.at(-1);
-    if (!press || elsewhere(ev) || ev.metaKey || (ev.ctrlKey && !ev.getModifierState?.('AltGraph'))) return;
+    if (!press || ev.defaultPrevented || elsewhere(ev) || ev.metaKey) return;
+    const third = ev.getModifierState?.('AltGraph');
+    if (ev.ctrlKey && !third) return;
+    // As in say-letters.js, Option writes on Apple keyboards and AltGr can write with Ctrl held.
+    if (ev.altKey && !third && !apple(canvas.ownerDocument.defaultView?.navigator?.platform ?? '')) return;
     if (ev.isComposing || ev.keyCode === 229 || /^(Dead|Process)$/.test(ev.key)) {
       press.gone = true;
-      ev.stopPropagation(); // say-letters.js would say it otherwise.
+      if (inText) ev.stopPropagation(); // say-letters.js would say it otherwise.
       sayKey(canvas, ...WRITE_AGAIN);
       return;
     }
-    const letter = [...ev.key].length === 1, out = ev.key === 'Escape' || ev.key === 'Tab';
-    // The author doesn't want the text after all.
-    if (out && !press.letters) { waiting.pop(); return; }
-    if (!letter && !out && !IN_A_TEXT.test(ev.key)) return;
+    const letter = [...ev.key].length === 1 && (inText || ev.key !== ' ');
+    if (!letter && (ev.altKey || third)) return;
+    const erase = ev.key === 'Backspace' && press.letters;
+    if (!letter && !erase) {
+      // Only an empty click can be abandoned. Leaving a button never cancels its insertion.
+      if (!inText) return;
+      if (!press.letters && (ev.key === 'Escape' || ev.key === 'Tab')) waiting.pop();
+      if (!IN_A_TEXT.test(ev.key)) return;
+    }
     ev.preventDefault();
     ev.stopPropagation();
     if (letter) press.letters += ev.key;
-    else if (ev.key === 'Backspace' && press.letters) press.letters = [...press.letters].slice(0, -1).join('');
+    else if (erase) press.letters = [...press.letters].slice(0, -1).join('');
     else sayKey(canvas, ...KEY_WAITS);
   };
 
@@ -80,13 +92,16 @@ function listen(canvas, at, pending, elsewhere) {
 export function keepForBlock(canvas, ctrl, open, trigger, id, answer, no) {
   /** @type {Press} */ const press = { id, page: ctrl.history().page, x: 0, y: 0, own: false, draft: false,
     slow: false, last: true, letters: '' };
-  const waiting = [press], stop = listen(canvas, trigger, () => waiting, () => deepActiveElement(canvas) !== trigger);
+  const samePage = () => press.page === ctrl.history().page;
+  const waiting = [press];
+  const stop = listen(canvas, trigger, () => waiting, () => !samePage() || deepActiveElement(canvas) !== trigger);
   void answer.then(reason => {
     stop();
-    const { letters, page } = press, tell = toTell(canvas);
+    if (!samePage()) return;
+    const { letters } = press, tell = toTell(canvas);
     if (letters) {
       const box = /** @type {HTMLTextAreaElement | null} */ (deepActiveElement(canvas));
-      if (reason || page !== ctrl.history().page) tell.add(notWritten(letters, no));
+      if (reason) tell.add(notWritten(letters, no));
       else if (box?.matches('[data-slot="agility-text"]') && liveBlock(canvas, box)?.dataset.blockId === id) {
         const { InputEvent } = /** @type {Window & typeof globalThis} */ (canvas.ownerDocument.defaultView);
         box.setRangeText(letters, box.selectionStart, box.selectionEnd, 'end');
