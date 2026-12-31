@@ -62,7 +62,7 @@ async function load(tab, { width = 1440, height = 900, font = 16, scheme = 'ligh
 }
 
 const CASES = [
-  { width: 1440, height: 900, font: 32, half: true },
+  { width: 1440, height: 900, font: 32, half: true, scheme: 'light' },
   // 1280 × 800 at 400 % zoom lays out as 320 × 200.
   { width: 320, height: 200, font: 16, half: false, scheme: 'dark' },
 ];

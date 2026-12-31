@@ -14,7 +14,7 @@ const left = (/** @type {string} */ id) => `(() => { const { style } = ${node(id
 
 for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se', -300, -170], [1440, 'b13', 's', 0, 90],
   [390, 'b4', 'e', -120, 0]])) {
-  const named = id === 'b5' ? 'a picture' : 'a text';
+  const named = id === 'b5' ? 'a picture' : id === 'b13' ? 'the last text' : 'a text';
   test(`at ${width} px ${named} pulled by ${dir} is under the hand in every frame`,
     OPTIONS, async (t) => {
       const me = await openPage(t, 14, width), { evaluate, mouse, paint } = me, from = await take(me, id, dir);
@@ -26,7 +26,8 @@ for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se',
       }
       equal(await evaluate(state), was, 'nothing is stored yet');
       const frames = await evaluate('stop()'), [first] = frames;
-      const far = Math.max(...frames.map((/** @type {any} */ f) => Math.abs(f.right - first.right)));
+      const far = Math.max(...frames.map((/** @type {any} */ f) => Math.max(
+        dir.includes('e') ? Math.abs(f.right - first.right) : 0, dir === 's' ? Math.abs(f.bottom - first.bottom) : 0)));
       t.diagnostic(`${frames.length} frames, at most ${far.toFixed(1)} px behind`);
       ok(frames.length > 40 && far < 20, `${far} px behind the hand`);
       const [moved, scrolled] = ['moved', 'scrolled'].map((what) =>
@@ -38,13 +39,16 @@ for (const [width, id, dir, dx, dy] of /** @type {const} */ ([[1440, 'b5', 'se',
         ok(frames.at(-1).wide < first.wide - 100, `the picture itself is ${frames.at(-1).wide} px wide`);
       }
       await mouse('mouseReleased', { x: from.x + dx, y: from.y + dy });
-      await until(() => evaluate(state), (/** @type {string} */ now) => now !== was);
+      // The lower edge of a text stops where the next block begins, so nothing is stored. The last one has room.
+      const stops = id === 'b4' && dir === 's';
+      if (!stops) await until(() => evaluate(state), (/** @type {string} */ now) => now !== was);
       await paint();
       if (id === 'b5') {
         const glide = await evaluate('glides');
         ok(glide.includes(200), `what stands below slides: ${glide}`);
       }
       await evaluate('new Promise((done) => setTimeout(() => done(true), 500))');
+      if (stops) equal(await evaluate(state), was, 'nothing is stored: the next block begins there');
       deepEqual(await evaluate(left(id)), ['', '', '', 0], 'nothing is left');
       equal(await evaluate('scrollY'), scroll, 'the page stays');
     });

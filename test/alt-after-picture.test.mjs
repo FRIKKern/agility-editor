@@ -60,14 +60,15 @@ test('the first alt text goes in after the picture, and Undo and Redo take the t
   await me.settle();
 });
 
-for (const [what, leave] of /** @type {[string, (me: any) => Promise<void>][]} */ ([['Escape', (me) => me.press('Escape')],
+for (const [what, leave] of /** @type {[string, (me: any) => Promise<void>][]} */ ([
+  ['Escape', (me) => me.press('Escape')],
   ['Undo', (me) => me.undid()],
 ])) {
   test(`it goes in with ${what} too`, async (t) => {
     const me = await chosen(t);
     await me.write('alt', 'A pier');
     await leave(me);
-    await me.redid();
+    if (what === 'Undo') await me.redid();
     await me.choose('img');
     deepEqual([me.now(), alt(), me.stored(), me.errors], [PIER, 'A pier', PIER, []]);
     await me.settle();

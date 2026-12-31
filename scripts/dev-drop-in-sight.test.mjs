@@ -64,6 +64,7 @@ test('in an app where the page scrolls in a box of its own it stands still too',
 for (const answer of ['yes', 'no']) {
   test(`an app answers late: ${answer}`, OPTIONS, async (t) => {
     const me = await start(t, 390, UP, { app: APP }), { evaluate, mouse, order } = me;
+    const early = answer.includes('drawn');
     const { from, to } = await path(me, UP);
     await carry(me, from, to, 10);
     const was = await evaluate(TOP);
@@ -71,8 +72,15 @@ for (const answer of ['yes', 'no']) {
     await until(() => evaluate('answers.length'), (n) => n === 1);
     await pause(300);
     deepEqual(await evaluate(`[${HELD}, ${LOOSE}]`), [1, 'none'], 'while the app thinks');
+    if (early) await evaluate(`${editor}.refreshValues(); true`);
+    if (early) await pause(300);
     await evaluate(`answers.shift()(${answer !== 'no'}); true`);
-    await still(t, me, was);
+    if (early) {
+      // Then it has landed before the answer. How far the page goes is told, and not held against it.
+      await until(order, (now) => now === moved(PICTURE, UP));
+      await pause(500);
+      t.diagnostic(`drawn before the answer: the canvas went ${(await evaluate(TOP) - was).toFixed(1)} px`);
+    } else await still(t, me, was);
     equal(await order(), answer === 'no' ? plain.join() : moved(PICTURE, UP));
     await until(() => evaluate(LOOSE), (now) => now === '');
   });

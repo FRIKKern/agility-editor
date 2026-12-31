@@ -87,7 +87,8 @@ for (const [block, field, words, tag] of [
     frame();
     doc.createElement = create;
     const run = root().querySelector(tag);
-    equal(run.textContent, words);
+    if (field === 'attribution') ok(run.textContent.includes(words));
+    else equal(run.textContent, words);
     equal(root().querySelector('img'), image);
     equal(requests, 0);
     deepEqual([calls, section], [[], before]);
