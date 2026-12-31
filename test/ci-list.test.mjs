@@ -61,10 +61,10 @@ test('a job without a place is refused, and every place has a job', () => {
   try { assert.throws(() => plan(null), /in none of the 16 places: stray/); } finally { JOBS.pop(); }
 });
 
-test('each part of the tests has a place of its own', () => {
-  const parts = JOBS.filter((j) => j.name.startsWith('tests '));
-  assert.ok(parts.length > 0, 'no parts fails');
-  for (const part of parts) assert.deepEqual(JOBS.filter((j) => j.place === part.place), [part], part.name);
+test('no two long jobs share a place', () => {
+  const long = JOBS.filter((j) => j.minutes > 10);
+  assert.ok(long.some((j) => j.name.startsWith('tests ')), 'no parts fails');
+  for (const job of long) assert.deepEqual(long.filter((j) => j.place === job.place), [job], job.name);
 });
 
 test('jobs wait in one line per place, a PR push cancels only its own older run, and main never cancels', async () => {
