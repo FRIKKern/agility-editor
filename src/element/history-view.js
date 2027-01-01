@@ -2,13 +2,15 @@
 // holds Publish request back. After an Undo or Redo, the canvas says what it did and shows the block with focus.
 import { compactOrder, followArticle } from '../canvas/article-order.js';
 import { deepActiveElement, hasCanvasFocus, liveBlock } from '../canvas/grid.js';
+import { letForm } from '../canvas/open-form.js';
 import { WAITS } from '../chrome/bar.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
 export { keptText, stepOver } from '../canvas/kept-text.js';
 import { keepRoom as keepText } from '../canvas/kept-text.js';
 import { titleFirst } from '../model/new-page.js';
-import { endReplaced, keySaid, sayKey, sayNo, sayStale } from './key-note.js';
+import { clearPageNote, endReplaced, keySaid, sayKey, sayNo, sayStale } from './key-note.js';
+import { pageLetters } from './say-letters.js';
 import { saysRefused } from './move-said.js';
 export { moveStep } from './alt-move.js';
 
@@ -16,6 +18,20 @@ export { moveStep } from './alt-move.js';
 /** @typedef {import('../model/bound-display.js').FieldTitles} FieldTitles */
 /** @typedef {{ readOnly: boolean, getAttribute(name: string): string | null, canRedo(): boolean,
  *  redoTitle(): string, querySelector: HTMLElement['querySelector'] }} Host */
+
+/** Only a text the author was in can leave them typing on the bare canvas.
+ * @param {HTMLElement | null} canvas @param {Controller} ctrl @param {object | null} section */
+export function replacePage(canvas, ctrl, section) {
+  const was = ctrl.epoch, keep = canvas && letForm(canvas);
+  const at = canvas && deepActiveElement(canvas);
+  const writing = at?.matches('[data-slot="agility-text"]') && canvas.contains(at);
+  ctrl.setSection(section);
+  if (ctrl.epoch === was) keep?.();
+  else if (canvas) {
+    clearPageNote(canvas);
+    pageLetters(canvas, writing && deepActiveElement(canvas) === canvas);
+  }
+}
 
 /** Why Publish request waits: a draft that didn't save, with the button that is offered then, or the proof.
  * @param {Host} host @param {Controller} ctrl */

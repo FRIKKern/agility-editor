@@ -24,14 +24,14 @@ import { pasteWords } from './paste-words.js';
 const closed = new WeakSet();
 /** What is typed while no text is open, until the author presses, opens a text or uses a key with a name. The focus can
  * be on the canvas itself then. `heard`: what was read out of it at once. `stops`: when the author does, all of it is.
- * @typedef {{ row: string, heard: string, stops?: ReturnType<typeof setTimeout> }} Row
+ * @typedef {{ row: string, heard: string, afterPage?: boolean, stops?: ReturnType<typeof setTimeout> }} Row
  * @type {WeakMap<HTMLElement, Row>} */
 const gathered = new WeakMap();
 /** The editors whose Undo and Redo are followed. @type {WeakSet<Element>} */ const followed = new WeakSet();
 /** The next letter is the first of a row, and is read out. @param {HTMLElement} canvas */
-function newRow(canvas) {
+function newRow(canvas, afterPage = gathered.get(canvas)?.afterPage) {
   const editor = canvas.parentElement;
-  gathered.set(canvas, { row: '', heard: '' });
+  gathered.set(canvas, { row: '', heard: '', afterPage });
   if (!editor || followed.has(editor)) return;
   followed.add(editor);
   // By key or button, and once an app has answered: the author may think that there is a text again.
@@ -40,10 +40,21 @@ function newRow(canvas) {
   });
 }
 /** The author is left without a text, as by an Undo or Redo. @param {HTMLElement} canvas */
-export const noText = (canvas) => {
+export const noText = (canvas, afterPage = false) => {
   closed.add(canvas);
-  newRow(canvas);
+  newRow(canvas, afterPage);
 };
+/** A page that closes the focused text leaves the author typing on the canvas. A further page
+ * without an open text must not pick up that row. @param {HTMLElement} canvas @param {boolean} writing */
+export function pageLetters(canvas, writing) {
+  const old = gathered.get(canvas);
+  if (old?.afterPage) {
+    clearTimeout(old.stops);
+    gathered.delete(canvas);
+    closed.delete(canvas);
+  }
+  if (writing) noText(canvas, true);
+}
 /** What stands of it when the author has gone on: a text can be open by then. @param {string} what
  * @param {string} [seen] what is drawn of it @returns {[string, string, import('../chrome/said-fit.js').Fewer]} */
 export const wasNot = (what, seen = what) => [`${what} was not written: no text was open.`, `${seen} was not written.`,
