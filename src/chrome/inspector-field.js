@@ -107,8 +107,7 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
   };
 }
 
-// The author's own words get the width of the panel. A setting has its name beside its value, with room below
-// both for hints, binding actions and errors. Only the line changes this arrangement (panel-line-fields.js).
+// Settings keep their smaller type even when the name stands above the box.
 const SETTINGS = new Set(['level', 'anchor', 'src', 'href', 'form-submit', 'list-start']);
 const TITLES = new Set(['heading', 'title', 'form-title', 'metricFigure']);
 const COLUMN = '15rem';
@@ -133,7 +132,9 @@ export function fillField(field, number = false) {
   if (input.name === 'alt' || input.name === 'caption') field.style.flex = `1 1 ${COLUMN}`;
   if (!row) return;
   const width = number ? 'min(53%,5.25rem)' : 'min(38%,6.25rem)';
-  Object.assign(field.style, { display: 'grid', alignItems: 'center', gridTemplateColumns: width + ' minmax(0,1fr)' });
+  const columns = input.name === 'src' || input.name === 'form-submit' ? 'minmax(0,1fr)'
+    : width + (input.name === 'level' ? ' 3.25rem 1fr' : ' minmax(0,1fr)');
+  Object.assign(field.style, { display: 'grid', alignItems: 'center', gridTemplateColumns: columns });
   for (const extra of field.querySelectorAll(':scope > :not(ui-field-label, ui-input, ui-textarea, ui-select)')) {
     /** @type {HTMLElement} */ (extra).style.gridColumn = '1/-1';
   }
