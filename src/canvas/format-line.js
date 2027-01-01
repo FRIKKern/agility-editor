@@ -7,7 +7,8 @@ import { linkSign } from './link-sign.js';
  * state(): { bold: boolean, italic: boolean, href: string, mixedLink: boolean },
  * lines?(): DOMRect[], released?(): number | undefined,
  * toggle(kind: 'bold' | 'italic'): void, link(href: string): string, focus(): void,
- * onChange(fn: (why: 'select' | 'type' | 'mark' | 'ask-link' | 'close') => void): () => void }} Formats */
+ * onChange(fn: (why: 'select' | 'type' | 'mark' | 'ask-link' | 'renew' | 'close') => void): () => void }} Formats
+ * `renew`: others' words have come in, and the chosen ones can stand elsewhere */
 
 const CHOSEN = 'var(--bark-highlight, var(--ui-muted))';
 const PANEL = 'box-sizing:border-box;background:var(--ui-background);color:var(--ui-foreground);'
@@ -132,7 +133,8 @@ export function formatLine(formats) {
 
   function show(release = formats.released?.()) {
     const rect = formats.rect(), [from, to] = formats.range();
-    if (!rect || from === to) return hide();
+    // An address that is being written stays, also when others take its words away.
+    if (!rect || from === to) return active && asking ? place() : hide();
     const box = formats.box(), { top } = box.getBoundingClientRect(), words = `${from},${to}`;
     // The same words stay beside the line the mouse was let go on, also once they have a mark.
     if (release !== undefined) released = { words, y: release - top };
@@ -238,7 +240,7 @@ export function formatLine(formats) {
   doc.addEventListener('scroll', place, capture);
 
   function reflow() {
-    if (active && !asking && !line.contains(doc.activeElement)) show();
+    if (active && (asking || !line.contains(doc.activeElement))) show();
     else place();
     if (asking) mark();
   }
@@ -253,8 +255,14 @@ export function formatLine(formats) {
   }
   watch(formats.box());
   for (const panel of doc.querySelectorAll('.inspector')) resize?.observe(panel);
+  // Another block that comes, goes or grows above moves the words, and nothing is scrolled.
+  const canvas = formats.box().closest('[data-slot=agility-canvas]');
+  const drawn = canvas && view.MutationObserver && new view.MutationObserver(reflow);
+  if (canvas) resize?.observe(canvas);
+  drawn?.observe(canvas, { childList: true });
 
   const off = formats.onChange(why => {
+    if (why === 'renew') return reflow();
     left = false;
     if (why === 'close') dispose();
     else if (why === 'type') hide();
@@ -266,6 +274,7 @@ export function formatLine(formats) {
     active = false;
     chosen.clear();
     resize?.disconnect();
+    drawn?.disconnect();
     stop.abort();
     off();
     line.remove();

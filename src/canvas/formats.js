@@ -229,6 +229,8 @@ export function marksFor(edit, doc) {
     },
     renew(words, runs, from, to) {
       const was = box, now = formatted(box);
+      // Once the page is drawn, and after the turn to the other kind below.
+      queueMicrotask(() => queueMicrotask(() => tell('renew')));
       if (now) { now.renew(runs ?? [{ text: words }], from, to); return; }
       box.value = words;
       box.setSelectionRange(from, to);
