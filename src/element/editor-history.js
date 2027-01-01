@@ -37,7 +37,21 @@ export function editorHistory(request) {
   const apply = (section, op, replay = false) => FIELD_STEPS.includes(op.op)
     ? applyFieldStep(section, op, request.local(), replay) : op.op === 'move-block' && canReorder()
     ? applyMoveBlock(section, op) : edit(section, op, replay);
-  const stack = createStack({ apply }), { gesture } = stack;
+  const stack = createStack({ apply }), { gesture, checkpoint } = stack;
+  // Picture questions belong to one use of an address, even if the same block uses it again.
+  // Only an accepted step changes them. Its inverse remembers what to put back.
+  const pictures = { shown: new Map(), steps: new WeakMap(), refresh: () => {} };
+  const source = op => (op.set ?? op.patch)?.src;
+  const picture = (op, inverse) => {
+    const { shown, steps } = pictures;
+    if (!shown.size && !steps.has(op)) return;
+    if (op.op !== 'remove-block' && inverse.op !== 'remove-block'
+      && !((op.op === 'patch-block' || op.op === 'keep-value') && source(op) !== source(inverse))) return;
+    const id = inverse.op === 'remove-block' ? inverse.id : op.id;
+    if (shown.has(id)) steps.set(inverse, shown.get(id));
+    if (steps.has(op)) shown.set(id, steps.get(op));
+    else shown.delete(id);
+  };
   /** @type {{ of: symbol, id: string } | null} who makes the next step in the words of `id` */ let maker = null;
   /** @type {[ReadonlySet<unknown>, unknown] | undefined} the last that `joinForm` joined */ let last;
   const madeBy = (/** @type {any[]} */ [op]) => op.id === maker?.id && WORDS.includes(op.op) ? maker?.of : undefined;
@@ -53,6 +67,16 @@ export function editorHistory(request) {
     return false;
   };
   return Object.assign(stack, {
+    pictures,
+    checkpoint() {
+      const restore = checkpoint(), shown = new Map(pictures.shown);
+      return () => {
+        restore();
+        if (!shown.size && !pictures.shown.size) return;
+        pictures.shown = new Map(shown);
+        queueMicrotask(pictures.refresh); // A checkpoint has no ops event for the panel.
+      };
+    },
     /** Runs `run`. A step it makes in the words of block `id` is marked `of`. */
     as(/** @type {symbol} */ of, /** @type {string} */ id, /** @type {() => any} */ run) {
       maker = { of, id };
@@ -95,6 +119,9 @@ export function editorHistory(request) {
       const added = own?.palette && first.op === 'insert-after'
         && first.block.id === own.after[0] && plan.slice(1).every(op => op.op === 'place');
       const of = added ? ADDED_TEXT : madeBy(plan), result = gesture(base, label, plan, { ...how, of });
+      // A joined gesture may already have older inverses at the front.
+      const back = stack.snapshot(1).undo[0]?.ops;
+      plan.forEach((op, i) => picture(op, back[back.length - plan.length + i]));
       tell(base, result.section, !!own);
       return result;
     },
@@ -111,7 +138,9 @@ export function editorHistory(request) {
     // A gesture's own copy of its plan, checked first so no accessor runs and no oversized list is copied.
     copy(plan) {
       checkIncomingOps(plan);
-      return structuredClone(plan);
+      const copy = structuredClone(plan);
+      if (pictures.steps.has(plan[0])) pictures.steps.set(copy[0], pictures.steps.get(plan[0]));
+      return copy;
     },
     // Validate the whole gesture before sending any part, including whether a host that takes ops can take its
     // inverse: Undo sends that inverse through the same check (commit.js), so it is refused now rather than then.
@@ -139,10 +168,11 @@ export function editorHistory(request) {
     },
     // Preview on a separate stack. Keep the actual entries (including private inverse permissions) by reference.
     preview(side, base) {
-      const ops = [];
+      const ops = [], pairs = [];
       const trial = createStack({ apply(section, op) {
         ops.push(request.core() ? toCoreOp(op, section) : op);
         const result = apply(section, op, true);
+        pairs.push([op, result.inverse]);
         if (request.core()) toCoreOp(result.inverse, result.section);
         return result;
       } });
@@ -151,6 +181,7 @@ export function editorHistory(request) {
       if (!result) return null;
       return { ...result, ops, commit() {
         stack.restoreSnapshot(trial.snapshot(Infinity));
+        for (const [op, inverse] of pairs) picture(op, inverse);
         tell(base, result.section, true);
       } };
     },
