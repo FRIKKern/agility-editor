@@ -84,11 +84,11 @@ export function createBlockInspector(doc, {
     return { set, issues, ready };
   }
 
-  /** @param {Element} [input] the field, which the closed line takes on its own */
+  /** @param {Element} [input] */
   function submit(explicit = false, { set, ready } = refresh(), input = undefined) {
     const own = active?.fields ?? [];
     const change = ready ? { drafts: own, set } : !locked && !composing.size && oneChange(own, input, current);
-    if (submitting || !change || !id) return false; // without an id it is deleted
+    if (submitting || !change || !id) return false; // no id after deletion
     submitting = [...change.drafts];
     const block = current, patch = /** @type {Patch} */ ({ op: 'patch-block', id, set: change.set });
     try {
@@ -174,7 +174,7 @@ export function createBlockInspector(doc, {
     empty.hidden = Boolean(active || collection);
     apply.host.hidden = !empty.hidden;
     actions.hidden = apply.host.hidden && !(remove && block);
-    collection?.sync(block, locked, fields);
+    collection?.sync(block, locked, fields, values);
     remove?.sync(block, { readOnly, onlyBlock });
     const keys = active?.fields.map(({ key }) => slotKey(block, key)) ?? [];
     const { field, bound, shown } = inspectorBinding(block, keys, fields, values);
@@ -183,7 +183,7 @@ export function createBlockInspector(doc, {
       group.node.hidden = !visible;
       for (const draft of group.fields) {
         const wasViewOnly = !editable(draft), words = draft.input.value;
-        // Words survive another edit. Applied, they replace it.
+        // Drafts survive other edits until applied.
         const writes = visible && !changed && !wasViewOnly && !submitting?.includes(draft)
           && inputWords(draft.key, words) !== draft.baseline;
         const boundSource = draft.key === 'src' && Boolean(field);
@@ -216,7 +216,7 @@ export function createBlockInspector(doc, {
     return true;
   }
 
-  return { panel, sync, submit, finish, unfinished, readPatch,
+  return { panel, sync, submit, finish, unfinished, readPatch, followsField: () => !!(collection && current?.binding),
     giveBack: kept.giveBack, typed: () => kept.typed(current, active?.fields, collection),
     /** Puts aside what isn't in the page. @param {Parameters<typeof kept.letGo>[0]} gone */
     letGo(gone) {

@@ -1,5 +1,7 @@
 import { itemDraft, writeItem } from '../core/block-content.js';
-import { cleanWords, paragraphWords } from '../model/block-words.js';
+import { proseParts } from '../canvas/prose.js';
+import { canvasLabel } from '../model/block-name.js';
+import { cleanWords } from '../model/block-words.js';
 import { boundField, displayBlock } from '../model/bound-display.js';
 import { listLines, listOf } from '../model/list-items.js';
 import { createChromeButton } from './button.js';
@@ -136,12 +138,14 @@ export function createListInspector(doc, options) {
     refresh();
   }
 
-  /** @param {Block | null} block @param {boolean} readOnly @param {FieldTitles} fields */
-  function sync(block, readOnly, fields) {
-    again = () => sync(block, readOnly, fields);
+  /** @param {Block | null} block @param {boolean} readOnly @param {FieldTitles} fields @param {object} [values] */
+  function sync(block, readOnly, fields, values) {
+    again = () => sync(block, readOnly, fields, values);
     locked = readOnly;
     bound = boundField(block);
-    const shown = bound ? paragraphWords({ ...displayBlock(block, {}, fields), type: 'paragraph' }) ?? '' : '';
+    const view = bound && displayBlock(block, values, fields);
+    const parts = view && proseParts(view, canvasLabel(view), fields);
+    const shown = parts && 'words' in parts ? parts.words : '';
     list = listOf(block);
     // As stored now: it can come in while the author writes. A bound list shows its field, and has no Add item.
     notAList = Boolean(list) && !Array.isArray(block?.items ?? []);

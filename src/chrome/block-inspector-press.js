@@ -18,6 +18,9 @@ import { STANDALONE_HISTORY } from '../history/stack.js';
 /** The pages where another block was chosen under the press that is ending. @type {WeakSet<Document>} */
 const turned = new WeakSet();
 
+/** An app can replace the field values without taking a step. @type {WeakMap<HTMLElement, () => void>} */
+export const refreshBound = new WeakMap();
+
 /** @param {Document} doc @param {() => void} run */
 function waits(doc, run) {
   const canvas = doc.querySelector('[data-slot="agility-canvas"]');
@@ -51,9 +54,9 @@ const meet = (mine, theirs = {}) => Object.keys(theirs).some((key) => Object.has
 
 /** Shows the chosen block in the panel. While words wait there for the end of a press, it stays with its block.
  * @param {import('./standalone-shell.js').ShellEditor} editor
- * @param {{ unfinished: () => unknown, readPatch: () => { set: Patch['set'] } }} fields what isn't applied
+ * @param {{ unfinished: () => unknown, readPatch: () => { set: Patch['set'] }, followsField: () => boolean }} fields
  * @param {Panel['show']} show @returns {Panel['show']} what the panel follows the editor with */
-export function followChoice(editor, { unfinished, readPatch }, show) {
+export function followChoice(editor, { unfinished, readPatch, followsField }, show) {
   const doc = editor.ownerDocument;
   let block = '', shown = /** @type {unknown} */ (undefined);
   /** @type {Panel} */ const panel = { held: false, block: () => block,
@@ -66,6 +69,9 @@ export function followChoice(editor, { unfinished, readPatch }, show) {
     },
     clash: ({ id, set }) => panel.held && id === block && meet(readPatch().set, set) };
   panels.set(doc, panel);
+  refreshBound.set(editor, () => {
+    if (!panel.held && followsField() && panel.page() === shown) panel.show();
+  });
   editor.addEventListener('bp-agility:select', () => {
     const page = panel.page();
     const waiting = !!unfinished() && waits(doc, () => {

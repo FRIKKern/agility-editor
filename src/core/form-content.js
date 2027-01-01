@@ -160,8 +160,9 @@ function titlesOf(reads, fields) {
 /** @returns {Reads} */
 const newReads = () => ({ own: new SavedMap(), copies: new SavedMap() });
 
-/** @param {Block} block @param {import('../model/bound-display.js').FieldTitles} fields @returns {FormBox[]} */
-export function formBoxes(block, fields) {
+/** @param {Block} block @param {import('../model/bound-display.js').FieldTitles} fields
+ * @param {object} [values] @returns {FormBox[]} */
+export function formBoxes(block, fields, values) {
   const reads = newReads(), shown = copyOf(reads, block, 0), titles = titlesOf(reads, fields);
   /** @type {FormBox[]} */ const boxes = [];
   const form = formWords(shown);
@@ -170,7 +171,7 @@ export function formBoxes(block, fields) {
   let intro = form.intro;
   if (locked) {
     try {
-      intro = formWords(displayBlock(shown, {}, titles))?.intro ?? '';
+      intro = formWords(displayBlock(shown, values, titles))?.intro ?? '';
     } catch { /* a built-in the page replaced threw: the stored words */ }
   }
   put(boxes, 0, { name: 'form-title', label: 'Title', value: form.title });

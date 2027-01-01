@@ -134,11 +134,11 @@ export function createFormInspector(doc, options) {
     options.refresh();
   }
 
-  /** @param {Block | null} block @param {boolean} readOnly @param {FieldTitles} fields */
-  function sync(block, readOnly, fields) {
-    again = () => sync(block, readOnly, fields);
+  /** @param {Block | null} block @param {boolean} readOnly @param {FieldTitles} fields @param {object} [docValues] */
+  function sync(block, readOnly, fields, docValues) {
+    again = () => sync(block, readOnly, fields, docValues);
     [current, locked, titles, bound] = [block, readOnly, fields, boundField(block)];
-    const values = block ? formBoxes(block, fields) : [];
+    const values = block ? formBoxes(block, fields, docValues) : [];
     const next = JSON.stringify([block?.id, bound, values, block?.questions]);
     if (source !== next || (behind() && !node.contains(doc.activeElement))) {
       asked = formQuestions(block).map(({ index }) => ({ index, values: ['label', 'placeholder'].map((part) =>

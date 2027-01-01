@@ -3,6 +3,7 @@
 // The host's event channel lives here too: emit, the contract announcement, and the agent proposal door.
 
 import { unlocked } from '../canvas/kept-text.js';
+import { refreshBound } from '../chrome/block-inspector-press.js';
 import { locked, supports } from '../chrome/save-lock.js';
 import { titlesChanged } from './history-view.js';
 import { drawFailed, STALE } from './host-local.js';
@@ -29,7 +30,10 @@ export class ReflectedAttrs extends HTMLElement {
   }
   /** What was set is kept, and whoever set it goes on, also when the page can't be drawn with it. */
   #draw() {
-    try { this.refreshValues(); } catch (error) {
+    try {
+      this.refreshValues();
+      refreshBound.get(this)?.();
+    } catch (error) {
       const canvas = /** @type {HTMLElement | null} */ (this.querySelector('[data-slot="agility-canvas"]'));
       drawFailed(error, () => sayStale(canvas, STALE));
     }
