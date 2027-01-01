@@ -26,6 +26,10 @@ const LINKS = stylesheets(loadBarkuiAssets(new URL('../..', import.meta.url).pat
 /** CDP modifier bits. */
 const ALT = 1, SHIFT = 8;
 
+/** Chrome draws a tab behind another once a second, and each key and press there waits for that.
+ * @param {Awaited<ReturnType<typeof openTab>>} tab */
+const toFront = (tab) => tab.send('Page.bringToFront');
+
 /** Read until `matches`, or throw with the last value after `ms`. */
 async function until(read, matches, what, ms = 30000) {
   const end = Date.now() + ms;
@@ -106,6 +110,7 @@ function editor(port, url, tab, reader, dir, setPlant) {
     return settled();
   }
   const press = async (/** @type {string} */ selector) => {
+    await toFront(tab);
     await evaluate(`document.querySelector(${JSON.stringify(selector)}).scrollIntoView({ block: 'center' })`);
     await tab.click(selector);
   };
@@ -153,6 +158,7 @@ function editor(port, url, tab, reader, dir, setPlant) {
     canvas: () => evaluate(READ_CANVAS),
     /** The /live page as Chrome draws it at each width in `widths`. */
     async live(/** @type {number[]} */ widths) {
+      await toFront(reader);
       const nav = await reader.send('Page.navigate', { url: new URL('/live', url).href });
       if (nav.errorText) throw new Error(`/live did not open: ${nav.errorText}`);
       await until(() => reader.evaluate(`document.readyState === 'complete' && !!document.querySelector('.canvas')`),
@@ -167,6 +173,7 @@ function editor(port, url, tab, reader, dir, setPlant) {
     },
     /** Alt+Shift+ArrowLeft on block `id`: the keyboard resize, one column narrower. */
     resizeKey: (/** @type {string} */ id) => saved(async () => {
+      await toFront(tab);
       await evaluate(`${EDITOR}.focusBlock(${JSON.stringify(id)})`);
       await tab.key('ArrowLeft', 'ArrowLeft', ALT | SHIFT);
     }, 'the keyboard resize'),
