@@ -38,7 +38,7 @@ export function createListInspector(doc, options) {
   note.setAttribute('aria-live', 'polite');
   note.style.cssText = 'margin:0;color:var(--ui-foreground)';
   note.hidden = true;
-  stack.append(binding.field, region, note, add.host, ordered, start.field);
+  stack.append(binding.field, ordered, start.field, region, note, add.host);
   /** @type {ReturnType<typeof inspectorRows<ItemRow>>} */
   const rows = inspectorRows(doc, { node, items, add, note, noun: 'item', whole: 'list', typing: '[name=list-item]',
     options, make: () => makeRow('', list.task, true), blank: (row) => words(row).empty, controls, follow,
