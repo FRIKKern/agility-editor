@@ -1,5 +1,6 @@
 import { completeAddress } from '../core/web-address.js';
 import { chosenWords } from './chosen-words.js';
+import { addressBox, PRESS, ROW } from './format-look.js';
 import { beside, selectedLine } from './format-place.js';
 import { linkSign } from './link-sign.js';
 
@@ -11,13 +12,6 @@ import { linkSign } from './link-sign.js';
  * `renew`: others' words have come in, and the chosen ones can stand elsewhere */
 
 const CHOSEN = 'var(--bark-highlight, var(--ui-muted))';
-const PANEL = 'box-sizing:border-box;background:var(--ui-background);color:var(--ui-foreground);'
-  + 'border:1px solid var(--ui-border);border-radius:calc(2 * var(--ui-spacing));';
-const ROW = PANEL + 'display:flex;align-items:center;height:34px;gap:0;padding:0;';
-const TWO_ROWS = { flexDirection: 'column', alignItems: 'stretch', height: '67px' };
-const PRESS = 'display:grid;place-items:center;height:32px;min-height:32px;min-width:24px;'
-  + 'box-sizing:border-box;padding:0;border:0;background:none;color:inherit;cursor:pointer;'
-  + 'border-radius:calc(1.5 * var(--ui-spacing));clip-path:none;outline-offset:-3px;font-size:1rem;';
 
 /** @param {Formats} formats */
 export function formatLine(formats) {
@@ -32,26 +26,7 @@ export function formatLine(formats) {
   bar.setAttribute('aria-label', 'Formatting');
   bar.style.cssText = ROW;
 
-  const row = doc.createElement('div'), field = doc.createElement('ui-input'), input = doc.createElement('input');
-  row.style.cssText = ROW;
-  field.style.cssText = 'display:contents';
-  input.dataset.slot = 'input';
-  input.type = 'url';
-  input.placeholder = 'Paste or type a link';
-  input.setAttribute('aria-label', 'Link address');
-  input.style.cssText = 'flex:1;min-width:24px;width:0;height:32px;padding:0 4px;border:0;'
-    + 'background:none;color:inherit;outline-offset:-3px;box-sizing:border-box';
-  field.append(input);
-  const action = doc.createElement('ui-button'), save = doc.createElement('button');
-  save.type = 'button';
-  save.dataset.slot = 'button';
-  save.style.cssText = PRESS + 'padding-inline:4px;font-size:0.8125rem';
-  action.append(save);
-  row.append(field, action);
-  const reason = doc.createElement('div');
-  reason.setAttribute('role', 'alert');
-  reason.style.cssText = PANEL + 'font:0.875rem/1.4 var(--ui-font-sans);overflow-wrap:anywhere;padding:4px';
-  reason.hidden = true;
+  const { row, input, save, reason, lay } = addressBox(doc);
   line.append(bar, row, reason);
 
   const chosen = chosenWords(doc);
@@ -119,10 +94,7 @@ export function formatLine(formats) {
       ? `position:fixed;z-index:2;left:${room.left}px;top:${room.top}px;width:${width}px`
       : 'position:relative;width:min(240px,100%);margin-top:8px;z-index:2';
     row.style.display = asking ? 'flex' : 'none';
-    Object.assign(row.style, rows ? TWO_ROWS : { flexDirection: 'row', alignItems: 'center', height: '34px' });
-    Object.assign(input.style, rows ? { flex: 'none', width: '100%' } : { flex: '1', width: '0px' });
-    action.style.borderTop = rows ? '1px solid var(--ui-border)' : '';
-    save.style.width = rows ? '100%' : '';
+    lay(!!rows, width < 240 && !!room);
     bar.style.display = asking ? 'none' : 'flex';
     const entering = line.hidden;
     line.hidden = false;
@@ -163,7 +135,11 @@ export function formatLine(formats) {
       if (active) place();
       else show();
     }
-    if (asking) { mark(); input.focus(); input.select(); }
+    if (!asking) return;
+    mark();
+    input.focus();
+    input.select();
+    input.scrollLeft = 0; // a long address is known by its start
   }
   function mark() { chosen.mark(formats.box(), formats.lines?.() ?? [formats.rect()]); }
 

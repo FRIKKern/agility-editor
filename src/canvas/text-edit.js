@@ -200,6 +200,8 @@ export function editText(node, edit, draft, more, from) {
   if (marks && !formatted) noteTyped(box, steps);
   if (from?.box) {
     if (typed) delete box.dataset.untouched;
+    // Whether it has a frame, by how it was opened (../chrome/writing-page.js).
+    if (from.box.dataset.by) box.dataset.by = from.box.dataset.by;
     box.focus({ preventScroll: true });
     from.box.remove();
     return box;
