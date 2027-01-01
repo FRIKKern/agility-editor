@@ -1,5 +1,7 @@
 // Structured alternatives to plain prose. Both writers consume these nodes, including native figures
 // and the same depth-limited nested blocks used by galleries and steps.
+import { cardFields } from '../model/card-actions.js';
+import { cardWords, hasText } from '../model/block-words.js';
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { shortLabel } from '../model/short-label.js';
@@ -19,7 +21,8 @@ const TABLE = ' width: 100%; table-layout: fixed; border-collapse: collapse;';
 const CELL = 'text-align: start; padding: 0.25em; border-block-end: 1px solid var(--ui-input);';
 
 /** @param {unknown} type */
-export const structuredType = type => type === 'card' || type === 'columns' || type === 'media' || type === 'table';
+export const structuredType = type => type === 'card' || type === 'cards' || type === 'columns'
+  || type === 'media' || type === 'table';
 
 /** @param {Part} root @param {string} label */
 function named(root, label) {
@@ -65,6 +68,8 @@ function projected(data, c) {
       const key = keys[i];
       if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
     }
+    // An omitted action must not uncover an older one in slots.
+    if (own.data.action != null && block.action == null) put(block, 'action', []);
     let output = block;
     if (depth && (block.type || own.data.binding)) {
       if (!block.type) put(block, 'type', slot === 'title' ? 'heading' : slot === 'media' ? 'figure'
@@ -143,10 +148,15 @@ function card(data, c) {
   const title = cardLines(root, data.title ?? slots.title, c, true);
   const body = cardLines(root, data.body ?? slots.body, c);
   const alt = pictures(root, data.media ?? slots.media, c);
-  const actions = many(data.action ?? slots.action, c);
-  let name = title || body || alt;
+  return finishCard(root, title || body || alt, data.action ?? slots.action, c);
+}
+
+/** @param {Part} root @param {string} name @param {unknown} value @param {Ctx} c */
+function finishCard(root, name, value, c) {
+  const actions = many(value, c);
   for (let i = 0; i < actions.length; i++) {
     const item = actions[i], action = c.read(item).data;
+    if (action.hidden === true) continue;
     const href = safeActionUrl(action.href);
     const label = words(action.text) || words(action.label) || words(typeof item === 'string' ? item : action);
     if (!label) continue;
@@ -157,6 +167,24 @@ function card(data, c) {
     } else add(root, line('p', label));
   }
   return named(root, name || 'Card');
+}
+
+/** Keep the same title and body as the collection's prose, with each action on its own card.
+ * @param {Data} data @param {Ctx} c */
+function cards(data, c) {
+  const root = part('div'), items = c.read(data.items).items;
+  for (let i = -1; i < items.length; i++) {
+    const item = i < 0 ? data : c.read(items[i]).data;
+    if (item.hidden === true) continue;
+    const fields = cardFields(item, i < 0);
+    const shown = c.read(projected({ item: fields }, c).item).data;
+    const lines = cardWords({ type: 'cards', slots: shown });
+    const box = part('article', [['style', INK + CARD]]);
+    for (let j = 0; j < lines.length; j++) add(box, line('p', lines[j]));
+    const tile = finishCard(box, lines.length ? lines[0] : '', shown.action, c);
+    if (tile) add(root, tile);
+  }
+  return root.children.length ? root : undefined;
 }
 
 /** @param {Data} data @param {Ctx} c */
@@ -235,6 +263,10 @@ function content(data, c) {
 /** Retain plain labels on legacy blocks that have no structured children.
  * @param {Data} stored @param {Ctx} c */
 export function structuredParts(stored, c) {
+  if (stored.type === 'cards') return cards(stored, c);
+  if (stored.type === 'card' && hasText(stored.title)) {
+    return card(projected(cardFields(stored, true), c), c);
+  }
   const data = projected(stored, c);
   const tree = content(data, c);
   if (tree) return tree;

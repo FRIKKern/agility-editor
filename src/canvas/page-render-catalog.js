@@ -1,4 +1,5 @@
 // One catalog tree for the canvas and published pages. Never parse markup on the canvas.
+import { hasCardAction } from '../model/card-actions.js';
 import { canvasLabel } from '../model/block-name.js';
 import { hasText } from '../model/block-words.js';
 import { printedAddress } from '../model/reader-words.js';
@@ -18,11 +19,12 @@ const includes = Array.prototype.includes;
 /** @param {unknown} type */
 export const isCatalog = (type) => apply(includes, CATALOG_TYPES, [type]);
 
-/** Keep existing heading and prose output byte-for-byte. Only an empty reader paragraph can
- * yield to structured fields. A rich array alone never filled that paragraph. @param {Block} block */
+/** Keep the prose output unless it is empty or leaves a card button out. @param {Block} block */
 export function usesCatalog(block) {
   if (isCatalog(block.type)) return true;
   if (!structuredType(block.type) || typeof block.heading === 'string') return false;
+  if (block.type === 'cards') return hasCardAction(block);
+  if (block.type === 'card' && hasText(block.title) && hasCardAction(block)) return true;
   const previous = proseParts(block, canvasLabel(block, ''));
   return 'words' in previous && !hasText(previous.words);
 }
@@ -96,7 +98,8 @@ function build(doc, part) {
 /** @param {Document} doc @param {Block} block @param {string[]} at @param {Ctx['child']} child */
 export function buildCatalog(doc, block, at, child, article = false) {
   const read = reader(), tree = catalogParts(read(block).data, { read, at, child, article });
-  if (!tree) return;
+  // Do not fall back to stored prose when every card was omitted.
+  if (!tree) return block.type === 'cards' ? doc.createElement('div') : undefined;
   const root = build(doc, tree);
   root.dataset.slot = 'agility-' + block.type;
   return root;
