@@ -51,6 +51,8 @@ test('drafts after one another take the thirteen places of the parts in turn', (
   const ofParts = JOBS.filter(({ name }) => name.startsWith('tests ')).map((j) => j.place);
   assert.equal(ofParts.length, 13);
   for (const first of [0, 1, 4321]) {
+    const six = Array.from({ length: 6 }, (_, i) => places(first + i)).flat();
+    assert.equal(new Set(six).size, 12, `six drafts after one another never share a place, from run ${first}`);
     const taken = Array.from({ length: 13 }, (_, i) => places(first + i)).flat();
     assert.deepEqual(taken.sort((a, b) => a - b), ofParts.flatMap((place) => [place, place]),
       `each twice, in thirteen drafts of two parts from run ${first}`);
