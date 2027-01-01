@@ -3,8 +3,9 @@
 // error keeps in view under the box, at 200 % text on a phone too.
 import { fieldPath } from '../model/binding.js';
 import { TOO_MANY_FIELDS } from '../model/doc-fields.js';
-import { shortFieldTitle } from '../model/bound-display.js';
 import { createChromeButton } from './button.js';
+
+export { fieldLabels } from '../model/field-labels.js';
 
 const FIELD_NAME = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 export const NAME_REQUIRED = 'Enter a field name.';
@@ -17,17 +18,6 @@ export function limitLine(doc) {
   line.setAttribute('aria-live', 'polite');
   line.hidden = true;
   return line;
-}
-
-/**
- * How Document field names each field: by its short title, with its name after a title two fields share.
- * @param {{ name: string, title?: string }[]} fields @returns {Map<string, string>}
- */
-export function fieldLabels(fields) {
-  const entries = fields.map((field) => [field.name, shortFieldTitle(field.name, [field])]);
-  const counts = new Map();
-  for (const [, label] of entries) counts.set(label, (counts.get(label) ?? 0) + 1);
-  return new Map(entries.map(([name, label]) => [name, counts.get(label) > 1 ? `${label} (${name})` : label]));
 }
 
 /**

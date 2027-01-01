@@ -3,6 +3,7 @@ import { canvasLabel } from './block-name.js';
 import { blockWords, cardWords, cleanWords, hasText, headingWords as authoredHeadingWords, paragraphWords }
   from './block-words.js';
 import { boundField, displayBlock, readerGap, shortFieldTitle } from './bound-display.js';
+import { emptyFieldLabel } from './field-labels.js';
 import { listOf } from './list-items.js';
 import { fieldGone, goneWords } from './missing-field.js';
 import { saidAddress, webBase, wordsAreAddress } from './page-url.js';
@@ -204,31 +205,32 @@ export function printedAddress(words, href, pageUrl) {
   return unprefixed(href, ['mailto:', 'tel:']);
 }
 
-/** Proof's warning when readers miss a heading filled from `name`, `what` saying the cost. @param {string} name
- * @param {FieldTitles | undefined} fields @param {string} what */
+/** @param {string} name @param {FieldTitles | undefined} fields @param {string} what */
 function missedHeading(name, fields, what) {
   const fix = `${what}. Give it a fallback.`, head = `${apply(upper, fix[0], [])}${apply(slice, fix, [1])}`;
   return fieldGone(name, fields) ? `${goneWords(name, 'A heading')} ${head}`
     : `${shortFieldTitle(name, fields)} has no value yet, so ${fix}`;
 }
 
-/** Proof's warning when a missed heading leaves a gap, `jump` the gap ("jump from level 1 to level 3").
- * @param {string} name @param {FieldTitles | undefined} fields @param {string} jump */
+/** @param {string} name @param {FieldTitles | undefined} fields @param {string} jump */
 export const headingGapWarning = (name, fields, jump) => missedHeading(name, fields, `readers’ headings ${jump}`);
 
-/** Proof's warning when readers get other blocks but none of the page's headings, naming the first heading's field
- * or its blank words. @param {Block[]} blocks @param {FieldTitles | undefined} fields @returns {string[]} */
-export function noHeadingWarnings(blocks, fields) {
+/** Name the first heading if readers miss them all. @param {Block[]} blocks @param {FieldTitles | undefined} fields */
+export function noHeadingWarnings(blocks, fields, values = {}) {
   const reads = scope(), list = blocksOf(blocks, reads);
   let first, shown = false;
   for (let i = 0; i < list.length && spend(reads, 1); i += 1) {
-    if (first === undefined && isHeadingCopy(record(list[i]))) first = list[i];
-    if (liveIn(list[i], fields, reads)) {
-      if (isHeadingCopy(record(list[i]))) return [];
+    const heading = isHeadingCopy(record(list[i]));
+    if (heading) first ??= list[i];
+    if (liveIn(list[i], fields, reads, values)) {
+      if (heading) return [];
       shown = true;
     }
   }
-  if (first === undefined || !shown) return [];
+  if (!first) return [];
   const bound = boundField(first), none = 'the live page has no heading';
+  const empty = bound && emptyFieldLabel(bound, fields, values);
+  if (empty) return [`${empty} is empty, so the live page has no heading. Fill it in.`];
+  if (!shown) return [];
   return [bound ? missedHeading(bound, fields, none) : `The heading has no words yet, so ${none}. Give it words.`];
 }

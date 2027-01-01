@@ -131,11 +131,7 @@ export const liveSurface = (content) => `<main data-live>${content}</main>`;
  */
 export function readerProofNotes({ section, fields, values }, measured, explainSkips) {
   const levels = new Map(measured.filter(({ kind }) => kind === 'heading').map(({ id, level }) => [id, level]));
-  // A heading its field fills is one readers see: it is judged by the words they get, no longer as a field.
-  const headingWarnings = noHeadingWarnings(section.blocks.map((block) => {
-    const shown = block.binding && liveReaderBlock(block, fields, values);
-    return shown ? { ...shown, binding: undefined } : block;
-  }), fields);
+  const headingWarnings = noHeadingWarnings(section.blocks, fields, values);
   let omitted = 0, videoOmitted = 0, previous = 0, missing = '';
   for (const block of section.blocks) {
     if (!liveReaderBlock(block, fields, values)) {
@@ -155,6 +151,8 @@ export function readerProofNotes({ section, fields, values }, measured, explainS
       missing = '';
     }
   }
+  // When every block is omitted, the section title becomes the live heading.
+  if (omitted === section.blocks.length && readerSectionTitle(section)) headingWarnings.length = 0;
   return { omitted, videoOmitted, headingWarnings };
 }
 
