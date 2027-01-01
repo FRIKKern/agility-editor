@@ -15,6 +15,11 @@ export function deepActiveElement(/** @type {Node} */ node) {
   return cur && cur.nodeType === 1 ? /** @type {Element} */ (cur) : null;
 }
 
+/** Whether `node` is the open text that stayed when the page was drawn, or the small line by its words, where an
+ * address can be written. @param {Element} node @param {Element | null} text */
+export const inText = (node, text) => !!text?.isConnected && node.isConnected
+  && (node === text || !!node.closest('[data-slot="agility-format-line"]'));
+
 /** Whether `ev` comes from inside a text, where keys are the text's own. @param {Event} ev */
 export function isTextInput(ev) {
   return ev.composedPath().some((target) => {

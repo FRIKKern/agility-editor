@@ -3,6 +3,7 @@ import {
   resolvePlaces, selectionFocusTarget,
   syncSelection as syncBlocks,
 } from '../canvas/grid.js';
+export { inText } from '../canvas/canvas-focus.js';
 import { frameChosen } from '../canvas/chosen-frame.js';
 import { moveSpace } from '../canvas/moved-space.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';

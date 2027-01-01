@@ -82,7 +82,7 @@ test('the line stands by the row the mouse was let go on, and stays there with a
   equal(me.line().style.top, '213px');
   await me.press('Italic');
   equal(me.line().style.top, '213px');
-  await me.select(45, 96);
+  await me.select(50, 95);
   equal(me.line().style.top, '233px', 'by keys it follows where the words end');
 });
 
