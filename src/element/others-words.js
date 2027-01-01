@@ -5,11 +5,12 @@
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { added, alike } from '../canvas/changed-words.js';
 import { cleanText } from '../canvas/clean-text.js';
+import { marksChanged, otherMarks } from '../canvas/marked-words.js';
 import { NOT_HERE } from '../canvas/refused-text.js';
-import { textField } from '../canvas/text-host.js';
+import { openWords, storedRuns, textField } from '../canvas/text-host.js';
 import { stepName } from '../model/block-said.js';
-import { storedWords } from '../model/word-keys.js';
 import { sayKey, sayLost } from './key-note.js';
+import { standsBelow } from './new-paragraphs.js';
 import { tellsNotSaved } from './not-saved.js';
 import { CLOSED, FILLED, KEY_WAITS, NOT_NOW, notWritten, WORDS_WAIT } from './one-click-said.js';
 import { noText } from './say-letters.js';
@@ -50,25 +51,7 @@ function placeIn(was, now, at) {
 /** The words the open text of `block` starts with, with the line ends a text box gives them, so that only what somebody
  * wrote is a difference. @param {import('../model/types.js').Block} block
  * @param {string} field @returns {string} */
-export const wordsIn = (block, field) => (storedWords(block, field).words ?? '').replace(/\r\n?/g, '\n');
-
-/** A new paragraph below block `id` has no block yet. When that one is deleted, nobody has deleted the paragraph: it
- * goes on below the block that stood above.
- * @param {ReturnType<typeof import('./controller.js').createController>} ctrl @param {string} id
- * @param {(to: string) => void} moved
- * @returns {() => boolean} whether it has a block to stand below */
-function standsBelow(ctrl, id, moved) {
-  const { page } = ctrl.history(), now = () => ctrl.rawSection?.blocks.map((block) => block.id) ?? [];
-  let ids = now();
-  return () => {
-    if (page !== ctrl.history().page) return false;
-    const there = now(), to = ids.slice(0, ids.indexOf(id) + 1).findLast((each) => there.includes(each));
-    if (to === undefined) return false;
-    ids = there;
-    if (to !== id) moved(id = to);
-    return true;
-  };
-}
+export const wordsIn = (block, field) => openWords(block, field) ?? '';
 
 /** Why the text of block `id`, which is there, takes no letters. As it is now: the app may have changed it since the
  * step was sent. @param {ReturnType<typeof import('./controller.js').createController>} ctrl @param {string} id
@@ -140,6 +123,10 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     const block = same() ? ctrl.rawSection?.blocks.find((each) => each.id === id) : undefined;
     return block && block.binding == null && textField(block) === field ? wordsIn(block, field) : null;
   };
+  /** The same with their marks, if it has any. */
+  const runsNow = () => storedRuns(ctrl.rawSection?.blocks.find((each) => each.id === id));
+  /** Whether somebody else has changed the words, or only their marks. @param {string | null} now */
+  const newer = (now) => now !== edit.words || (now !== null && otherMarks(runsNow(), edit.runs));
   const say = (/** @type {string} */ what) => {
     const [text, how] = TOLD[what], theirs = stored();
     // For as long as the text has their words.
@@ -152,8 +139,9 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
   /** Whether somebody else has changed the text since it was told of. @param {string | null} now @param {boolean} mine
    * the author has written */
   const heard = (now, mine) => {
-    if (now === null || now === edit.words || (closing && now === own)) return false;
+    if (now === null || !newer(now) || (closing && now === own)) return false;
     edit.words = now;
+    edit.runs = runsNow();
     own = null;
     // Closed without a step, it still shows what it was opened on.
     edit.closed = draw;
@@ -171,20 +159,26 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     draw, undoes: () => page === pageOf(),
     stays() {
       const now = stored();
-      if (now !== edit.words) edit.refused = undefined; // sent again, it would take the place of theirs
+      if (newer(now)) edit.refused = undefined; // sent again, it would take the place of theirs
       return now !== null && !closing;
     },
     /** @param {HTMLTextAreaElement} box */
     redrawn(box) {
-      const was = edit.words, now = stored();
-      if (!heard(now, box.value !== was && box.value !== now)) return;
+      const was = edit.words, now = stored(), before = { runs: runsNow() };
+      // Written by the author, and not the same as the others wrote.
+      const mine = (box.value !== was || marksChanged(box, edit)) && (box.value !== now || marksChanged(box, before));
+      if (!heard(now, mine)) return;
       if (!edit.met) box.title = '';
-      if (!edit.met && box.value !== now) {
+      if (!edit.met && (box.value !== now || edit.runs || marksChanged(box, edit))) {
         const marks = [box.selectionStart, box.selectionEnd], marked = was.slice(marks[0], marks[1]);
         const [from, to] = marks.map((at) => placeIn(was, now, at));
-        box.value = now;
         // What the author marked is replaced by their next letter. New words must not go with it.
-        box.setSelectionRange(now.slice(from, to) === marked ? from : to, to);
+        const start = now.slice(from, to) === marked ? from : to;
+        if (edit.marks) edit.marks.renew(now, edit.runs, start, to);
+        else {
+          box.value = now;
+          box.setSelectionRange(start, to);
+        }
       }
       say(edit.met ? 'kept' : 'taken');
     },
@@ -199,11 +193,14 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
     },
     returned() { if (told) edit.met = false; },
     /** @param {string} value @param {boolean} [advance] @param {string[]} [tail]
-     * @param {boolean} [asked] by key, in the text itself */
-    commit(value, advance, tail, asked) {
-      const now = stored(), mine = !!tail?.length || value !== cleanText(edit.words, edit.multiline);
+     * @param {boolean} [asked] by key, in the text itself
+     * @param {import('../canvas/marked-words.js').Marked} [marked] */
+    commit(value, advance, tail, asked, marked) {
+      const now = stored(), mine = !!tail?.length || value !== cleanText(edit.words, edit.multiline)
+        || otherMarks(marked?.[0], edit.runs);
       // The page waits to be drawn until a composed letter is done, and the author can be out of the text before that.
-      const differs = mine && now !== null && now !== edit.words && value !== cleanText(now, edit.multiline);
+      const differs = mine && now !== null && newer(now)
+        && (value !== cleanText(now, edit.multiline) || otherMarks(marked?.[0], runsNow()));
       const late = heard(now, differs);
       if (late && !mine) {
         say('taken');
@@ -223,7 +220,7 @@ export function meetOthers(canvas, ctrl, id, field, opened, moved) {
         return REFUSED;
       }
       edit.met = false;
-      return commit(value, advance, tail);
+      return commit(value, advance, tail, asked, marked);
     },
   });
 }

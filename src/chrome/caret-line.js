@@ -1,10 +1,14 @@
 // Where the line with the caret begins, in the window, with the 4 px that the page's scroll padding has for a ring
 // (calm-bar.js). A textarea can't be asked, so its words are laid out once more, unseen, in a box like it.
+import { formatted } from '../canvas/formatted-box.js';
+
 const LIKE = ['font', 'letter-spacing', 'line-height', 'padding', 'border', 'box-sizing', 'text-align', 'text-wrap',
   'text-transform', 'direction', 'inline-size'];
 
 /** @param {HTMLTextAreaElement} text @returns {number} */
 export function caretLine(text) {
+  const seen = formatted(text)?.range(text.selectionEnd, text.selectionEnd).getClientRects?.()[0];
+  if (seen) return seen.top - 4;
   const doc = text.ownerDocument, style = doc.defaultView?.getComputedStyle(text), at = text.selectionEnd;
   const box = doc.createElement('div'), mark = doc.createElement('span');
   for (const name of LIKE) box.style.setProperty(name, style?.getPropertyValue(name) ?? '');
@@ -23,7 +27,7 @@ export function caretLine(text) {
  * @param {Element} on @param {number} most in px @param {boolean} lines
  * @returns {import('./seen-part.js').Box | null} */
 export function caretBox(on, most, lines) {
-  const box = on.getBoundingClientRect(), { left, right } = box, text = on.localName === 'textarea';
+  const box = on.getBoundingClientRect(), { left, right } = box, text = on.localName === 'textarea' || !!formatted(on);
   if (!text && box.height <= most) return box;
   const style = on.ownerDocument.defaultView?.getComputedStyle(on);
   if (!style || !(text || (lines && on.localName === 'input'))) return null;

@@ -4,6 +4,7 @@ export { drawSamples } from '../canvas/sample-words.js';
 import { blockHandle } from '../canvas/block-handle.js';
 import { byTouch } from '../canvas/hands.js';
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
+import { editOf } from '../canvas/kept-text.js';
 import { oneClick } from './one-click.js';
 import { keepForBlock } from './kept-letters.js';
 import { pasteWords } from './paste-words.js';
@@ -119,6 +120,7 @@ export function openSamples(canvas, ctrl, open, release) {
     const words = pasteWords(ev);
     if (!words || !open(node)) return;
     const box = /** @type {HTMLTextAreaElement} */ (deepActiveElement(canvas));
+    if (editOf(box)?.marks?.paste(ev.clipboardData)) { ev.preventDefault(); return; }
     const win = /** @type {Window & typeof globalThis} */ (canvas.ownerDocument.defaultView);
     box.setRangeText(words, 0, 0, 'end');
     box.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: words, inputType: 'insertFromPaste' }));

@@ -2,6 +2,8 @@
 // wants them, Wide, Compact and View are away; Undo and Redo always stand in the row at the top (top-row.js). The look
 // is writing-page.css; here is only what a style sheet can't know. An app that embeds the editor gets none of it.
 import { cleanText } from '../canvas/clean-text.js';
+import { formatted } from '../canvas/formatted-box.js';
+import { textHolds } from '../canvas/marked-words.js';
 import { lendUndo } from './bar.js';
 import { createChromeButton } from './button.js';
 import { keepOneHeight } from './one-height.js';
@@ -115,7 +117,9 @@ export function mountWritingPage(doc, editor) {
     let back = () => {};
     const lend = () => {
       const text = /** @type {HTMLTextAreaElement | null} */ (find(TEXT, canvas));
-      const typed = !!text && words.has(text) && words.get(text) !== wordsIn(text);
+      // One with marks can have taken the place of the box they were typed in.
+      const typed = !!text && (formatted(text) ? textHolds(text)
+        : words.has(text) && words.get(text) !== wordsIn(text));
       if (lent && !(typed && lent === text)) {
         lent = null;
         back();

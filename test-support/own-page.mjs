@@ -39,11 +39,12 @@ const HEADER = { id: 'header', mount: (/** @type {any} */ ctx) => { mountHeader(
 
 /** @param {any} start @param {object} more */
 function server(start, more) {
+  let written;
   const waiting = /** @type {(() => void)[]} */ ([]);
   const s = { page: /** @type {any} */ ({ section: structuredClone(start), fields: [], values: {}, rev: '1',
     start: true, ...more }), how: /** @type {How} */ (''), hold: false, asked: /** @type {string[]} */ ([]),
-  /** The page as this author last had it on the server, whoever has changed it since. */
-  mine: /** @type {any} */ (null),
+  /** Last confirmed write or load. A conflict read can confirm our own write, never adopt theirs. */
+  mine: /** @type {any} */ (null), loadRequest: 0,
   waiting: () => waiting.length,
   /** Lets one answer come: the oldest, or the one with this number. */
   async answer(/** @type {How} */ how = '', at = 0) {
@@ -56,7 +57,7 @@ function server(start, more) {
     s.page = { ...s.page, section, start: false, fresh: false, rev: String(Number(s.page.rev) + 1) };
   } };
   const answer = async (/** @type {string} */ path, /** @type {any} */ init) => {
-    s.asked.push(`${init?.method ?? 'GET'} ${path}`);
+    const request = s.asked.push(`${init?.method ?? 'GET'} ${path}`);
     if (s.hold) await new Promise((done) => { waiting.push(() => done(undefined)); });
     const { how } = s, sent = init?.body ? JSON.parse(init.body) : undefined;
     if (how === 'before') throw new TypeError('Failed to fetch');
@@ -69,13 +70,14 @@ function server(start, more) {
       const rev = String(Number(s.page.rev) + 1);
       s.page = path === '/api/reset' ? { section: structuredClone(start), fields: [], values: {}, rev, start: true }
         : { section: sent.section, fields: sent.fields ?? [], values: sent.values ?? {}, rev };
-      s.mine = s.page;
+      written = s.page;
+      s.mine = { section: null };
     }
     if (how === 'twice') return Response.json({ error: 'changed' }, { status: 409 });
     if (how === 'after') throw new TypeError('Failed to fetch');
     if (how === 'reason') return Response.json({ error: 'It went wrong.' }, { status: 500 });
     if (how === 'cut') return new Response('{"section":', { headers: { 'content-type': 'application/json' } });
-    s.mine = s.page;
+    if (!s.mine || request === s.loadRequest || written === s.page) s.mine = s.page;
     return Response.json(s.page);
   };
   return Object.assign(s, { fetch: answer });

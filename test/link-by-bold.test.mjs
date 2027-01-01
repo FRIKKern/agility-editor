@@ -46,7 +46,8 @@ for (const mark of [bold, { type: 'code' }, { type: 'strike' }, { type: 'strong'
     equal(JSON.stringify(editor.section.blocks[1]), before);
     const tags = nodes.map(p => [...p.querySelectorAll('*')].map(el =>
       [el.localName, el.getAttribute('href'), el.textContent]));
-    deepEqual(tags, Array(3).fill([['a', href, 'Book'], ['em', null, 'Book']]));
+    const drawn = mark === bold || mark?.type === 'strong' ? [['strong', null, ' now']] : [];
+    deepEqual(tags, Array(3).fill([['a', href, 'Book'], ['em', null, 'Book'], ...drawn]));
   });
 }
 
@@ -58,7 +59,7 @@ test('a link and bold on the same word, and a separate italic', async t => {
     equal(p.textContent.trim(), 'Book now');
     equal(p.querySelectorAll('a').length, 1);
     equal(p.querySelector('a').getAttribute('href'), href);
-    equal(p.querySelector('a').innerHTML, 'Book');
+    equal(p.querySelector('a').innerHTML, '<strong>Book</strong>');
     equal(p.querySelector('em').textContent, ' now');
   }
 });
@@ -68,7 +69,8 @@ test('the email preview keeps an absolute link and still explains a missing targ
     const section = pageOf(doc(run('Book', italic, { ...link, href: url }), run(' now', bold))).sections[0];
     const { sent, findings } = inspectSection(section, undefined, section.blocks);
     const p = parse(sent).querySelector('[data-block-id=p1] p');
-    equal(p.innerHTML, url === href ? `<a href="${href}"><em>Book</em></a> now` : '<em>Book</em> now');
+    equal(p.innerHTML, url === href ? `<a href="${href}"><em>Book</em></a><strong> now</strong>`
+      : '<em>Book</em><strong> now</strong>');
     deepEqual(findings.map(f => f.message), url === href ? []
       : ['“Book” links to #gone, which has no target in this email. Sent as plain text.']);
   }
@@ -196,12 +198,14 @@ test('a field hides the stored paragraph', async t => {
 });
 
 test('reading the marks never enables a lossy edit, split, join, conversion or save', async t => {
-  const content = mixed(), section = pageOf(content).sections[0], before = JSON.stringify(section.blocks[1]);
+  // Bold can be written since decision 0018. Code can't.
+  const content = doc(book, run(' now', { type: 'code' }));
+  const section = pageOf(content).sections[0], before = JSON.stringify(section.blocks[1]);
   const p = await ownPage(t, section);
   p.editor.focusBlock('p1');
   await settled();
   p.document.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]').click();
-  match(p.document.body.textContent, /Only single paragraphs with italic and link formatting/);
+  match(p.document.body.textContent, /Only single paragraphs with bold, italic and link formatting/);
   equal(p.document.querySelector('[role=group][aria-label="Edit paragraph"]'), null);
   equal(p.field('text').readOnly, true);
   equal(paragraphRuns(content), undefined);

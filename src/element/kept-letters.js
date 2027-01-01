@@ -1,5 +1,6 @@
 // What is typed or pasted while a click or + Block waits for its text to open.
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock } from '../canvas/grid.js';
+import { editOf } from '../canvas/kept-text.js';
 import { waitsFor } from '../canvas/refused-text.js';
 import { putBack } from './back-to-text.js';
 import { putLeft, toTell } from './clicks-left.js';
@@ -77,6 +78,9 @@ function listen(canvas, at, pending, elsewhere) {
     ev.preventDefault();
     ev.stopPropagation();
     press.letters += words;
+    // The browser empties the clipboard's own once this is over.
+    const copied = { 'text/plain': words, 'text/html': ev.clipboardData?.getData('text/html') ?? '' };
+    press.copied = { getData: (type) => /** @type {Record<string, string>} */ (copied)[type] ?? '' };
   };
   at.addEventListener('keydown', key, true);
   at.addEventListener('paste', paste, true);
@@ -84,6 +88,16 @@ function listen(canvas, at, pending, elsewhere) {
     at.removeEventListener('keydown', key, true);
     at.removeEventListener('paste', paste, true);
   };
+}
+
+/** Puts the letters in the text that opened for them. One paste by itself keeps its marks, unless a click still waits
+ * in the same text (`alone`): with marks the words stand in another box than the one that was clicked.
+ * @param {HTMLTextAreaElement} box @param {Press} press @param {boolean} alone */
+export function putLetters(box, { letters, copied }, alone) {
+  if (alone && copied?.getData('text/plain') === letters && editOf(box)?.marks?.paste(copied)) return;
+  const { InputEvent } = /** @type {Window & typeof globalThis} */ (box.ownerDocument.defaultView);
+  box.setRangeText(letters, box.selectionStart, box.selectionEnd, 'end');
+  box.dispatchEvent(new InputEvent('input', { bubbles: true, data: letters, inputType: 'insertText' }));
 }
 
 /** The palette returns focus to its trigger while the app decides. Only that button's letters belong to the new
@@ -104,9 +118,7 @@ export function keepForBlock(canvas, ctrl, open, trigger, id, answer, no) {
       const box = /** @type {HTMLTextAreaElement | null} */ (deepActiveElement(canvas));
       if (reason) tell.add(notWritten(letters, no));
       else if (box?.matches('[data-slot="agility-text"]') && liveBlock(canvas, box)?.dataset.blockId === id) {
-        const { InputEvent } = /** @type {Window & typeof globalThis} */ (canvas.ownerDocument.defaultView);
-        box.setRangeText(letters, box.selectionStart, box.selectionEnd, 'end');
-        box.dispatchEvent(new InputEvent('input', { bubbles: true, data: letters, inputType: 'insertText' }));
+        putLetters(box, press, true);
       } else {
         const said = putLeft(canvas, ctrl, open, press, []);
         if (said) tell.add(said);

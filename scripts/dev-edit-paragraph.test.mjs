@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { portableParagraph } from '../src/model/paragraph-runs.js';
 import { pressWhenStill } from '../test-support/chrome-env.mjs';
+import { DETAILS } from '../test-support/details.mjs';
 import { openEditor, until } from '../test-support/dev-editor-tab.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { EDITOR, keyboard, MOD, PAINT } from './lib/keyboard-journey.mjs';
 
 const FORM = 'bp-agility [role=group][aria-label="Edit paragraph"]', WAS = 'Notes from the harbour.';
+const EDIT = 'ui-button[aria-label="Edit paragraph"] [data-slot=button]';
 const SIZE = '[data-slot=agility-bar] ui-segmented-control[aria-label="Screen size"]';
 const q = (/** @type {string} */ selector) => `document.querySelector(${JSON.stringify(selector)})`;
 const skip = !findChrome();
@@ -26,8 +28,18 @@ for (const width of [390, 1440]) {
       const words = () => evaluate(`${q('bp-agility [data-block-id=p1] p')}.textContent`);
       const inForm = () => evaluate(`document.activeElement === ${q(`${FORM} textarea`)}`);
       const open = async () => {
+        // Enter writes in the words where they stand (decision 0018). The form has a button, under Details on a phone.
+        const seen = () => evaluate(`(${q(EDIT)}?.getClientRects().length ?? 0) > 0`);
+        const on = async (/** @type {string} */ button) => {
+          await evaluate(`${q(button)}.focus()`);
+          assert.ok(await evaluate(`document.activeElement === ${q(button)}`), button);
+          await press('Enter');
+        };
         await evaluate(`${EDITOR}.focusBlock('p1')`);
-        await press('Enter');
+        await evaluate(PAINT);
+        if (!await seen()) await on(DETAILS);
+        await until(seen, 'the button');
+        await on(EDIT);
         await until(inForm, 'the form');
       };
       const other = async () => {

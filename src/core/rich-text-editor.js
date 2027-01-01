@@ -6,7 +6,7 @@ import { boxText, formatRuns, revise } from '../ops/paragraph-edit.js';
  * @param {unknown} [value] Plain text or a previously serialized paragraph. */
 export function createRichTextEditor(value = '') {
   let runs = typeof value === 'string' ? [{ text: value }] : paragraphRuns(value);
-  if (!runs) throw new TypeError('Expected one paragraph with italic and link formatting.');
+  if (!runs) throw new TypeError('Expected one paragraph with bold, italic and link formatting.');
   let previous = '';
   runs = runs.flatMap(run => {
     if (!run.text) return [run];

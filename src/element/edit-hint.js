@@ -3,6 +3,7 @@ import { byTouch, followHands } from '../canvas/hands.js';
 import { forTouch, shortOf, withShort } from '../chrome/said-fit.js';
 import { ONLY_BLOCK } from '../ops/remove-block.js';
 import { announce } from './canvas-said.js';
+export { sayPolitely } from './canvas-said.js';
 import { endReplaced, keySaid, saidReplaced, sayKey, sayNo, standing, stopWith } from './key-note.js';
 
 export const apple = (/** @type {string} */ platform) => /mac|iphone|ipad/i.test(platform);

@@ -6,7 +6,7 @@ import { CANVAS_WORDS } from '../canvas/prose.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { createChromeBar } from '../chrome/bar.js';
 import {
-  bindCanvasKeys, createCanvas, isNode, isTextInput, previewPlaces, syncSelection,
+  bindCanvasKeys, createCanvas, inText, isNode, isTextInput, previewPlaces, syncSelection,
 } from './canvas-input.js';
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
@@ -190,7 +190,7 @@ export class BpAgility extends ReflectedAttrs {
       if (gen !== this.#renderGen) return;
       const restore = this.#restoreFocus;
       this.#restoreFocus = null;
-      if (restore && !(restore === text && text.isConnected) && this.#canFocus()) this.#focusSelected(restore);
+      if (restore && !inText(restore, text) && this.#canFocus()) this.#focusSelected(restore);
     } finally {
       this.#renderDepth -= 1;
       if (this.#renderDepth === 0) this.#restoreFocus = null;

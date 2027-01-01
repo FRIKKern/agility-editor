@@ -6,7 +6,7 @@ import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { formHtml } from './form.js';
 import { canvasType, proseHtml } from './prose.js';
 import { applyBoundNote, flushText, keepBlocks, putBlocks } from './end-text.js';
-import { deepActiveElement } from './canvas-focus.js';
+import { deepActiveElement, inText } from './canvas-focus.js';
 import { emptyPage } from './empty-page.js';
 import {
   articleFlags, canvasInset, canvasRows, effectiveFrame, frameAt, keepTallBox, placeOf, startOnLine, tokenVar,
@@ -21,7 +21,7 @@ export {
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
-  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, isTextInput,
+  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, inText, isTextInput,
   endForm, fieldsWait, intoForm, keepRoom, liveBlock, pastFields, pressOn, putForm, selectionFocusTarget,
 } from './canvas-focus.js';
 export { DIVIDER_STYLE } from './block-content.js';
@@ -71,7 +71,7 @@ const renderGen = saved.newWeakMap();
 /** @param {HTMLElement} canvas @returns {number | undefined} */
 const genOf = (canvas) => apply(weakGet, renderGen, [canvas]);
 
-/** Removes old children one by one, all but `kept`, stopping if a nested render ran. */
+/** Removes old children, all but `kept`, stopping if a nested render ran. */
 function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen, kept = null) {
   const live = canvas.childNodes, count = live.length;
   /** @type {ChildNode[]} */ const old = [];
@@ -91,7 +91,7 @@ function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen, 
  * @param {{ selected: string[], lifted: Lifted | null, showTypeNames?: boolean,
  *   fitContent?: boolean, fields?: FieldTitles, values?: object }} state
  * @param {HTMLElement | null} [open] text that stays (kept-text.js)
- * @returns {boolean} true when this render committed, false when a nested render superseded it
+ * @returns {boolean} true when this render committed, false when a nested one did
  */
 export function renderCanvas(canvas, rawSection, frameName, state, open = null) {
   const gen = (genOf(canvas) ?? 0) + 1;
@@ -99,7 +99,7 @@ export function renderCanvas(canvas, rawSection, frameName, state, open = null) 
   const blurred = saved.newSet();
   while (true) {
     const focused = deepActiveElement(canvas);
-    if (!focused || focused === canvas || focused === open || !canvas.contains(focused)
+    if (!focused || focused === canvas || inText(focused, open) || !canvas.contains(focused)
       || apply(setHas, blurred, [focused])) break;
     apply(setAdd, blurred, [focused]);
     const blur = /** @type {{ blur?: unknown }} */ (/** @type {unknown} */ (focused)).blur;

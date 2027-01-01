@@ -7,15 +7,18 @@ import { deepActiveElement } from './canvas-focus.js';
 import { alike } from './changed-words.js';
 import { linesOf } from './clean-text.js';
 import { COMPOSING } from './composing.js';
+import { formatted } from './formatted-box.js';
+import { slice } from '../ops/paragraph-edit.js';
 
 export { goesOnIn, sentAs } from './words-went.js';
 
 /** What stands in the text that goes on. `was`: as the step was sent, `text`: now. `cuts`: where the author pressed
  * Enter once more. `done`: they finished it too. `left`: they have gone on to something else.
  * @typedef {{ was: string, text: string, from: number, to: number, cuts: number[], done: boolean,
- *   left: boolean, line?: boolean, box?: HTMLTextAreaElement, base?: number }} Late `box`: where it stood, from
- * letter `base`. `line`: that was an empty line of its own, below the words that were sent, and the author is on it or
- * has written on it */
+ *   left: boolean, line?: boolean, box?: HTMLTextAreaElement, base?: number,
+ *   runs?: import('../model/paragraph-runs.js').Run[] }} Late `box`: where it stood, from letter `base`, and `runs`
+ * the same with its marks, if it has any. `line`: that was an empty line of its own, below the words that were sent,
+ * and the author is on it or has written on it */
 /** `pieces`: the paragraphs that were sent, as they were written. `advance`: writing goes on below them, or in the
  * last one if there are more. `caret`: where in that one, below 0 if over it. `goesOn`: Enter gives a new paragraph.
  * `held`: says that a key did nothing, or nothing to the `words` on their way.
@@ -172,6 +175,7 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
       stop();
       return !late ? null : { was, text: words().slice(base), from: Math.max(0, box.selectionStart - base),
         to: Math.max(0, box.selectionEnd - base), cuts: cuts.map((at) => at - base), done, left, box, base,
+        runs: slice(formatted(box)?.runs ?? [], base, Infinity),
         line: !advance && pieces.length > 1 && !was.trim() && (box.selectionStart >= base || words() !== head + was) };
     },
   };
@@ -182,14 +186,17 @@ export function lateLetters(box, { pieces, advance, caret, multiline, goesOn, he
  *   had as the step was sent. Else only the letters go in, where the caret is or in place of what is marked
  * @returns {{ pieces: string[], caret: number }} its paragraphs, the last without words when none are written in it
  *   yet, and the place of the caret in that one */
-export function takeUp(box, { was, text, from, to, cuts }, same) {
+export function takeUp(box, { was, text, from, to, cuts, runs }, same) {
   let shift = 0;
-  if (same) box.value = text;
+  const marks = runs?.length ? formatted(box) : undefined;
+  if (same && marks) marks.enter(runs ?? [], 0, box.value.length);
+  else if (same) box.value = text;
   else {
     const { head, tail } = alike(was, text), letters = text.slice(head, text.length - tail);
     const start = box.selectionStart, inside = (/** @type {number} */ at) =>
       start + Math.min(Math.max(at - head, 0), letters.length);
-    box.setRangeText(letters, start, box.selectionEnd, 'end');
+    if (marks) marks.enter(slice(runs ?? [], head, text.length - tail), start, box.selectionEnd);
+    else box.setRangeText(letters, start, box.selectionEnd, 'end');
     [shift, from, to] = [start - head, inside(from), inside(to)];
   }
   box.setSelectionRange(from, to);

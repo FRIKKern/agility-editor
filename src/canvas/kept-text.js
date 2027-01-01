@@ -61,13 +61,6 @@ export function staysOpen(box, host, edit, open) {
 
 /** @param {Element} box */
 export const editOf = (box) => stays.get(box)?.edit;
-/** Whether an open text holds what the page hasn't. @param {Element} box */
-export function textHolds(box) {
-  const edit = editOf(box);
-  return !edit || box.hasAttribute('data-asks') || box.hasAttribute('data-composing')
-    || /** @type {HTMLTextAreaElement} */ (box).value !== edit.words;
-}
-
 /** The page is unlocked: words that were left while it was locked are sent as it is drawn. A text the author is in
  * stays.
  * @param {Element} editor */
@@ -157,6 +150,7 @@ function renew(old, fresh, box, host) {
   if (old === host && host.localName !== 'figure') return;
   /** @type {Map<Element, Element>} */ const twins = new Map();
   for (const part of /** @type {HTMLElement[]} */ ([...old.children])) {
+    if (part.dataset.slot === 'agility-format-line') continue; // the author can be writing an address in it
     if (!part.contains(box) && !part.contains(host)) { part.remove(); continue; }
     const twin = part === box || 'draft' in box.dataset ? undefined : twinOf(part, fresh);
     if (!twin) continue;

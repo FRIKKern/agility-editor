@@ -3,6 +3,7 @@
 // read out once for each lock. A text that was finished meanwhile says it itself (not-saved.js).
 import { cleanText } from '../canvas/clean-text.js';
 import { editOf } from '../canvas/kept-text.js';
+import { marksChanged } from '../canvas/marked-words.js';
 import { FORM, formHolds, hasForm } from '../canvas/open-form.js';
 import { LOCKED as WHY } from '../canvas/refused-text.js';
 import { formToldLock } from '../chrome/form-said.js';
@@ -19,7 +20,8 @@ function written(canvas) {
   /** @type {string[]} */ const words = [];
   for (const box of /** @type {NodeListOf<HTMLTextAreaElement>} */ (canvas.querySelectorAll(TEXT))) {
     const edit = editOf(box);
-    if (!edit || cleanText(box.value, edit.multiline) === cleanText(edit.words, edit.multiline)) continue;
+    if (!edit || (cleanText(box.value, edit.multiline) === cleanText(edit.words, edit.multiline)
+      && !marksChanged(box, edit))) continue;
     if (edit.refused === box.value && box.title.endsWith(WHY)) return { words: [], told: true };
     words.push(box.value);
   }

@@ -4,11 +4,10 @@ import { alike, changeEnd } from '../canvas/changed-words.js';
 import { COMPOSING } from '../canvas/composing.js';
 import { afterText } from '../canvas/end-text.js';
 import { endForm } from '../canvas/open-form.js';
-import { textField } from '../canvas/text-host.js';
+import { openWords, textField } from '../canvas/text-host.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { writesOn } from '../model/article.js';
 import { noText } from './say-letters.js';
-import { storedWords } from '../model/word-keys.js';
 import { endAt } from '../ops/paragraph-edit.js';
 
 /** @typedef {import('./controller.js').createController} Create */
@@ -34,7 +33,7 @@ const textIn = (/** @type {HTMLElement} */ canvas) => /** @type {HTMLTextAreaEle
 function wordsOf(block) {
   const field = textField(block);
   if (!block || !field || block.binding != null) return null;
-  return storedWords(block, field).words?.replace(/\r\n?/g, '\n') ?? null;
+  return openWords(block, field);
 }
 
 /** A join can form a new character. @param {HTMLTextAreaElement} box @param {number} [at] */

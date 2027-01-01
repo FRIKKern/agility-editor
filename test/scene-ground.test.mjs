@@ -156,7 +156,8 @@ test('without a scene a chosen block has its line and no shadow at all, and the 
 });
 
 test('where the line of a chosen block is away, so is its edge: a text that is open, and blocks with one frame', () => {
-  const [, away] = /\[data-together\]>&,&:has\(textarea\)\{([^}]*)\}/.exec(chosenLines().rule) ?? [];
+  // An open text is a textarea, or a box with marks (decision 0018). Both have this slot.
+  const [, away] = /\[data-together\]>&,&:has\(\[data-slot\$=y-text\]\)\{([^}]*)\}/.exec(chosenLines().rule) ?? [];
   equal(written(away, 'border-color'), 'transparent');
   equal(written(away, 'box-shadow'), 'none');
 });
