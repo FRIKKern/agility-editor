@@ -97,14 +97,15 @@ export function createChromeBar(doc, { frame, onFrame, onUndo, onRedo, onPublish
     gap: 'clamp(4px, 1.1vw, 8px)' });
   rowHeight(frameControl);
   /** @type {BarState | null} */ let last = null;
-  const { borrowed, first } = lentSteps(bar, () => last, () => { if (last) sync(last); }, (side) => press(side));
-  const press = (/** @type {import('./lent-undo.js').Side} */ side) => {
+  const { borrowed, first } = lentSteps(bar, () => last, () => { if (last) sync(last); }, press);
+  function press(/** @type {import('./lent-undo.js').Side} */ side, form = false) {
     const borrow = borrowed(side), { slot } = side === 'undo' ? undo : redo;
     // Only a key gets here then.
     const no = slot.hasAttribute('data-disabled');
+    if (no && form) return off.say(last); // A disabled step must not close the form.
     borrow ? borrow.run() : side === 'undo' ? onUndo() : onRedo?.();
     if (no) off.say(last);
-  };
+  }
   const undo = createChromeButton(doc, 'Undo', () => press('undo'));
   const redo = createChromeButton(doc, 'Redo', () => press('redo'));
   const publish = createChromeButton(doc, 'Publish request', () => onPublishRequest?.());
