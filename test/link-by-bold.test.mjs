@@ -201,7 +201,7 @@ test('reading the marks never enables a lossy edit, split, join, conversion or s
   p.editor.focusBlock('p1');
   await settled();
   p.document.querySelector('ui-button[aria-label="Edit paragraph"] [data-slot=button]').click();
-  match(p.document.body.textContent, /Only single paragraphs with italic and link formatting/);
+  match(p.document.body.textContent, /Only single paragraphs with bold, italic and link formatting/);
   equal(p.document.querySelector('[role=group][aria-label="Edit paragraph"]'), null);
   equal(p.field('text').readOnly, true);
   equal(paragraphRuns(content), undefined);

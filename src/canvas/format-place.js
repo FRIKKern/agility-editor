@@ -1,6 +1,38 @@
+/** Where letters `from` to `to` of the words in a textarea are drawn, as a range tells it. A browser tells nothing of
+ * them, so they are set once more in its place, and taken away before anything is drawn.
+ * @param {HTMLTextAreaElement} box @param {number} from @param {number} to
+ * @returns {Partial<Pick<Range, 'getBoundingClientRect' | 'getClientRects'>>} */
+export function drawnIn(box, from, to) {
+  const copy = box.ownerDocument.createElement('span'), range = box.ownerDocument.createRange();
+  copy.dir = box.dir;
+  copy.textContent = box.value;
+  copy.style.cssText = `${box.style.cssText};position:absolute;visibility:hidden;white-space:pre-wrap;`
+    + `overflow-wrap:break-word;width:${box.offsetWidth}px`;
+  box.before(copy);
+  const text = /** @type {Text} */ (copy.firstChild), at = box.getBoundingClientRect();
+  range.setStart(text, from);
+  range.setEnd(text, to);
+  const rect = range.getBoundingClientRect?.(), rects = [...range.getClientRects?.() ?? []];
+  const by = copy.getBoundingClientRect();
+  copy.remove();
+  const { DOMRect } = /** @type {Window & typeof globalThis} */ (box.ownerDocument.defaultView);
+  const moved = (/** @type {DOMRect} */ r) => new DOMRect(r.left + at.left - by.left, r.top + at.top - by.top,
+    r.width, r.height);
+  if (!rect || !DOMRect) return {};
+  return { getBoundingClientRect: () => moved(rect), getClientRects: () => /** @type {any} */ (rects.map(moved)) };
+}
+
 // The selection can span several lines. Follow the moving end, including a drag back towards the start.
-/** @param {HTMLElement} box @param {DOMRect} rect @param {number} [release] */
-export function selectedLine(box, rect, release) {
+/** @param {HTMLElement} box @param {DOMRect} rect @param {number} [release] @param {DOMRect[]} [drawn] its lines */
+export function selectedLine(box, rect, release, drawn) {
+  const seen = drawn?.filter(({ width, height }) => width && height);
+  if (seen?.length) {
+    const back = /** @type {HTMLTextAreaElement} */ (box).selectionDirection === 'backward';
+    if (release === undefined) return seen[back ? 0 : seen.length - 1];
+    // The mouse can be let go between two lines, or outside the text.
+    const off = (/** @type {DOMRect} */ { top, height }) => Math.abs(top + height / 2 - release);
+    return seen.reduce((best, each) => off(each) < off(best) ? each : best);
+  }
   const s = box.ownerDocument.getSelection();
   if (s?.rangeCount && box.contains(s.focusNode) && box.contains(s.anchorNode) && !s.isCollapsed) {
     const range = s.getRangeAt(0);

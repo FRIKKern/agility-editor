@@ -150,6 +150,7 @@ function renew(old, fresh, box, host) {
   if (old === host && host.localName !== 'figure') return;
   /** @type {Map<Element, Element>} */ const twins = new Map();
   for (const part of /** @type {HTMLElement[]} */ ([...old.children])) {
+    if (part.dataset.slot === 'agility-format-line') continue; // the author can be writing an address in it
     if (!part.contains(box) && !part.contains(host)) { part.remove(); continue; }
     const twin = part === box || 'draft' in box.dataset ? undefined : twinOf(part, fresh);
     if (!twin) continue;

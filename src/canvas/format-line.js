@@ -3,6 +3,7 @@ import { beside, selectedLine } from './format-place.js';
 
 /** @typedef {{ doc: Document, box(): HTMLElement, rect(): DOMRect | null, range(): [number, number],
  * state(): { bold: boolean, italic: boolean, href: string, mixedLink: boolean },
+ * lines?(): DOMRect[],
  * toggle(kind: 'bold' | 'italic'): void, link(href: string): string, focus(): void,
  * onChange(fn: (why: 'select' | 'type' | 'mark' | 'ask-link' | 'close') => void): () => void }} Formats */
 
@@ -67,7 +68,7 @@ export function formatLine(formats) {
   reason.hidden = true;
   line.append(bar, row, reason);
 
-  let asking = false, removing = false, original = '', active = false, dragging = false, offset = 0;
+  let asking = false, removing = false, original = '', active = false, dragging = false, offset = 0, released;
   const buttons = ['Bold', 'Italic', 'Link'].map((name, i) => {
     const host = doc.createElement('ui-toolbar-button'), button = doc.createElement('button');
     button.dataset.slot = 'toolbar-button';
@@ -133,8 +134,13 @@ export function formatLine(formats) {
   function show(release = undefined) {
     const rect = formats.rect(), [from, to] = formats.range();
     if (!rect || from === to) return hide();
-    const box = formats.box(), at = selectedLine(box, rect, release);
-    offset = at.top + at.height / 2 - box.getBoundingClientRect().top;
+    const box = formats.box(), { top } = box.getBoundingClientRect(), words = `${from},${to}`;
+    // The same words stay beside the line the mouse was let go on, also once they have a mark.
+    if (release !== undefined) released = { words, y: release - top };
+    else if (released?.words === words) release = released.y + top;
+    const at = selectedLine(box, rect, release, formats.lines?.());
+    watch(box);
+    offset = at.top + at.height / 2 - top;
     active = true;
     refresh();
     place();
@@ -236,7 +242,14 @@ export function formatLine(formats) {
   }
   view.addEventListener('resize', reflow, opts);
   const resize = view.ResizeObserver && new view.ResizeObserver(reflow);
-  resize?.observe(formats.box());
+  /** The box, which is another one after the first mark. */
+  let watched;
+  function watch(box) {
+    if (box === watched) return;
+    if (watched) resize?.unobserve(watched);
+    resize?.observe(watched = box);
+  }
+  watch(formats.box());
   for (const panel of doc.querySelectorAll('.inspector')) resize?.observe(panel);
 
   const off = formats.onChange(why => {

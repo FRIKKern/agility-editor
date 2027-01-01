@@ -4,6 +4,7 @@
 import { formatRuns, linkAt, slice } from '../ops/paragraph-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { formatLine } from './format-line.js';
+import { drawnIn } from './format-place.js';
 import { formatted } from './formatted-box.js';
 import { formattedInput, putPasted } from './formatted-input.js';
 
@@ -16,9 +17,10 @@ import { formattedInput, putPasted } from './formatted-input.js';
  *   open: (box: HTMLTextAreaElement, turn: () => HTMLTextAreaElement | null, steps: Steps) => void,
  *   paste: (data: Pick<DataTransfer, 'getData'> & { files?: FileList } | null) => boolean,
  *   renew: (words: string, runs: Run[] | undefined, from: number, to: number) => void }} Marks
- * `paste`: whether plain words took in what is pasted, with its marks. `renew`: others' words come in the place of these, and can have marks */
+ * `paste`: whether plain words took in what is pasted, with its marks. `renew`: others' words come in the place of
+ * these, and can have marks */
 
-const LINE = '[data-slot="agility-format-line"]';
+const LINE = '[data-slot="agility-format-line"]', SELECT = 'Select the words to link first.';
 const inLine = (/** @type {any} */ node) => !!node?.closest?.(LINE);
 const isApple = (/** @type {Document} */ doc) => /mac|iphone|ipad/i.test(doc.defaultView?.navigator?.platform ?? '');
 
@@ -45,25 +47,6 @@ export function toLine(box, ev, left) {
 }
 /** @param {HTMLElement} box */
 export const fromLine = (box) => inLine(deepActiveElement(box));
-
-/** Where letters `from` to `to` of the words in a textarea are drawn. A browser tells nothing of them, so they are set
- * once more in its place, and taken away before anything is drawn.
- * @param {HTMLTextAreaElement} box @param {number} from @param {number} to */
-function rectIn(box, from, to) {
-  const copy = box.ownerDocument.createElement('span'), range = box.ownerDocument.createRange();
-  copy.dir = box.dir;
-  copy.textContent = box.value;
-  copy.style.cssText = `${box.style.cssText};position:absolute;visibility:hidden;white-space:pre-wrap;`
-    + `overflow-wrap:break-word;width:${box.offsetWidth}px`;
-  box.before(copy);
-  const text = /** @type {Text} */ (copy.firstChild), at = box.getBoundingClientRect();
-  range.setStart(text, from);
-  range.setEnd(text, to);
-  const rect = range.getBoundingClientRect?.(), by = copy.getBoundingClientRect();
-  copy.remove();
-  const { DOMRect } = /** @type {Window & typeof globalThis} */ (box.ownerDocument.defaultView);
-  return rect && DOMRect ? new DOMRect(rect.x + at.x - by.x, rect.y + at.y - by.y, rect.width, rect.height) : null;
-}
 
 /** From when a paragraph's text opens until it closes, whichever box it stands in. @param {TextEdit} edit
  * @param {Document} doc @returns {Marks} */
@@ -107,15 +90,17 @@ export function marksFor(edit, doc) {
     tell('mark');
   }
 
+  /** What is selected, as it is drawn. */
+  function drawn() {
+    const [from, to] = range();
+    return from === to ? null : formatted(box)?.range(from, to) ?? drawnIn(box, from, to);
+  }
+
   /** @type {Formats} */
   const formats = {
     doc, box: () => box, range, toggle,
-    rect() {
-      const [from, to] = range();
-      if (from === to) return null;
-      const now = formatted(box);
-      return now ? now.range(from, to).getBoundingClientRect?.() ?? null : rectIn(box, from, to);
-    },
+    rect: () => drawn()?.getBoundingClientRect?.() ?? null,
+    lines: () => [...drawn()?.getClientRects?.() ?? []],
     state() {
       const now = formatted(box), [from, to] = range();
       if (!now) return { bold: false, italic: false, href: '', mixedLink: false };
@@ -134,7 +119,7 @@ export function marksFor(edit, doc) {
       if (why) return why;
       const old = formatted(box), selected = range(), caret = selected[0] === selected[1];
       const [from, to] = (caret && old && linkAt(old.runs, selected[0])) || selected;
-      if (from === to) return 'Select the words to link first.';
+      if (from === to) return SELECT;
       if (!old && !href) return '';
       /** @type {boolean | null} */ let on = null;
       const say = (/** @type {boolean | null} */ is) => { on = is; };
@@ -174,6 +159,7 @@ export function marksFor(edit, doc) {
     if (letter !== 'k') { toggle(letter === 'b' ? 'bold' : 'italic'); return; }
     const [from, to] = range(), now = formatted(box), link = from === to && now ? linkAt(now.runs, from) : null;
     if (link) box.setSelectionRange(...link);
+    else if (from === to) { edit.tell?.(SELECT); return; }
     tell('ask-link');
   }
   /** Marks that are pasted in plain words come along. @type {Marks['paste']} */
@@ -214,9 +200,16 @@ export function marksFor(edit, doc) {
       /** @type {[EventTarget, string, (ev: any) => void][]} */
       const all = [[doc, 'selectionchange', moved], [doc, 'pointerup', up], [doc, 'pointercancel', up],
         [next, 'pointerdown', down], [next, 'keyup', moved], [next, 'keydown', key], [next, 'paste', pasted],
-        [next, 'input', (ev) => (/^(format|insertLink)/.test(ev.inputType ?? '') ? quietly() : typed())]];
+        [next, 'input', ({ inputType = '' }) => {
+          if (!/^(format|insertLink|history)/.test(inputType)) { typed(); return; }
+          quietly();
+          // Undo and Redo select again what they change.
+          if (inputType.startsWith('history')) tell('select');
+        }]];
       for (const [on, type, run] of all) on.addEventListener?.(type, run);
       stop = () => { for (const [on, type, run] of all) on.removeEventListener?.(type, run); };
+      // What a text opens on isn't the author's choice: a template's words are all selected.
+      queueMicrotask(quietly);
       if (first) line = formatLine(formats);
     },
     renew(words, runs, from, to) {
