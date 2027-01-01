@@ -6,15 +6,15 @@ import { wholePage } from '../test-support/whole-page.mjs';
 
 const words = 'One two', href = 'https://example.org/map';
 
-function editing(t) {
-  const page = wholePage(t, { p1: { text: words } }), { editor, doc, press } = page;
+function editing(t, text = words) {
+  const page = wholePage(t, { p1: { text } }), { editor, doc, press } = page;
   editor.focusBlock('p1');
   press('Edit paragraph');
   const form = doc.querySelector(FORM), box = form.querySelector('textarea'), link = form.querySelector('input');
   const note = form.lastElementChild;
   equal(note.getAttribute('role'), 'status');
   equal(note.textContent, '');
-  equal(box.value, words);
+  equal(box.value, text);
   const write = (field, value, inputType = 'insertText') => {
     field.focus();
     field.value = value;
@@ -31,6 +31,35 @@ function editing(t) {
   return { ...page, form, box, link, note, write, mark, shown: () => editor.querySelector('[data-block-id=p1] p') };
 }
 
+for (const [action, before, address] of [
+  ['Italics applied to', '', null], ['Italics removed from', 'italic', null],
+  ['Link applied to', '', href], ['Link changed for', href, 'https://example.org/new'],
+  ['Link removed from', href, ''],
+]) test(`${action} the whole marked character, said once`, t => {
+  const { doc, link, note, write, mark, shown } = editing(t, 'A cafe\u0301 here');
+  const label = address === null ? 'Italic' : 'Apply link';
+  if (before) {
+    if (before === href) write(link, href);
+    mark(label, 2, 7);
+  }
+  if (address !== null) write(link, address);
+  const changes = new doc.defaultView.MutationObserver(() => {});
+  changes.observe(note, { childList: true, subtree: true });
+  const result = mark(label, 2, 6); // the accent is outside the selection but inside the mark
+  const marked = shown().querySelector('em, a');
+  equal(marked?.textContent, action.includes('removed') ? undefined : 'cafe\u0301');
+  if (address) equal(marked.getAttribute('href'), address);
+  deepEqual(changes.takeRecords().flatMap(r => [...r.addedNodes].map(n => n.textContent)), [result]);
+  equal(result, `${action} “cafe\u0301”.`);
+});
+
+test('the same words marked twice in a row change the live text, with a short quote each time', t => {
+  const word = 'a'.repeat(50), cut = 'a'.repeat(47) + '…';
+  const { mark } = editing(t, word + ' ' + word);
+  equal(mark('Italic', 0, 50), `Italics applied to “${cut}”.`);
+  equal(mark('Italic', 51, 101), `Italics applied to “${cut}” in this selection.`);
+});
+
 test('Italic speaks twice when the second selection is partly italic, then announces removal', t => {
   const { mark, shown } = editing(t);
   const one = mark('Italic', 0, 3);
@@ -40,7 +69,8 @@ test('Italic speaks twice when the second selection is partly italic, then annou
   const off = mark('Italic', 0, 7);
   equal(shown().querySelector('em'), null);
   equal(shown().textContent, words);
-  deepEqual([one, both, off], ['Italics applied.', 'Italics applied for this selection.', 'Italics removed.']);
+  deepEqual([one, both, off], ['Italics applied to “One”.', 'Italics applied to “One two”.',
+    'Italics removed from “One two”.']);
 });
 
 test('Apply link distinguishes a new address, the same address, removal and an already plain selection', t => {
@@ -55,7 +85,7 @@ test('Apply link distinguishes a new address, the same address, removal and an a
   const removed = apply(), plain = apply();
   equal(shown().querySelector('a'), null);
   equal(shown().textContent, words);
-  deepEqual([added, same, removed, plain], ['Link applied.', 'No link changes.', 'Link removed.', 'No link changes.']);
+  deepEqual([added, same, removed, plain], ['Link applied to “two”.', '', 'Link removed from “two”.', '']);
 });
 
 test('writing and browser Undo clear the last result, and Apply paragraph keeps the formatted words', t => {
@@ -71,7 +101,8 @@ test('writing and browser Undo clear the last result, and Apply paragraph keeps 
   equal(form.isConnected, false);
   equal(note.textContent, '');
   deepEqual(paragraphRuns(block('p1').content), [{ text: 'One ' }, { text: 'two', italic: true }]);
-  deepEqual([first, next, last], ['Italics applied.', 'Italics applied.', 'Italics removed.']);
+  deepEqual([first, next, last],
+    ['Italics applied to “One”.', 'Italics applied to “two”.', 'Italics removed from “One”.']);
 });
 
 test('a selection or address refusal still explains what to fix and leaves the address in place', t => {
@@ -118,7 +149,7 @@ test('“applied” in a formatting message does not bring back the word Cancel 
   const form = doc.querySelector(FORM);
   form.querySelector('textarea').setSelectionRange(0, 3);
   press('Italic');
-  equal(form.lastElementChild.textContent, 'Italics applied.');
+  equal(form.lastElementChild.textContent, 'Italics applied to “One”.');
   editor.select(['h1']);
   await Promise.resolve();
   equal(form.isConnected, false);
@@ -142,8 +173,8 @@ test('new words clear the formatting result but keep an unused address and its w
   const { editor, write, link, mark, box, note, press } = editing(t);
   const replace = text => ok(editor.apply({ op: 'patch-block', id: 'p1', set: { text } }, 'Changed elsewhere'));
   write(link, href);
-  equal(mark('Italic', 0, 3), 'Italics applied.');
-  equal(mark('Italic', 0, 3), 'Italics removed.');
+  equal(mark('Italic', 0, 3), 'Italics applied to “One”.');
+  equal(mark('Italic', 0, 3), 'Italics removed from “One”.');
   replace('Their words');
   deepEqual([box.value, link.value, note.textContent], ['Their words', href, '']);
   press('Apply paragraph');
@@ -164,7 +195,7 @@ test('new words that come as the caret returns to the box get no result from the
   ok(again !== box && said !== note);
   again.setSelectionRange(0, 3);
   press('Italic');
-  equal(said.textContent, 'Italics removed.');
+  equal(said.textContent, 'Italics removed from “One”.');
   let came = 0;
   again.addEventListener('focus', () => {
     came++;
@@ -192,7 +223,7 @@ test('words written as the caret returns to the box get no result, and the next 
   equal(shown().textContent, 'New day');
   equal(shown().querySelector('em'), null);
   equal(during, '');
-  equal(mark('Italic', 4, 7), 'Italics applied.');
+  equal(mark('Italic', 4, 7), 'Italics applied to “day”.');
   equal(shown().querySelector('em').textContent, 'day');
   write(box, 'New days');
   equal(note.textContent, '');
