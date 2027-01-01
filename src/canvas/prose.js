@@ -15,7 +15,7 @@ import {
 import { boundField, noValueText } from '../model/bound-display.js';
 import { goneText } from '../model/missing-field.js';
 import { listOf } from '../model/list-items.js';
-import { extraLines } from './prose-lines.js';
+import { codePieces, extraLines } from './prose-lines.js';
 import { canvasHeadingStyle, leadStyle } from './lead.js';
 import { buildList, listHtml } from './list.js';
 
@@ -87,6 +87,8 @@ const SLANT = 'margin: 0; font-style: italic;';
  * @returns {{ tag: string, lines: Line[], style?: string } | { tag: 'p', words: string, style: string }}
  */
 export function proseParts(block, label, fields) {
+  const code = block.type === 'code' && codePieces(block);
+  if (code) return { tag: 'p', words: code, style: 'white-space: pre-wrap;' };
   const cards = block.type === 'cards' ? cardWords(block) : extraLines(block);
   if (cards.length) return { tag: 'div', lines: cards.map((words) => ['p', '', words, '']) };
   const parts = blockWords(block);

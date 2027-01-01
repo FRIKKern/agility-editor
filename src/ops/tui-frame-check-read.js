@@ -98,7 +98,7 @@ function blockOf(value) {
   }
   return /** @type {ExpectedBlock} */ (/** @type {unknown} */ ({ __proto__: null, id: d.id, type: d.type,
     level: d.level, fieldKey: d.fieldKey, figure: d.figure, label: d.label, alt: d.alt, detail,
-    destination: d.destination, list }));
+    destination: d.destination, literal: d.literal === true, list }));
 }
 
 /** The schema's field titles as fresh records of their own `name` and `title`; undefined when not a readable list.

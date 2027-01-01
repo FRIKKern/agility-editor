@@ -1,6 +1,7 @@
 import { fieldPath } from '../model/binding.js';
+import { codePieces } from '../model/rich-text.js';
 import { drawGroup, paneGroups } from './tui-bands.js';
-import { wrap } from './tui-cells.js';
+import { codeRows, wrap } from './tui-cells.js';
 import { leads } from './tui-callout.js';
 import { actionLabel, paneDestination } from './tui-destination.js';
 import { detailRows, firstText, paneLabel, proseLines } from './tui-detail.js';
@@ -113,6 +114,11 @@ function paneRows(node, cols, sectionId, fields, art) {
     const drawn = art?.length && apply(every, art, [(/** @type {unknown} */ row) => typeof row === 'string'
       && apply(test, ART, [row]) && row.length <= cols]);
     pushAll(rows, drawn ? art : hang(mediaMarker(type) + alt + ']', cols));
+  }
+  const code = type === 'code' && codePieces(block);
+  if (code) {
+    pushAll(rows, codeRows(code, cols));
+    return rows;
   }
   const prose = type === 'paragraph' || type === 'quote';
   const labels = prose ? proseLines(node) : [actionLabel(type, paneLabel(node))];

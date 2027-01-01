@@ -20,7 +20,7 @@ import { add, cut, ends, escape, find, holds, mapAt, matches, newMap, newSet, pu
 /** @typedef {{ id: string, boundFieldRefs: string[], sourceType: string }} MailEntry */
 /** @typedef {{ entries: MailEntry[] }} MailSpec */
 
-export { CLOSE, END_ROW, OPEN, DESCRIPTION_STYLE, IMAGE_STYLE } from './mail-patterns.js';
+export { CLOSE, END_ROW, OPEN, CODE_STYLE, DESCRIPTION_STYLE, IMAGE_STYLE } from './mail-patterns.js';
 export { CALLOUT_GAP, LEAD_ACTION, LEAD_INTRO, LEAD_TITLE };
 export const MISSING_ALT = 'A figure needs nonempty alt text.';
 const VISIBLE = /[^\s\p{Default_Ignorable_Code_Point}]/u;

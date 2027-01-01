@@ -3,6 +3,7 @@
 // with the length checked first, nothing is spread from a list or iterated, and an optional field is read only as own
 // data, so a planted Object.prototype member never supplies one.
 
+import { codePieces } from '../model/rich-text.js';
 import { IntentError, isDataRecord } from '../model/intent.js';
 import { MailTransformError } from '../ops/mail-transform.js';
 import { NIGHT_FILL, NIGHT_INK, NIGHT_MUTED } from '../ops/mail-metric.js';
@@ -178,7 +179,7 @@ export function paneLabel(node, textOf) {
   const block = /** @type {import('../model/binding.js').BindingBlock} */ (own(node, 'block'));
   const title = own(node, 'title'), fallback = own(node, 'fallback');
   const type = own(block, 'type');
-  if (title === '' || type === 'action') return title;
+  if (title === '' || type === 'action' || (type === 'code' && codePieces(block) !== undefined)) return title;
   const field = (/** @type {string} */ key) => own(block, key);
   const label = type === 'heading' ? headingCopy(block)
     : fallback ? own(fallback, 'caption') ?? field('label')

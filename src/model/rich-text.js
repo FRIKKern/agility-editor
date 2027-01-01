@@ -4,6 +4,7 @@
 // and must be 0 to 2^32 - 1; no prototype member a page can replace runs; a hostile proxy reads as no words instead
 // of throwing. It returns plain text the surface escapes.
 import { fieldPath } from './binding.js';
+import { isList } from './own-data.js';
 import { runValue } from './run-value.js';
 
 // Taken once, so a page that replaces one cannot change which nodes count as ancestors.
@@ -13,7 +14,7 @@ const setDelete = Set.prototype.delete;
 // Every other built-in it calls, taken at load too, so replacing one later changes no words.
 const apply = Reflect.apply, construct = Reflect.construct, ownKeys = Reflect.ownKeys, create = Object.create;
 const define = Object.defineProperty, describe = Object.getOwnPropertyDescriptor, hasOwn = Object.hasOwn;
-const isArray = Array.isArray, isSafeInteger = Number.isSafeInteger, SavedSet = Set;
+const isSafeInteger = Number.isSafeInteger, SavedSet = Set;
 
 // What `read` returns when a key holds no own data; distinct from an own `undefined`.
 const NONE = Symbol('none');
@@ -54,11 +55,7 @@ function own(input, key) {
 /** A list's own length, read once: -2 for no list (a revoked proxy is none), -1 for a list whose length is not a
  * safe integer from 0 to 2^32 - 1 or cannot be read. @param {unknown} node @returns {number} */
 function lengthOf(node) {
-  try {
-    if (!apply(isArray, undefined, [node])) return -2;
-  } catch {
-    return -2;
-  }
+  if (!isList(node)) return -2;
   const length = read(node, 'length', false);
   return apply(isSafeInteger, undefined, [length]) && length >= 0 && length <= 0xffffffff ? length : -1;
 }
@@ -107,8 +104,21 @@ export function labelWords(type, label) {
   return wordsOf(label, true);
 }
 
-/** @param {unknown} value @param {boolean} resolveBindings */
-function wordsOf(value, resolveBindings) {
+/** Only code stored in pieces. An empty result keeps a second copy out of mail and Copy.
+ * @param {unknown} block */
+export function codePieces(block) {
+  const pieces = own(block, 'text') ?? own(block, 'content');
+  if (!isList(pieces)) return;
+  if (own(block, 'code') != null || own(block, 'value') != null || withheld(block)) return '';
+  return wordsOf(pieces, false, true);
+}
+
+/** @param {unknown} node */
+const withheld = node => own(node, 'hidden') === true || own(node, 'visible') === false
+  || own(node, 'binding') !== undefined;
+
+/** @param {unknown} value @param {boolean} resolveBindings @param {boolean} [code] */
+function wordsOf(value, resolveBindings, code = false) {
   // Three stacks of the same height, written with put and read by own index only. A blocks list carries the length
   // read when it was found, so that length is never read twice.
   /** @type {unknown[]} */ const nodes = [];
@@ -142,6 +152,17 @@ function wordsOf(value, resolveBindings) {
           push(item, NODE);
         }
       } else if (length === -2) {
+        if (code) {
+          if (withheld(node)) continue;
+          const type = own(node, 'type');
+          if (type === 'hardBreak' || type === 'hard_break' || type === 'break') {
+            words += '\n';
+            continue;
+          }
+          push(own(node, 'text') ?? own(node, 'content') ?? own(node, 'inline') ?? own(node, 'runs')
+            ?? own(node, 'children') ?? runValue(type, own(node, 'value')), NODE);
+          continue;
+        }
         const binding = resolveBindings && own(node, 'binding');
         if (binding && fieldPath(own(binding, 'field'))) {
           const mode = own(binding, 'mode'), fallback = own(binding, 'fallback');
