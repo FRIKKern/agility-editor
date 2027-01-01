@@ -35,6 +35,12 @@ function countStatus(canvas) {
   return status;
 }
 
+/** Says, politely, that words in `n` blocks are marked with the mouse (select-across.js), or takes it back.
+ * @param {HTMLElement} canvas @param {number} n */
+export const sayMarked = (canvas, n) => {
+  countStatus(canvas).textContent = n ? `Text in ${n} block${n > 1 ? 's' : ''} selected` : '';
+};
+
 /** Says how many blocks are selected when a selection of more than one grows, shrinks or ends. One block selected
  * by moving focus is already said by that block's description. @param {HTMLElement} canvas @param {number} n */
 export function sayCount(canvas, n) {

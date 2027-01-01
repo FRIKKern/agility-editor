@@ -3,6 +3,7 @@
 import { wouldCover } from '../src/canvas/covered.js';
 import { LOCKED, NO } from '../src/canvas/refused-text.js';
 import { stepName } from '../src/model/block-said.js';
+import { LEFT_OUT, ONLY_COPIED } from '../src/element/across-keys.js';
 import { dropWords } from '../src/element/drop-words.js';
 import { notDone, WHY } from '../src/element/join-plan.js';
 import { landingSaid, moveSaid, moveShort, refusedSaid } from '../src/element/move-said.js';
@@ -28,6 +29,11 @@ export function moveSentences(add) {
     'pasted'])) {
     const [text, short] = notDone(why, side, 'Warm water\nfrom the harbour');
     add(text, /^Not (joined|pasted): .+\.$/, { short, beside: true });
+  }
+  // Words marked over several texts.
+  for (const [[text, how], keeps] of /** @type {const} */ ([[ONLY_COPIED, /^Nothing was changed\..*Press Esc to write/],
+    [LEFT_OUT.picture, /^Only the words were copied/], [LEFT_OUT.text, /^Copied, .*without .*isn’t saved/]])) {
+    add(text, keeps, how);
   }
   const heading = stepName(/** @type {any} */ (BLOCKS.find(({ id }) => id === 'm')));
   const AT = [12, 12, 13, 24], clear = page({ m: [22, 12, 23, 24] }), alone = page({ m: AT });
