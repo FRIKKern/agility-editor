@@ -1,5 +1,6 @@
 // Structured alternatives to plain prose. Both writers consume these nodes, including native figures
 // and the same depth-limited nested blocks used by galleries and steps.
+import { listLines, listOf } from '../model/list-items.js';
 import { liveReaderBlock } from '../model/reader-words.js';
 import { safeActionUrl } from '../model/page-url.js';
 import { shortLabel } from '../model/short-label.js';
@@ -105,6 +106,39 @@ function pictures(root, value, c) {
   return label;
 }
 
+/** Keep inline runs together. Only a bare cell of strings is a plain list.
+ * @param {unknown} value @param {Ctx} c @param {boolean} [cell] */
+function lineWords(value, c, cell = false) {
+  const own = c.read(value), data = own.data;
+  const blocks = c.read(data.blocks).kind === 2;
+  const source = blocks ? data.blocks : data.heading ?? data.text ?? data.content
+    ?? data.inline ?? data.runs ?? data.children ?? value;
+  if (typeof source === 'string') return words(source);
+  const items = many(source, c), parts = [];
+  let plain = cell && own.kind === 2 && items.length > 1;
+  for (let i = 0; plain && i < items.length; i++) plain = typeof items[i] === 'string';
+  let text = '';
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i], d = c.read(item).data;
+    if (plain) {
+      const word = words(item);
+      if (word) text += (text ? ', ' : '') + word;
+      continue;
+    }
+    const list = cell && d.type === 'list' && d.text == null && d.content == null && listOf(item);
+    if (list) {
+      const lines = listLines(list);
+      let marked = '';
+      for (let j = 0; j < lines.length; j++) marked += ' ' + lines[j].marker + ' ' + lines[j].text;
+      if (marked) put(parts, parts.length, marked + ' ');
+    } else {
+      const separate = blocks || d.type === 'paragraph' || d.type === 'heading';
+      put(parts, parts.length, separate ? [' ', item, ' '] : item);
+    }
+  }
+  return plain ? text : words(parts);
+}
+
 /** Adjacent text runs share a line. Each intervening block keeps its own place and renderer.
  * Only a visible item may name the card. Never flatten the stored list into a description.
  * @param {Part} root @param {unknown} value @param {Ctx} c @param {boolean} [title] */
@@ -114,7 +148,7 @@ function cardLines(root, value, c, title = false) {
   /** @type {unknown[]} */ let runs = [];
   let label = '';
   function flush() {
-    const text = words(runs);
+    const text = title ? lineWords(runs, c) : words(runs);
     if (text) add(root, line('p', text, '', title ? 'strong' : ''));
     label ||= text;
     runs = [];
@@ -181,9 +215,9 @@ function cellText(value, c) {
   const data = c.read(value).data, raw = data.value ?? value;
   // A projected block can still carry its stale value. Plain scalar cells retain their original precedence.
   const projected = data.text ?? data.content;
-  if (data.type && projected != null) return words(projected) || words(data.label);
+  if (data.type && projected != null) return lineWords(projected, c, true) || words(data.label);
   if (typeof raw === 'number' || typeof raw === 'boolean') return '' + raw;
-  return words(data.label) || words(raw);
+  return words(data.label) || lineWords(raw, c, true);
 }
 
 /** @param {unknown} row @param {Ctx} c */
