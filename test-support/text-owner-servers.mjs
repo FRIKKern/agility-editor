@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { paperHandler } from '../examples/paper-consumer/server.mjs';
 import { startDevServer } from '../scripts/dev.mjs';
+import { filesApart } from '../scripts/lib/barkui-serve.mjs';
 import { service } from './field-flow-service.mjs';
 import { front, listen } from './text-owner-front.mjs';
 
@@ -12,9 +13,11 @@ import { front, listen } from './text-owner-front.mjs';
 const ENV = { BARKPARK_URL: 'https://example.org', BARKPARK_WORKSPACE: 'w', BARKPARK_PROJECT: 'p',
   BARKPARK_DATASET: 'test', BARKPARK_PAGE_ID: 'story', BARKPARK_TOKEN: 'test-only' };
 
-/** Agility's own page. @param {Content} content @param {{ name: string, token: string }} [agent] */
-export async function ownPage(content, agent) {
-  let dev = await startDevServer(0, undefined, undefined, agent);
+/** Agility's own page. @param {Content} content @param {{ name: string, token: string }} [agent]
+ * @param {boolean} [broken] a fault is put in one of its files */
+export async function ownPage(content, agent, broken) {
+  const read = broken ? filesApart : undefined;
+  let dev = await startDevServer(0, undefined, read, agent);
   const draft = () => fetch(new URL('/api/draft', dev.url)).then((res) => res.json());
   const put = async (/** @type {any} */ body) => {
     const res = await fetch(new URL('/api/draft', dev.url), { method: 'PUT', body: JSON.stringify(body) });
@@ -40,7 +43,7 @@ export async function ownPage(content, agent) {
     async replace(section, more = 0) {
       const { rev } = await draft();
       await dev.close();
-      dev = await startDevServer(0);
+      dev = await startDevServer(0, undefined, read);
       while (Number((await draft()).rev) < Number(rev) + more) await put({ section, fields: [] });
     },
     /** An agent changes a paragraph, as Barkpark's own tools do. */

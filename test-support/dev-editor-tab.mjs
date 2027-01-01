@@ -31,9 +31,10 @@ export async function until(read, what, ms = 8000) {
  * @param {import('node:test').TestContext} t @param {number} width @param {'light' | 'dark'} scheme
  * @param {(section: any) => void} [edit] changes the start page's section before the page loads
  * @param {string} [captures] a folder for screenshots, none when unset
+ * @param {Parameters<typeof startDevServer>[2]} [read] how the page's files are read, such as filesApart
  */
-export async function openEditor(t, width, scheme, edit, captures) {
-  const server = await startDevServer(0);
+export async function openEditor(t, width, scheme, edit, captures, read) {
+  const server = await startDevServer(0, undefined, read);
   /** @type {Awaited<ReturnType<typeof openTab>> | undefined} */ let tab;
   t.after(async () => {
     try { if (tab) await Promise.race([tab.close(), setTimeout(2000, undefined, { ref: false })]); }
