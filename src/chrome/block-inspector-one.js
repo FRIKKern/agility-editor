@@ -3,10 +3,11 @@
 import { BODY, patchSet, patchValue, slotKey, wordsLocked } from '../core/block-content.js';
 import { cleanWords } from '../model/block-words.js';
 import { boundField, boundSlots } from '../model/bound-display.js';
+import { bindingNote } from './inspector-field.js';
 import { completeAddressBox } from './address-box.js';
 
 /** @typedef {{ field: HTMLElement, input: HTMLInputElement | HTMLTextAreaElement, key: string, baseline: string,
- *   bound: boolean, rich: boolean, image?: { embedded: boolean } }} Draft */
+ *   note?: HTMLElement | null, bound: boolean, rich: boolean, image?: { embedded: boolean } }} Draft */
 
 const RAW = new Set(['src', 'href', 'level', 'anchor']);
 /** @param {string} key @param {string} value */
@@ -29,8 +30,31 @@ export function shownIn(draft, source, own, value) {
   return { stored, base, keeps: editable(draft) && own !== undefined && inputWords(draft.key, own) !== base };
 }
 
+/** Read the field and show a refusal only while the refused words are still waiting.
+ * @param {Draft} draft @param {import('./picture-words.js').PicturePlace} [place] omitted on submission */
+export function readWords(draft, place) {
+  const { key, input, note, baseline } = draft, value = inputWords(key, input.value);
+  if (key === 'label' && note && editable(draft)) {
+    note.setAttribute('role', 'status');
+    bindingNote(note, '', [], value !== baseline ? place?.first?.says(place.block()?.id, value) : '');
+  }
+  return value;
+}
+
+/** After JSON, Undo can only put back nonblank strings in the keys the button writes.
+ * @param {any} block @param {string} key */
+export function viewOnlyReason(block, key) {
+  if (wordsLocked(block, key)) return 'Rich text is view-only here.';
+  if (key === 'label' && boundField(block)) {
+    for (const name of Object.keys(patchSet(block, key, ''))) {
+      if (typeof block[name] !== 'string' || !block[name].trim()) return 'Link text can’t be changed here.';
+    }
+  }
+  return '';
+}
+
 /** Whether a field can write in `block` now. @param {any} block @param {string} key @param {object} [values] */
-export const takes = (block, key, values) => !wordsLocked(block, key) && !(key === 'src' && boundField(block))
+export const takes = (block, key, values) => !viewOnlyReason(block, key) && !(key === 'src' && boundField(block))
   && !boundSlots(block, [slotKey(block, key)], values).size;
 
 /** Whether the form is closed over what `node` is in, and only the line is seen. @param {Element} node */

@@ -1,4 +1,4 @@
-import { fieldIssue, fieldSource, patchSet, patchValue, slotKey, wordsLocked } from '../core/block-content.js';
+import { fieldIssue, fieldSource, patchSet, patchValue, slotKey } from '../core/block-content.js';
 import { createAnchorTools } from './block-inspector-anchor.js';
 import { createChromeButton } from './button.js';
 import { COLLECTIONS } from './block-inspector-collections.js';
@@ -8,7 +8,8 @@ import { createInspectorImage, picturePlace } from './block-inspector-image.js';
 import { reveal, revealIssues, showIssue, watchInspectorInput } from './block-inspector-input.js';
 import { keptWords, theirsSince, unapplied } from './block-inspector-kept.js';
 import { inspectorKind, MARKUP } from './block-inspector-markup.js';
-import { editable, inputWords, oneChange, orOwnWords, shownIn, waiting } from './block-inspector-one.js';
+import { editable, inputWords, oneChange, orOwnWords, readWords, shownIn, viewOnlyReason, waiting }
+  from './block-inspector-one.js';
 import { bindingNote, inspectorBinding, setReadOnly } from './inspector-field.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
@@ -38,7 +39,7 @@ export function createBlockInspector(doc, {
   /** @type {Block | null} */ let current = null;
   /** @type {typeof groups[number] | undefined} */ let active;
   let locked = true, switching = false;
-  /** Being applied. @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
+  /** @type {import('./block-inspector-one.js').Draft[] | null} */ let submitting = null;
   /** Block minus others' edits held by theirs-since.js. @type {Record<string, unknown>} */
   let on = {};
   const theirs = theirsSince(panel);
@@ -52,8 +53,7 @@ export function createBlockInspector(doc, {
     let issues = extra?.issues ?? 0, marked = issues;
     const mine = [...extra?.mine ?? []];
     for (const draft of active?.fields ?? []) {
-      const { input, key, baseline } = draft;
-      const value = inputWords(key, input.value);
+      const { key, baseline } = draft, value = readWords(draft, place);
       const changed = editable(draft) && value !== baseline;
       const issue = changed ? fieldIssue(key, value) || anchors.issue(key, value) : '';
       marked += showIssue(draft, issue);
@@ -95,7 +95,7 @@ export function createBlockInspector(doc, {
       const done = place.onPatch(patch, explicit);
       if (done === false) return done;
       if (current === block) for (const draft of change.drafts) {
-        if (editable(draft) && draft.key !== done) draft.baseline = inputWords(draft.key, draft.input.value);
+        if (editable(draft) && draft.key !== done) draft.baseline = readWords(draft);
       }
       return done !== 'caption';
     } finally { submitting = null; }
@@ -189,7 +189,8 @@ export function createBlockInspector(doc, {
         const boundSource = draft.key === 'src' && Boolean(field);
         draft.field.toggleAttribute('hidden', boundSource);
         draft.bound = visible && (boundSource || bound.has(slotKey(block, draft.key)));
-        draft.rich = visible && wordsLocked(block, draft.key);
+        const reason = visible && viewOnlyReason(block, draft.key);
+        draft.rich = !!reason;
         const source = visible ? fieldSource(draft.bound ? shown : block, draft.key) : '';
         const older = draft.key === 'src' && place.came(id, on.src);
         if (older) theirs.shown('src');
@@ -197,9 +198,9 @@ export function createBlockInspector(doc, {
         const image = draft.image?.sync(source, changed || source !== draft.source, own !== undefined);
         const viewOnly = !editable(draft);
         setReadOnly(draft.input, locked || !visible || viewOnly, viewOnly);
-        if (draft.note) bindingNote(draft.note, draft.bound ? field : '', fields,
-          draft.rich ? 'Rich text is view-only here.' : image?.hint ?? draft.hint,
-          draft.key === 'href' ? '. Stop filling this block to edit the URL here.' : undefined);
+        if (draft.note && (draft.key !== 'label' || viewOnly))
+          bindingNote(draft.note, draft.bound ? field : '', fields, reason || (image?.hint ?? draft.hint),
+            draft.key === 'href' ? '. Stop filling this block to edit the URL here.' : undefined);
         draft.show?.setDisabled(!draft.bound || boundSource);
         if (draft.show) draft.show.host.hidden = !draft.bound || boundSource;
         if (changed || viewOnly || wasViewOnly || source !== draft.source) {

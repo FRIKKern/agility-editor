@@ -75,7 +75,7 @@ function copy(value, code, ancestors = new Set()) {
   return next;
 }
 
-/** @param {import('../model/types.js').Block} block */
+/** @param {Block} block */
 export const actionTextKey = (block) => typeof block.text === 'string' ? 'text' : 'label';
 
 function bodySlots(value, block) {
@@ -159,8 +159,8 @@ export function applyBlockPatch(section, op) {
     throw new OpRefused('type', 'patch-block does not support this block type');
 
   const names = changes.map(([field]) => field), changedKeys = names.map((field) => boundWith(kind, field));
-  const target = /** @type {Block} */ (block);
-  if (boundSlots(target, changedKeys, null).size || boundCollectionEdit(target, changedKeys))
+  const editable = /** @type {Block} */ (block);
+  if (boundSlots(editable, changedKeys, null).size || boundCollectionEdit(editable, changedKeys))
     throw new OpRefused('binding', 'unbind the block before editing its bound fields');
 
   const key = (finding) => `${finding.code} ${finding.path}`;

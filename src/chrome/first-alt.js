@@ -1,6 +1,8 @@
 // An alt text for a picture that has none, on its way into the page. The cursor goes there after a chosen file, so it
 // is what most authors write first. When it can't go in, the panel says so under the field, also when an app says no
 // after a while (`accept`), and the words are the author's to send again: in the field, or kept for their block.
+// A button with a bound address sends its own words the same way.
+import { boundField } from '../model/bound-display.js';
 import { cleanWords } from '../model/block-words.js';
 import { picturePage } from './picture-page.js';
 import { withShort } from './said-fit.js';
@@ -15,6 +17,7 @@ export const ALT_NEVER = withShort('The alt text was not added: this block can�
   + 'The words are still here.', 'Alt text not added: it can’t be changed here.');
 /** How often to look for an answer that never came, in ms. */
 const ASK = 200;
+const LINK_NOT_IN = 'Link text was not applied. Press Enter in the field to try again.';
 
 const filled = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim() !== '';
 /** Where a page can hold a picture, or its alt text, outside `src` and `alt`. No first alt text goes in beside one
@@ -52,10 +55,13 @@ export function firstAlt(doc, group, place, show) {
      * @returns {unknown} false: nothing was taken; 'caption': all but that */
     send(patch, run) {
       const { id, set } = patch, { alt } = set;
-      const block = place.find(id), words = cleanWords(String(set.alt ?? '')), mark = page.mark();
-      if (!block || !filled(words) || filled(block.alt)) return run(patch);
+      const block = place.find(id), mark = page.mark();
+      const button = block?.type === 'action' && boundField(block);
+      const key = button ? (typeof set.text === 'string' ? 'text' : 'label') : 'alt';
+      const words = cleanWords(String(set[key] ?? ''));
+      if (!block || !filled(words) || (!button && filled(block.alt))) return run(patch);
       const mine = (/** @type {any[]} */ ops) =>
-        ops.some((op) => op.id === id && (op.patch ?? op.set)?.alt === set.alt);
+        ops.some((op) => op.id === id && (op.patch ?? op.set)?.[key] === set[key]);
       out.delete(id);
       const { taken, no, late } = page.sends(() => run(patch), wait, mine);
       // Somebody else's alt text can have come since the panel read the block, or another page: they stand.
@@ -64,15 +70,16 @@ export function firstAlt(doc, group, place, show) {
         && Object.keys(set).sort().join() === 'alt,caption')
         return this.send({ ...patch, set: { alt } }, run) === false ? false : 'caption';
       // Without a picture it waits for one, and goes in with it.
-      if (!taken) missed(id, words, no?.technical && hasPicture(block) ? ALT_NEVER : ALT_NOT_IN);
+      if (!taken && !button) missed(id, words, no?.technical && hasPicture(block) ? ALT_NEVER : ALT_NOT_IN);
       const job = { id, left: { ...set } }, { left } = job;
       if (late) going.add(job);
       void late?.then((yes) => {
         going.delete(job);
         const now = page.mark() === mark && !yes ? place.find(id) : null;
-        if (!now || now.alt === set.alt || !Object.keys(left).length) return;
-        if ('alt' in left) missed(id, words, ALT_NOT_IN);
-        place.back(now, left);
+        if (!now || now[key] === set[key] || !Object.keys(left).length) return;
+        if (key in left) missed(id, words, button ? LINK_NOT_IN : ALT_NOT_IN);
+        // The panel calls both spellings of Link text “label”.
+        place.back(now, button ? { label: left[key] } : left);
         show();
       });
       show();
