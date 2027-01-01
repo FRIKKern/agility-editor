@@ -77,6 +77,7 @@ export function filledBlock(block, field, doc, fields) {
     for (const slot of ['src', 'child', 'content']) delete next[slot];
     return next;
   }
+  /** @type {BindingBlock} */
   const next = { ...block, text: words };
   if (block.type === 'heading' || typeof block.heading === 'string') next.heading = words;
   // Action copy fills both the drawn text and the label used by Email and the canvas group name.

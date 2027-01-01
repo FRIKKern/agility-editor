@@ -101,6 +101,8 @@ export function columnBlocks(block, depth = 0) {
   const data = ownRecord(block);
   if (fieldPath(ownRecord(data.binding).field)) return [paragraph(data)];
   if (typeof data.title === 'string' && data.title) push(out, { id: data.id, type: 'paragraph', text: data.title });
+  const text = data.text ?? data.content;
+  if (text != null && text !== '' && text !== data.title) push(out, { id: data.id, type: 'paragraph', text });
   const columns = ownList(data.columns).items;
   for (let i = 0; i < columns.length; i++) {
     const blocks = ownList(contents(columns[i])).items;
