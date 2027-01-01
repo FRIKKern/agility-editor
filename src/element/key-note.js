@@ -5,7 +5,6 @@
 // goes down, and they answer as it comes up: until then the old words stand, or the page would show through where they
 // hung (../chrome/said-hang.js).
 import { stopMark } from '../canvas/chosen-frame.js';
-import { letForm } from '../canvas/open-form.js';
 import { stepName } from '../model/block-said.js';
 import { typeName } from '../model/block-type-name.js';
 import { fieldsSaid } from '../chrome/fields-said.js';
@@ -197,17 +196,10 @@ export function syncKeyNote(canvas, selected, section = null) {
   entry.ids = ids;
 }
 
-/** Puts another section in. What was said of the page before goes, also where nothing is selected in either.
- * @param {HTMLElement | null} canvas @param {{ epoch: number, setSection(section: any): void }} ctrl
- * @param {object | null} section */
-export function replacePage(canvas, ctrl, section) {
-  const was = ctrl.epoch, keep = canvas && letForm(canvas);
-  ctrl.setSection(section);
-  if (ctrl.epoch === was) keep?.();
-  else if (canvas) {
-    noteOf(canvas).turn++;
-    emptySaid(canvas.parentElement);
-  }
+/** What was said of the old page goes even when neither page has a selection. @param {HTMLElement} canvas */
+export function clearPageNote(canvas) {
+  noteOf(canvas).turn++;
+  emptySaid(canvas.parentElement);
 }
 
 /** What an open text on each canvas follows the page with. @type {WeakMap<HTMLElement, () => void>} */

@@ -11,9 +11,10 @@ import {
 import { createController } from './controller.js';
 import { fitFrame } from './fit-frame.js';
 import {
-  afterStep, chromeState, keepRoom, keptText, moveStep, publishBlock, revealBlock, settleFieldSteps, stepOver,
+  afterStep, chromeState, keepRoom, keptText, moveStep, publishBlock, replacePage, revealBlock, settleFieldSteps,
+  stepOver,
 } from './history-view.js';
-import { replacePage, sayKey, stopLooking } from './key-note.js';
+import { sayKey, stopLooking } from './key-note.js';
 import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
