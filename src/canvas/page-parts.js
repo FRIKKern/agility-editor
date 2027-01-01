@@ -1,5 +1,6 @@
 // What the page renderer (page-render.js) draws with. grid.js gives the same names to the editor, but it also loads the
 // canvas, with its focus and open texts, and a page for visitors has no use for that.
+import { hasText } from '../model/block-words.js';
 import { EMPTY_READER_COPY } from '../model/reader-words.js';
 
 export { figureCropStyle, figureHtml } from './figure.js';
@@ -21,6 +22,10 @@ export class PageIds extends Set {
     return name;
   }
 }
+
+/** Whether a block's markup holds anything to see: words, a picture, a table or a line.
+ * @param {string} html */
+export const shows = (html) => /<(?:hr|img|table)\b/.test(html) || hasText(html.replace(/<[^>]*>/g, ''));
 
 /** Keep the link target even when there is no box to draw. The id and heading are already escaped.
  * @param {boolean} say @param {string} [id] @param {string} [heading] */

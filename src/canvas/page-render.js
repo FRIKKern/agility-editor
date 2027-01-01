@@ -10,7 +10,7 @@ import {
 import { actionHref } from './action.js';
 import {
   articleAttribute, effectiveFrame, figureCropStyle, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding,
-  emptySection, PageIds, tokenVar,
+  emptySection, PageIds, shows, tokenVar,
 } from './page-parts.js';
 import { measureStyle } from './reader-type.js';
 import { givenHeadings, headingLevel, headingStyle, leadStyle, readHeadings, setStyle } from './lead.js';
@@ -106,7 +106,7 @@ function sectionParts(section, at, shown, { anchors, fields, frame, set }) {
   const article = articleAttribute(section);
   const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article, set));
   const id = escapeHtml(section.id);
-  if (!content.some(Boolean)) {
+  if (!content.some(shows)) {
     const title = readerSectionTitle(section);
     const css = measureStyle(title, setStyle(2, set), 'plain', 'bold');
     const heading = title ? `<h2 dir="auto"${css}>${escapeHtml(title)}</h2>` : '';
