@@ -113,10 +113,9 @@ function editorSection(id, _rev, blocks) {
 }
 
 function applyInEditor(section, ops, external = false) {
-  const controller = import.meta.resolve('../element/controller.js');
   const script = `
     import { readFileSync } from 'node:fs';
-    import { createController } from ${JSON.stringify(controller)};
+    import { createController } from ${JSON.stringify(import.meta.resolve('../element/controller.js'))};
     const { section, ops, external } = JSON.parse(readFileSync(0, 'utf8'));
     const events = [], idle = () => {};
     const editor = createController({ getFrame: () => 'wide', isReadOnly: () => false,
@@ -127,10 +126,9 @@ function applyInEditor(section, ops, external = false) {
     if (external) editor.accept = () => { events.push({ name: 'accept' }); return 'accepted'; };
     const applied = editor.apply(ops, 'Replace all');
     console.log(JSON.stringify({ applied, section: editor.section, events }));`;
-  const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+  return JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     input: JSON.stringify({ section, ops, external }), encoding: 'utf8',
-  });
-  return JSON.parse(output);
+  }));
 }
 
 test('labels controls and places Replace all before the results', () => {
@@ -151,13 +149,13 @@ test('finds and selects blocks in read-only mode', () => {
   const ui = mount();
   const section = { blocks: [
     { id: 'title', type: 'heading', heading: 'Trail trail', label: ' <Map> ' },
-    { id: 'group', type: 'group', blocks: [{ id: 'nested', type: 'figure', alt: 'Trail marker' }] },
+    { id: 'group', type: 'group', blocks: [{ id: 'nested', type: 'figure', src: '/a', caption: 'Trail marker' }] },
   ] };
   ui.sync({ section, readOnly: true, selectedIds: ['title'] });
   ui.edit('find', 'TRAIL');
   assert.equal(ui.status.textContent, '3 matches. Replacing is unavailable in read-only mode.');
   assert.equal(ui.input('replace').disabled, true);
-  assert.deepEqual(ui.labels(), ['Select <Map>', 'Select Trail marker']);
+  assert.deepEqual(ui.labels(), ['Select Trail trail', 'Select Trail marker']);
   const [title, nested] = ui.buttons();
   ui.click(nested);
   assert.deepEqual(ui.selections, ['nested']);
@@ -203,14 +201,15 @@ test('disables a no-op and allows deletion', () => {
 });
 
 const bound = ' Bound fields cannot be replaced here.';
-for (const withDoc of [true, false]) {
-  test(`replaces local text with bound matches (${withDoc ? 'document' : 'section only'})`, () => {
+for (const full of [true, false]) {
+  test(`replaces local text with bound matches (${full ? 'document' : 'section only'})`, () => {
     const ui = mount();
     const route = { id: 'route', type: 'action', content: '/trail',
       binding: { field: 'route', fallback: '/trail-fallback' } };
-    const section = editorSection('s1', 'r1', [route, { id: 'local', type: 'paragraph', text: 'trail map' }]);
+    const section = editorSection('s1', 'r1', [route, { id: 'local', type: 'paragraph', text: 'trail map' },
+      { ...route, id: 'sign', type: 'heading' }]);
     ui.edit('replace', 'two words');
-    if (withDoc) {
+    if (full) {
       section.blocks.push({ id: 'locked', type: 'paragraph', text: 'Trail fallback', binding: { field: 'notice' } });
       ui.sync({ doc: { section, doc: { route: '/trail-marker', notice: 'Trail notice', _rev: 'r1' },
         schema: { type: 'article', fields: [
@@ -220,7 +219,7 @@ for (const withDoc of [true, false]) {
       } });
       ui.edit('find', 'marker');
       assert.equal(ui.status.textContent, `1 match.${bound}`);
-      assert.deepEqual(ui.labels(), ['Select route']);
+      assert.deepEqual(ui.labels(), ['Select /trail-marker']);
       assert.equal(ui.disabled(), true);
       ui.edit('find', 'notice');
       assert.equal(ui.status.textContent, '1 match. Read-only fields cannot be replaced.');
@@ -229,7 +228,7 @@ for (const withDoc of [true, false]) {
       ui.sync({ section });
     }
     ui.edit('find', 'trail');
-    const status = withDoc ? '3 matches. Read-only fields cannot be replaced.' : '2 matches.';
+    const status = full ? '3 matches. Read-only fields cannot be replaced.' : '2 matches.';
     assert.equal(ui.status.textContent, status + bound);
     assert.equal(ui.disabled(), false);
     ui.click();
