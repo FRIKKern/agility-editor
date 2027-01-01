@@ -11,7 +11,7 @@ import { proofFindings } from '../../src/core/proof-findings.js';
 import { boundField, readerGap } from '../../src/model/bound-display.js';
 import { uniqueAnchors } from '../../src/model/heading-anchor.js';
 import {
-  EMPTY_READER_COPY, headingGapWarning, liveReaderBlock, noHeadingWarnings, readerSectionTitle,
+  EMPTY_READER_COPY, headingAdvice, headingGapWarning, liveReaderBlock, readerSectionTitle,
 } from '../../src/model/reader-words.js';
 import { assetDocument, escapeHtml } from './barkui-serve.mjs';
 import { columnLimit, framesByText, narrowCss } from './live-page.mjs';
@@ -131,19 +131,26 @@ export const liveSurface = (content) => `<main data-live>${content}</main>`;
  */
 export function readerProofNotes({ section, fields, values }, measured, explainSkips) {
   const levels = new Map(measured.filter(({ kind }) => kind === 'heading').map(({ id, level }) => [id, level]));
-  const headingWarnings = noHeadingWarnings(section.blocks, fields, values);
+  const { shown, content, empty } = liveParts(section, fields, values);
+  // Only the renderer writes tags. Words from the page are escaped.
+  const hasH1 = empty.includes('</h1>') || content.some(html => html.includes('</h1>'));
+  const headingWarnings = [];
+  let first, advice = '';
   let omitted = 0, videoOmitted = 0, previous = 0, missing = '';
-  for (const block of section.blocks) {
-    if (!liveReaderBlock(block, fields, values)) {
+  for (const [i, block] of section.blocks.entries()) {
+    if (!shown[i]) {
       omitted++;
+      const level = headingLevel(block);
+      if (level) first ??= block;
+      if (!hasH1 && level === 1) advice ||= headingAdvice(boundField(block), fields, values);
       if (block.type === 'video') videoOmitted++;
-      else if (explainSkips && !missing && headingLevel(block) === previous + 1
+      else if (explainSkips && !missing && level === previous + 1
         && readerGap(block, values, fields).message) {
         missing = boundField(block);
       }
     } else if (levels.has(block.id)) {
       const level = levels.get(block.id);
-      if (missing && level > previous + 1) {
+      if (missing && level > previous + 1 && (previous || !advice)) {
         const jump = previous ? `jump from level ${previous} to level ${level}` : `start at level ${level}`;
         headingWarnings.push(headingGapWarning(missing, fields, jump));
       }
@@ -151,8 +158,9 @@ export function readerProofNotes({ section, fields, values }, measured, explainS
       missing = '';
     }
   }
-  // When every block is omitted, the section title becomes the live heading.
-  if (omitted === section.blocks.length && readerSectionTitle(section)) headingWarnings.length = 0;
+  if (!hasH1 && first && !content.some(html => /<\/h[2-6]>/.test(html)))
+    advice ||= headingAdvice(boundField(first), fields, values, !empty);
+  if (advice) headingWarnings.unshift(advice);
   return { omitted, videoOmitted, headingWarnings };
 }
 
@@ -183,20 +191,24 @@ export function liveEmptySection(section) {
     + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>`;
 }
 
+function liveParts(section, fields, values) {
+  const shown = section.blocks.map((block) => liveReaderBlock(block, fields, values));
+  const anchors = new PageIds(uniqueAnchors(shown.filter(Boolean), section.id), [section.id]);
+  const article = articleAttribute(section);
+  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article));
+  return { shown, article, content, empty: content.some(Boolean) ? '' : liveEmptySection(section) };
+}
+
 /**
  * @param {{ section: import('../../src/model/types.js').Section,
  *   fields?: import('../../src/model/bound-display.js').FieldTitles, values?: object }} draft
  */
 export function renderLive({ section, fields, values }, frame, links) {
-  const shown = section.blocks.map((block) => liveReaderBlock(block, fields, values));
-  // Blocks and the tab's name as a site page draws them (src/canvas/page-render.js): one copy of the markup.
+  const { shown, article, content, empty } = liveParts(section, fields, values);
   const title = pageTitle(shown, [section]) || undefined;
-  const anchors = new PageIds(uniqueAnchors(shown.filter(Boolean), section.id), [section.id]);
-  const article = articleAttribute(section);
-  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article));
   const padding = sectionPadding(section);
   const css = LIVE_CSS + (padding ? `main[data-live] [data-section] { padding-inline: ${padding}; }` : '');
-  if (!content.some(Boolean)) return assetDocument(liveSurface(liveEmptySection(section)), { css, links, title });
+  if (empty) return assetDocument(liveSurface(empty), { css, links, title });
   // framesByText switches at 48em of page text, with a 768 px fallback.
   const layout = frame === 'compact' || frame === 'wide' ? frameCss(section, frame)
     : framesByText(frameCss(section, 'compact'), frameCss(section, 'wide'), columnLimit(section));

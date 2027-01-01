@@ -215,7 +215,7 @@ function missedHeading(name, fields, what) {
 /** @param {string} name @param {FieldTitles | undefined} fields @param {string} jump */
 export const headingGapWarning = (name, fields, jump) => missedHeading(name, fields, `readers’ headings ${jump}`);
 
-/** Name the first heading if readers miss them all. @param {Block[]} blocks @param {FieldTitles | undefined} fields */
+/** @param {Block[]} blocks @param {FieldTitles | undefined} fields */
 export function noHeadingWarnings(blocks, fields, values = {}) {
   const reads = scope(), list = blocksOf(blocks, reads);
   let first, shown = false;
@@ -227,10 +227,14 @@ export function noHeadingWarnings(blocks, fields, values = {}) {
       shown = true;
     }
   }
-  if (!first) return [];
-  const bound = boundField(first), none = 'the live page has no heading';
+  const advice = first && headingAdvice(boundField(first), fields, values, shown);
+  return advice ? [advice] : [];
+}
+
+export function headingAdvice(bound, fields, values, shown = false) {
+  const none = 'the live page has no heading';
   const empty = bound && emptyFieldLabel(bound, fields, values);
-  if (empty) return [`${empty} is empty, so the live page has no heading. Fill it in.`];
-  if (!shown) return [];
-  return [bound ? missedHeading(bound, fields, none) : `The heading has no words yet, so ${none}. Give it words.`];
+  if (empty) return `${empty} is empty, so the live page has no heading. Fill it in.`;
+  if (!shown) return '';
+  return bound ? missedHeading(bound, fields, none) : `The heading has no words yet, so ${none}. Give it words.`;
 }
