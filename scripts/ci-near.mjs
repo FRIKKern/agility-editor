@@ -7,13 +7,18 @@ import { posix } from 'node:path';
 import { deal, readTimes, testFiles } from './ci-tests.mjs';
 import { files } from './lib/files.mjs';
 
-// Seconds of test time, and the most in one job: some seven minutes, as three files run at once. So two jobs at most.
-const BUDGET = 2400, JOB = 1250;
+// Seconds of test time, and the most in one job: some two and a half minutes with the start of its machine, as three
+// files run at once. So six jobs at most. They are short because a full run has a job in every place and ends with the
+// last of them: one draft job of seven minutes before it, in any place, made it almost twice as long.
+const BUDGET = 2400, JOB = 400;
 const CODE = /\.(m?js|cjs|html|css|json)$/;
 // Files no test need name.
 const PROSE = /\.(md|txt|svg|png|woff2)$|(^|\/)(LICENSE|NOTICE|\.gitignore)$/;
-// What every test stands on: the packages, the workflows and the choice itself.
-const UNDER_ALL = /(^|\/)package(-lock)?\.json$|^\.github\/|^scripts\/ci-/;
+// What every test stands on: the packages and the workflows. How the tests are chosen, dealt and run (scripts/ci-*) has
+// tests of its own, which are near it, and every full run goes through it.
+const UNDER_ALL = /(^|\/)package(-lock)?\.json$|^\.github\//;
+// It runs the parts of a full run, and a draft's tests too. So a change to it asks for no part.
+const RUNNER = 'scripts/ci-tests.mjs';
 // A name that can go into a command, and that the search below can read.
 const PLAIN = /^[\w@./-]+$/;
 
@@ -59,7 +64,7 @@ export function near(changed, { all, tests, times, read, jobs, budget = BUDGET }
   for (const file of changed) {
     const reached = [...steps([file], namedBy).keys()], tested = reached.some((name) => isTest.has(name));
     const names = tested ? [file] : reached;
-    const mine = jobs.filter(({ run }) => run.split(' ').some((word) => names.includes(word)));
+    const mine = jobs.filter(({ run }) => run.split(' ').some((word) => word !== RUNNER && names.includes(word)));
     const checked = /^scripts\/checks\/[^/]*\.mjs$/.test(file) && all.includes(file);
     // The runner loads checks by name. Reserve time for its tests and the tests of the check itself.
     if (checked) {
@@ -96,5 +101,5 @@ export function nearParts(changed, jobs) {
   console.error(`A draft: ${chosen.length} of ${tests.length} test files run, the nearest to the change. ${out} more `
     + 'that reach it, and the other jobs, run when it is marked ready.');
   const sum = chosen.reduce((all, file) => all + (times[file] ?? 1), 0);
-  return { parts: deal(chosen, times, Math.ceil(sum / JOB)).filter((part) => part.length), own };
+  return { parts: deal(chosen, times, Math.ceil(Math.round(sum) / JOB)).filter((part) => part.length), own };
 }
