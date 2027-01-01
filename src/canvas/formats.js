@@ -54,9 +54,16 @@ export function marksFor(edit, doc) {
   /** @type {HTMLTextAreaElement} */ let box;
   /** @type {() => HTMLTextAreaElement | null} */ let turn;
   /** @type {Steps} */ let steps;
-  /** @type {() => void} */ let stop = () => {}, line = () => {};
+  /** @type {() => void} */ let stop = () => {};
+  /** The small line, once there are words to show it by. @type {(() => void) | undefined} */ let line;
+  /** Where the mouse was let go just now. @type {number | undefined} */ let released;
   /** @type {Set<(why: Why) => void>} */ const heard = new Set();
-  const tell = (/** @type {Why} */ why) => { for (const fn of [...heard]) fn(why); };
+  const tell = (/** @type {Why} */ why) => {
+    if (!line && /^(select|mark|ask-link)$/.test(why) && box.selectionStart !== box.selectionEnd) {
+      line = formatLine(formats);
+    }
+    for (const fn of [...heard]) fn(why);
+  };
   const range = () => /** @type {[number, number]} */ ([box.selectionStart, box.selectionEnd]);
 
   /** Why no mark can be put on now, or ''. */
@@ -101,6 +108,7 @@ export function marksFor(edit, doc) {
     doc, box: () => box, range, toggle,
     rect: () => drawn()?.getBoundingClientRect?.() ?? null,
     lines: () => [...drawn()?.getClientRects?.() ?? []],
+    released: () => released,
     state() {
       const now = formatted(box), [from, to] = range();
       if (!now) return { bold: false, italic: false, href: '', mixedLink: false };
@@ -176,7 +184,7 @@ export function marksFor(edit, doc) {
     /** The text stands in `next` now, which `make` turns into the other kind. */
     open(next, make, taken) {
       stop();
-      const first = !box, now = formatted(next);
+      const now = formatted(next);
       [box, turn, steps] = [next, make, taken];
       if (now) formattedInput(next, now, toggle);
       let dragging = false, last = range().join();
@@ -192,7 +200,15 @@ export function marksFor(edit, doc) {
         tell('type');
       };
       const down = () => { dragging = true; };
-      const up = () => { if (dragging) { dragging = false; setTimeout(moved); } };
+      const up = (/** @type {PointerEvent} */ { clientY }) => {
+        if (!dragging) return;
+        dragging = false;
+        setTimeout(() => {
+          released = clientY;
+          moved();
+          released = undefined;
+        });
+      };
       const pasted = (/** @type {ClipboardEvent} */ ev) => {
         if (!ev.defaultPrevented && paste(ev.clipboardData)) ev.preventDefault();
       };
@@ -210,7 +226,6 @@ export function marksFor(edit, doc) {
       stop = () => { for (const [on, type, run] of all) on.removeEventListener?.(type, run); };
       // What a text opens on isn't the author's choice: a template's words are all selected.
       queueMicrotask(quietly);
-      if (first) line = formatLine(formats);
     },
     renew(words, runs, from, to) {
       const was = box, now = formatted(box);
@@ -225,7 +240,7 @@ export function marksFor(edit, doc) {
       stop();
       tell('close');
       heard.clear();
-      line();
+      line?.();
     },
   };
 }

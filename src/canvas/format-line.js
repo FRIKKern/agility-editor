@@ -3,7 +3,7 @@ import { beside, selectedLine } from './format-place.js';
 
 /** @typedef {{ doc: Document, box(): HTMLElement, rect(): DOMRect | null, range(): [number, number],
  * state(): { bold: boolean, italic: boolean, href: string, mixedLink: boolean },
- * lines?(): DOMRect[],
+ * lines?(): DOMRect[], released?(): number | undefined,
  * toggle(kind: 'bold' | 'italic'): void, link(href: string): string, focus(): void,
  * onChange(fn: (why: 'select' | 'type' | 'mark' | 'ask-link' | 'close') => void): () => void }} Formats */
 
@@ -131,7 +131,7 @@ export function formatLine(formats) {
       bar.animate?.([{ opacity: 0 }, { opacity: 1 }], 120);
   }
 
-  function show(release = undefined) {
+  function show(release = formats.released?.()) {
     const rect = formats.rect(), [from, to] = formats.range();
     if (!rect || from === to) return hide();
     const box = formats.box(), { top } = box.getBoundingClientRect(), words = `${from},${to}`;
