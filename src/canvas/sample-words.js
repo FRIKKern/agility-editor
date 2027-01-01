@@ -21,7 +21,7 @@ export function drawSamples(canvas, section) {
     if (!words || !host || node.dataset.sample) continue;
     node.dataset.sample = words === TITLE ? 'title' : 'text';
     node.setAttribute('aria-label', `${words}, empty`);
-    if (host.querySelector('textarea')) continue;
+    if (host.querySelector('[data-slot="agility-text"]')) continue;
     host.textContent = ''; // a block without the field at all is drawn as its type
     drawSample(host, words);
   }

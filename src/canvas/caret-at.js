@@ -27,6 +27,23 @@ function boxes(text, from, to) {
   return [...range.getClientRects?.() ?? []];
 }
 
+/** The words in `host`, which stand in several texts when some of them have marks, and the boxes of letters in all of
+ * them together. @param {HTMLElement} host */
+function wordsIn(host) {
+  const walk = host.ownerDocument.createTreeWalker(host, 4);
+  /** @type {{ text: Text, start: number }[]} */ const all = [];
+  let data = '';
+  for (let text = walk.nextNode(); text; text = walk.nextNode()) {
+    all.push({ text: /** @type {Text} */ (text), start: data.length });
+    data += /** @type {Text} */ (text).data;
+  }
+  return { data, boxes: (/** @type {number} */ from, /** @type {number} */ to) => all.flatMap(({ text, start }) => {
+    const a = Math.max(from - start, 0), b = Math.min(to - start, text.data.length);
+    return a < b ? boxes(text, a, b) : [];
+  }) };
+}
+const MARKS = /^(a|em|strong|br)$/;
+
 /** The lines the first words in `node` are drawn in, or none: no words, or a page that isn't drawn.
  * @param {Element} node @returns {Box[]} */
 export function wordLines(node) {
@@ -38,13 +55,12 @@ export function wordLines(node) {
   return [];
 }
 
-/** Which letter of the plain words in `host` the caret goes before, for a press at `x`, `y` in the window. Beside the
- * words it is the nearest end of the line. Undefined where that can't be told: no words, or not one plain text.
+/** Which letter of the words in `host` the caret goes before, for a press at `x`, `y` in the window. Beside the
+ * words it is the nearest end of the line. Undefined where that can't be told: no words, or others than a text has.
  * @param {HTMLElement} host @param {number} x @param {number} y @returns {number | undefined} */
 export function letterAt(host, x, y) {
-  const text = /** @type {Text | null} */ (host.firstChild);
-  if (text?.nodeType !== 3 || host.childNodes.length > 1) return undefined;
-  const { data } = text, lines = boxes(text, 0, data.length);
+  if ([...host.querySelectorAll('*')].some(({ localName }) => !MARKS.test(localName))) return undefined;
+  const { data, boxes } = wordsIn(host), lines = boxes(0, data.length);
   if (!lines.length) return undefined;
   const line = lines.reduce((best, box) =>
     outside(y, box.top, box.bottom) < outside(y, best.top, best.bottom) ? box : best);
@@ -56,8 +72,8 @@ export function letterAt(host, x, y) {
     while (low < end) {
       const at = (low + end) >> 1;
       // A space where a line breaks may have no box. The next letter that has one tells.
-      let next = at, box = boxes(text, at, at + 1)[0];
-      while (!box && ++next < end) box = boxes(text, next, next + 1)[0];
+      let next = at, box = boxes(at, at + 1)[0];
+      while (!box && ++next < end) box = boxes(next, next + 1)[0];
       if (box && middle(box) <= height) low = next + 1; else end = at;
     }
     return low;
@@ -68,7 +84,7 @@ export function letterAt(host, x, y) {
   for (const { segment, index } of characters(data.slice(start, end))) {
     if (RIGHT_TO_LEFT.test(segment)) rtl = true; else if (LEFT_TO_RIGHT.test(segment)) rtl = false;
     const from = start + index, to = from + segment.length;
-    for (const { left, right } of boxes(text, from, to)) {
+    for (const { left, right } of boxes(from, to)) {
       const far = outside(x, left, right);
       if (far >= near) continue;
       near = far;
@@ -80,11 +96,12 @@ export function letterAt(host, x, y) {
   return place;
 }
 
-/** The same in an open text, for a press beside it. A browser tells nothing of the letters in one, so its words are set
- * once more in its place, and taken away before anything is drawn.
+/** The same in an open text, for a press beside it. A browser tells nothing of the letters in a textarea, so its words
+ * are set once more in its place, and taken away before anything is drawn.
  * @param {HTMLTextAreaElement} box @param {number} x @param {number} y @returns {number | undefined} */
 export function letterInBox(box, x, y) {
   if (!box.value) return 0;
+  if (box.localName !== 'textarea') return letterAt(box, x, y);
   const copy = box.ownerDocument.createElement('span');
   copy.dir = box.dir;
   copy.textContent = box.value;

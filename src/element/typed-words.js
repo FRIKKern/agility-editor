@@ -1,7 +1,7 @@
 // What the author has written on Agility's own page and the page hasn't got, each piece with the name of where it
 // stands, for Copy my edit (../chrome/standalone-conflict.js). What was emptied is '', so that the bar can say that it
 // isn't in the copy. It is only read: nothing is applied, closed or changed.
-import { textHolds } from '../canvas/kept-text.js';
+import { textHolds } from '../canvas/marked-words.js';
 import { formIn, textIn } from '../canvas/open-form.js';
 import { typedBy } from '../chrome/lost-words.js';
 import { blockName } from '../model/block-name.js';

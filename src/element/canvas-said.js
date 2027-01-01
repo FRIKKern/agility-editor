@@ -35,6 +35,9 @@ function countStatus(canvas) {
   return status;
 }
 
+/** Says `text` when the reader is done with what it reads. @param {HTMLElement} canvas @param {string} text */
+export function sayPolitely(canvas, text) { if (text) countStatus(canvas).textContent = text; }
+
 /** Says how many blocks are selected when a selection of more than one grows, shrinks or ends. One block selected
  * by moving focus is already said by that block's description. @param {HTMLElement} canvas @param {number} n */
 export function sayCount(canvas, n) {

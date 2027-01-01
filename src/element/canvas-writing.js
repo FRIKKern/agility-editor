@@ -1,11 +1,11 @@
 // Enter opens a draft below the current words. Only written paragraphs enter the document and history.
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
-import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
+import { cleanText, editText, otherMarks, storedRuns, textField, textHost } from '../canvas/text-edit.js';
 import { storedWords } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
-import { showEditHint } from './edit-hint.js';
+import { sayPolitely, showEditHint } from './edit-hint.js';
 import { sayKey, sayReplaced } from './key-note.js';
 import { emptyText, inlineOf, noText } from './open-samples.js';
 import { BUSY, LOCKED, meetOthers, UNSAVED, whyShut, wordsIn } from './others-words.js';
@@ -76,7 +76,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       && block[from === 'content' ? 'text' : 'content'] == null && block.slots == null && block.title == null
       && (block[from] != null || !canvasLabel(block, ''));
     const empty = removable ? (articleColumn(context.section) ? 'commit' : 'backspace') : undefined;
-    const words = continuation ? '' : wordsIn(block, field);
+    const words = continuation ? '' : wordsIn(block, field), runs = continuation ? undefined : storedRuns(block);
+    const local = () => ctrl.history().request.local();
     const current = (target = id) => page === ctrl.history().page ? selectionFocusTarget(canvas, target, null) : null;
     const resume = (target = id, undo = undoable) => {
       const previous = current(target);
@@ -90,20 +91,20 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       }
     };
     /** @param {string} value @param {boolean | 'under'} [advance] whether Enter goes on; 'under': from the end of
-     *   the words, so to a text right under them @param {string[]} [tail]
-     * @returns {string | Promise<string>} */
-    const commit = (value, advance = false, tail = []) => {
+     *   the words, so to a text right under them @param {string[]} [tail] @param {boolean} [asked]
+     * @param {import('../canvas/marked-words.js').Marked} [marked] @returns {string | Promise<string>} */
+    const commit = (value, advance = false, tail = [], asked = false, marked = undefined) => {
       goesOn(id, 'end');
       const remove = !value && removable;
       if (!value && !remove && !sample && field !== 'caption') return '';
-      const changed = value !== cleanText(edit.words, multiline);
+      const changed = value !== cleanText(edit.words, multiline) || otherMarks(marked?.[0], edit.runs);
       if (!changed && !advance && !remove && !tail.length) return '';
       if (page !== ctrl.history().page) return 'the document was replaced';
       const section = ctrl.rawSection;
       if (!section || !ctrl.hasBlock(id)) return 'the block was removed';
       if (ctrl.isReadOnly() && ctrl.writing) {
         return ctrl.writing.then(ok => ok && section === ctrl.rawSection
-          ? commit(value, advance, tail) : UNSAVED);
+          ? commit(value, advance, tail, asked, marked) : UNSAVED);
       }
       if (ctrl.isReadOnly()) return LOCKED;
       if (ctrl.busy()) return BUSY;
@@ -131,7 +132,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       // The app may have changed the block since it was opened.
       const now = section.blocks.find(b => b.id === id) ?? block;
       const { ops, ids, first, next, step, unseen } = textSteps(section, now, { field, value, changed, tail, advance,
-        words: edit.words, lines: !!edit.lines, continuation, paragraph, title: !!title, leads });
+        words: edit.words, lines: !!edit.lines, continuation, paragraph, title: !!title, leads, marked,
+        local: local() });
       edit.ids = ids;
       // After an Enter with nothing written below it yet, a new paragraph is next.
       const how = !advance ? 'end' : first || tail.at(-1) ? 'start' : 'draft';
@@ -178,10 +180,11 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         return false;
       };
     };
-    const starter = mode !== 'end' && starterWords(block).has(words.trim());
+    const starter = mode !== 'end' && !runs && starterWords(block).has(words.trim());
     const edit = meetOthers(canvas, ctrl, id, continuation ? null : field, {
       type: continuation ? 'paragraph' : block.type, field: inlineField, multiline, paragraph, title: leads,
-      continuation, label, words, starter, say, commit, wait,
+      continuation, label, words, runs, starter, say, commit, wait, tell: (text) => sayPolitely(canvas, text),
+      plain: () => continuation || runs || local() ? '' : 'Bold, italic and links can’t be added to this text here.',
       current, empty, resume, atStart: mode === 'start', reveal: undoable,
       step: side => /** @type {any} */ (canvas).step(side),
       sample, back: above ? () => { if (ctrl.focusBlock(above)) resume(above); } : undefined,

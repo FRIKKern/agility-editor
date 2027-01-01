@@ -15,7 +15,7 @@ import {
 import { boundField, noValueText } from '../model/bound-display.js';
 import { goneText } from '../model/missing-field.js';
 import { listOf } from '../model/list-items.js';
-import { extraLines } from './prose-lines.js';
+import { extraLines, runNode } from './prose-lines.js';
 import { canvasHeadingStyle, leadStyle } from './lead.js';
 import { buildList, listHtml } from './list.js';
 
@@ -149,15 +149,7 @@ export function buildProse(doc, block, label, fields, article = false) {
     measureNode(root, parts.words, parts.style, paragraphRun(block, article));
     const runs = wordsRuns(block);
     if (!runs) root.textContent = parts.words;
-    else for (const { text, italic, href } of runs) {
-      const link = href ? root.appendChild(doc.createElement('a')) : root;
-      if (href) {
-        link.setAttribute('href', href);
-        link.addEventListener('click', event => event.preventDefault());
-      }
-      const line = italic ? link.appendChild(doc.createElement('em')) : link;
-      line.append(text);
-    }
+    else for (const run of runs) root.append(runNode(doc, run));
     return root;
   }
   if (parts.style) root.setAttribute('style', parts.style);

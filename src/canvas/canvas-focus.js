@@ -19,7 +19,8 @@ export function deepActiveElement(/** @type {Node} */ node) {
 export function isTextInput(ev) {
   return ev.composedPath().some((target) => {
     const node = /** @type {HTMLElement} */ (target);
-    return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.matches?.(':read-write');
+    return ['bp-paper-editor', 'input', 'textarea'].includes(node.localName) || node.dataset?.slot === 'agility-text'
+      || node.matches?.(':read-write');
   });
 }
 

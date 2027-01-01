@@ -6,7 +6,7 @@
 // The canvas text box and the paragraph form are asked themselves.
 
 import { FORM, formHolds } from '../canvas/open-form.js';
-import { textHolds } from '../canvas/kept-text.js';
+import { textHolds } from '../canvas/marked-words.js';
 import { flushText } from '../canvas/text-edit.js';
 import { panelFields } from '../chrome/binding-kept.js';
 import { FIELD_FIRST, NUMBERS_FIRST, NUMBERS_WRONG } from '../chrome/publish-first.js';

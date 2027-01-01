@@ -1,6 +1,7 @@
 // The other keys an old page keeps a block's words in (../model/word-keys.js). Only a block that has one can change it:
 // a new block keeps its words in the keys patch-block.js names, and an edit writes those too.
 import { isDataRecord } from '../model/intent.js';
+import { paragraphRuns } from '../model/paragraph-runs.js';
 
 const nonblank = (/** @type {unknown} */ value) => typeof value === 'string' && value.trim().length > 0;
 const string = (/** @type {unknown} */ value) => typeof value === 'string';
@@ -16,6 +17,9 @@ const OLD = {
   callout: ['text', 'content', 'label', 'name'],
   quote: ['text', 'content', 'label', 'title', 'name'],
 };
+/** A paragraph with marks (`portableParagraph`) is written over one, never over plain words. */
+const isFormatted = (/** @type {any} */ value) => !!value?.blocks
+  && !!paragraphRuns(value)?.some(({ text }) => text.trim());
 const isOld = (/** @type {string} */ kind, /** @type {string} */ field) =>
   Object.hasOwn(OLD, kind) && OLD[kind].indexOf(field) > 0;
 
@@ -29,6 +33,7 @@ export const boundWith = (kind, field) =>
  * @param {string} kind @param {string} field @param {unknown} was @param {readonly string[]} all the fields changed
  * @returns {((value: unknown) => boolean) | undefined} */
 export function oldField(kind, field, was, all) {
+  if (kind === 'paragraph' && /^(text|content)$/.test(field) && isFormatted(was)) return isFormatted;
   if (was == null || !isOld(kind, field)) return undefined;
   if (field === 'name' && /^(heading|paragraph)$/.test(kind) && !all.includes(OLD[kind][0])) return undefined;
   if (field === 'content') return Array.isArray(was) ? plainList : undefined;

@@ -1,5 +1,9 @@
-// Only plain words can go through the canvas text box. Rich content waits for the paper editor (decision 0009).
+// Which text of a block is written on the canvas: plain words, and a paragraph with bold, italic and links (decision
+// 0018). Words with any other mark aren't opened, so nothing in them is flattened.
+import { paragraphRuns } from '../model/paragraph-runs.js';
 import { storedWords } from '../model/word-keys.js';
+import { boxText } from '../ops/paragraph-edit.js';
+export { putBelow } from './text-line.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** The one text of each block that is written on the canvas. */
@@ -8,13 +12,33 @@ const TEXTS = /** @type {Record<string, string>} */ ({
   image: 'caption',
 });
 
-/** The text of `block` that opens on the canvas; null when it has none, or its words aren't plain text. */
+/** The runs of a paragraph that is stored as a document, with the one sign for a line break a text box has. Undefined
+ * for plain words, and for any that can't be written here.
+ * @param {any} block @returns {import('../model/paragraph-runs.js').Run[] | undefined} */
+export function storedRuns(block) {
+  if (block?.type !== 'paragraph' || storedWords(block, 'text').words !== null) return undefined;
+  return paragraphRuns(block.text ?? block.content)?.map((run, i, runs) =>
+    ({ ...run, text: boxText(run.text, runs[i - 1]?.text) })).filter(({ text }) => text);
+}
+/** The words an open text of `block` starts with, with the line ends its box gives them; null when they can't be
+ * written here. @param {Block} block @param {string} field @returns {string | null} */
+export const openWords = (block, field) => storedWords(block, field).words?.replace(/\r\n?/g, '\n')
+  ?? storedRuns(block)?.map(({ text }) => text).join('') ?? null;
+
+/** The text of `block` that opens on the canvas; null when it has none, or its words can't be written there. */
 export function textField(/** @type {Block | undefined} */ block) {
   const field = block && TEXTS[block.type];
   if (!field) return null;
   // Any other block with a heading is drawn as one.
   if (field !== 'heading' && field !== 'label' && typeof block.heading === 'string') return null;
-  return storedWords(block, field).words === null ? null : field;
+  return openWords(block, field) === null ? null : field;
+}
+
+/** What `host` shows now, to put back once its text closes: also words with marks. @param {HTMLElement} host
+ * @returns {() => void} */
+export function whatShows(host) {
+  const words = host.textContent, parts = host.childElementCount ? [...host.childNodes] : null;
+  return () => { if (parts) host.replaceChildren(...parts); else host.textContent = words; };
 }
 
 /** Only the quote's paragraph is editable here. Its attribution stays in the footer.

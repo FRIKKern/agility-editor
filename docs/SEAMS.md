@@ -185,8 +185,8 @@ touched.
   the rest, since an undo step must take back exactly what it did.
 - **Never:** the element never publishes, never stores HTML, never paints the host's own frontend (`host-paint` is
   not a pass). Text editing mounts `<bp-paper-editor>` in place; the element adds no text editor and no renderer.
-  Until it ships, plain-string `heading` and `text` use one interim text box on the canvas
-  ([0009](decisions/0009-interim-plain-text-box.md)); `renderer-count` holds it at one.
+  Until it ships, plain words use one text box on the canvas, and a paragraph with bold, italic and links one more
+  ([0018](decisions/0018-bold-italic-and-links-on-the-page.md)); `renderer-count` holds it at one of each.
 - **Chrome** is BarkUI parts only; colour comes from tokens, never values.
 
 ### Selecting the embed version

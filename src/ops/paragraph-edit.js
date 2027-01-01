@@ -33,8 +33,10 @@ export function slice(runs, start, end) {
 
 /** Preserve marks on either side of an input edit and inherit marks from the insertion point.
  * @param {Run[]} runs @param {string} before @param {string} after
- * @param {{ head: number, tail: number }} [same] unchanged lengths found with the caret @returns {Run[]} */
-export function revise(runs, before, after, same) {
+ * @param {{ head: number, tail: number }} [same] unchanged lengths found with the caret
+ * @param {(start: number, end: number) => Omit<Run, 'text'>} [give] the marks of what is written in place of that
+ * @returns {Run[]} */
+export function revise(runs, before, after, same, give) {
   let first = same?.head ?? 0, back = same?.tail ?? 0;
   if (!same) {
     while (first < before.length && before[first] === after[first]) first++;
@@ -52,12 +54,12 @@ export function revise(runs, before, after, same) {
   }
   const left = slice(runs, 0, first), right = slice(runs, before.length - back, before.length);
   const text = after.slice(first, after.length - back);
-  const style = slice(runs, first, first + 1)[0] ?? left.at(-1);
+  const style = give ? give(first, before.length - back) : slice(runs, first, first + 1)[0] ?? left.at(-1);
   return [...left, ...(text ? [{ ...style, text }] : []), ...right];
 }
 
 /** @param {Run[]} runs @param {number} start @param {number} end
- * @param {'italic' | 'link'} kind @param {string} [href]
+ * @param {'bold' | 'italic' | 'link'} kind @param {string} [href]
  * @param {(on: boolean | null) => void} [say] Whether the mark goes on or off. Null when no link changes. */
 export function formatRuns(runs, start, end, kind, href = '', say = undefined) {
   const text = runs.map(run => run.text).join(''), { length } = text;
@@ -68,12 +70,45 @@ export function formatRuns(runs, start, end, kind, href = '', say = undefined) {
   start = startAt(text, start);
   end = endAt(text, end);
   const part = slice(runs, start, end);
-  const italic = !part.every(run => run.italic);
-  say?.(kind === 'italic' ? italic : part.some(run => (run.href ?? '') !== url) ? !!url : null);
+  const on = kind !== 'link' && !part.every(run => run[kind]);
+  say?.(kind !== 'link' ? on : part.some(run => (run.href ?? '') !== url) ? !!url : null);
   for (const run of part) {
-    if (kind === 'italic') run.italic = italic;
+    if (kind === 'italic') run.italic = on;
+    else if (kind === 'bold') run.bold = on ? run.bold ?? 'bold' : undefined;
     else if (url) run.href = url;
     else delete run.href;
   }
   return [...slice(runs, 0, start), ...part, ...slice(runs, end, length)];
+}
+
+/** What is written at `start` in place of what stands up to `end` gets: the marks of the words that go, or of the
+ * letter before. First in the paragraph it is that of the letter after. A link goes on only inside itself.
+ * @param {Run[]} runs @param {number} start @param {number} end @returns {Omit<Run, 'text'>} */
+export function marksAt(runs, start, end) {
+  const after = slice(runs, start, start + 1)[0], before = slice(runs, start - 1, start)[0];
+  const { text: _, ...marks } = (start < end ? after : before ?? after) ?? { text: '' };
+  if (start === end && (before?.href !== after?.href)) {
+    delete marks.href;
+    delete marks.link;
+  }
+  return marks;
+}
+
+/** @param {Run[]} runs @param {number} start @param {number} end @param {Run[]} put in place of what is between */
+export function putRuns(runs, start, end, put) {
+  return [...slice(runs, 0, start), ...put.filter(run => run.text), ...slice(runs, end, Infinity)];
+}
+
+/** From the first letter to the last of the link that the caret at `at` stands in, or at the edge of; or null.
+ * @param {Run[]} runs @param {number} at @returns {[number, number] | null} */
+export function linkAt(runs, at) {
+  let from = 0, to = 0, href;
+  for (const run of [...runs, { text: '', href: undefined }]) {
+    if (run.href !== href) {
+      if (href && at >= from && at <= to) return [from, to];
+      [from, href] = [to, run.href];
+    }
+    to += run.text.length;
+  }
+  return null;
 }

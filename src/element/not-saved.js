@@ -4,10 +4,9 @@ import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { added } from '../canvas/changed-words.js';
 import { cleanText } from '../canvas/clean-text.js';
 import { LOCKED, NEVER, NO, NOT_HERE, onlyLocked, UNSAVED } from '../canvas/refused-text.js';
-import { textField } from '../canvas/text-host.js';
+import { openWords, textField } from '../canvas/text-host.js';
 import { putSaid, sayIn } from '../chrome/said-place.js';
 import { blockWords, headingWords, paragraphWords } from '../model/block-words.js';
-import { storedWords } from '../model/word-keys.js';
 import { keySaid, sayKey, sayLost } from './key-note.js';
 import { CLOSED } from './one-click-said.js';
 import { noText } from './say-letters.js';
@@ -59,7 +58,7 @@ const blockOf = (edit) => blocksOf(edit).find(({ id }) => !!id && id === edit.id
 function wordsOf(block) {
   const field = textField(block);
   /** A heading can hold a number. @type {unknown} */
-  const words = field ? storedWords(block, field).words
+  const words = field ? openWords(block, field)
     : block.type === 'heading' || typeof block.heading === 'string' ? headingWords(block)
       : blockWords(block)?.text ?? paragraphWords(block);
   return typeof words === 'string' ? cleanText(words.replace(/\r\n?/g, '\n'), true) : '';

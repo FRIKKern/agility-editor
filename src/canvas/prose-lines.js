@@ -1,6 +1,7 @@
 // Leave cards, columns, media and tables to the projected catalog tree. Extra prose lines
 // here would make usesCatalog mistake stored slots for already visible paragraphs.
 import { richText } from '../model/rich-text.js';
+export { runNode } from './run-node.js';
 
 /** @param {import('../model/types.js').Block} block */
 export function extraLines(block) {

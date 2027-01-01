@@ -115,6 +115,8 @@ export async function writing(t, words, { app = false, draws = false } = {}) {
       }
       await quiet();
       event('compositionend', stages.at(-1));
+      // The box reads it a turn later: some browsers put the last letter in after this.
+      await new Promise((done) => { setTimeout(done, 5); });
       await quiet();
     },
     async paste(/** @type {string} */ plain, html = '') {
@@ -130,7 +132,7 @@ export async function writing(t, words, { app = false, draws = false } = {}) {
       return ev.held;
     },
     /** What the small line by the words is given. */
-    formats: () => /** @type {any} */ (editOf(box()))?.formats,
+    formats: () => /** @type {any} */ (editOf(box()))?.marks?.formats,
     place: () => { const at = box(); return at && [at.value, at.selectionStart, at.selectionEnd]; },
     /** What is drawn in the open box, tag by tag. */
     drawn: () => [...box().querySelectorAll('*')].filter((each) => each.localName !== 'br')

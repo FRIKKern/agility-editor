@@ -7,7 +7,10 @@
  *   sample?: string, back?: () => void, step: (side: 'undo' | 'redo') => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
- *   commit: (value: string, advance?: boolean | 'under', tail?: string[], asked?: boolean) =>
+ *   runs?: import('../model/paragraph-runs.js').Run[], marks?: import('./formats.js').Marks,
+ *   plain?: () => string, tell?: (text: string) => void,
+ *   commit: (value: string, advance?: boolean | 'under', tail?: string[], asked?: boolean,
+ *     marked?: import('./marked-words.js').Marked) =>
  *     string | Promise<string>, wait: (run: () => void) => boolean, asks: () => boolean,
  *   held: (words?: boolean) => void, late?: () => boolean, goOn?: (late: Late) => boolean,
  *   over?: () => void, ids?: (string | undefined)[], lost: (late: Late) => void,
@@ -16,6 +19,9 @@
  *   changed?: () => void, shut?: (lost?: string) => void, send?: () => void,
  *   undoes?: () => boolean, type?: string
  * } & import('./kept-text.js').Follows} TextEdit
+ * `runs`: the same words with their marks, where the paragraph is stored as a document; `marks`: what the keys and the
+ * small line work with while it is open, and `tell` says what they did, politely. `plain`: why it can't get any, or ''.
+ * `marked`: the marks of the words that are committed, and of each in the tail.
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
  * not; `say` announces a message and returns the id of the element that holds it; `wait` takes a blur commit
