@@ -96,7 +96,7 @@ export const KIT = `window.trial = (() => {
         letters(id, (text, dx, dy) => { for (let i = 0; i < text.length; i++) {
           const r = text.data[i].trim() && rectOf(text, i);
           if (r && r.width > 3 && r.top + dy > 90 && r.bottom + dy < room() - 4)
-            out.push([id, i, r.left + r.width / 2 + dx + x, r.top + 1.5 + dy + y]); } });
+            out.push([id, i, r.left + r.width / 2 + dx + x, r.top + 3 + dy + y]); } });
       }
       return { out, width: window.innerWidth }; },
     state: () => { const open = box(), s = d.getSelection();
@@ -110,6 +110,8 @@ export const KIT = `window.trial = (() => {
           const from = text ? range.startOffset : 0;
           return [(text ? at.parentElement : at).closest('[data-block-id]')?.dataset.blockId, from,
             from + range.toString().length]; }) }; },
+    lengthen: () => { d.documentElement.style.paddingBottom = '900px'; },
+    scroll: (by) => { const was = w.scrollY; w.scrollBy({ top: by, behavior: 'instant' }); return w.scrollY - was; },
     log: () => ({ log: log.splice(0), times: times.splice(0) }),
     native: (a, from, b, to) => { const css = d.createElement('style');
       css.textContent = '* { user-select: text !important; -webkit-user-select: text !important }';
@@ -118,3 +120,23 @@ export const KIT = `window.trial = (() => {
       d.getSelection().setBaseAndExtent(text(a), from, text(b), to); },
   };
 })(); return true;`;
+
+/** `press` and `to`: a text and a word in it. A press is before its first letter; the pointer goes past its last
+ * letter on the way down, and before its first on the way up. `via`: there first, and then back.
+ * @typedef {{ name: string, press: string[], to: string[], moves?: number, wait?: number, via?: string[],
+ *   type?: string, out?: boolean, row?: number, roll?: string }} Case `roll`: the pointer stops at the height of this
+ *   text, and the page is scrolled until `to` is under it. */
+/** @type {Case[]} */
+export const CASES = [
+  { name: 'down over two paragraphs', press: ['long', 'harbour'], to: ['two', 'nine'] },
+  { name: 'up over two', press: ['two', 'warden'], to: ['long', 'harbour'] },
+  { name: 'out and back', press: ['one', 'them'], to: ['one', 'morning'], via: ['two', 'nine'] },
+  { name: 'over a heading', press: ['two', 'bell'], to: ['three', 'warm'] },
+  { name: 'past a picture', press: ['three', 'towel'], to: ['four', 'mop'] },
+  { name: 'fast, two moves', press: ['long', 'harbour'], to: ['two', 'nine'], moves: 2, wait: 0 },
+  { name: 'slow, twenty moves', press: ['long', 'harbour'], to: ['two', 'nine'], moves: 20, wait: 50 },
+  { name: 'typed just before', press: ['one', 'them'], to: ['two', 'nine'], type: 'dearly ' },
+  { name: 'pressed in the second row', press: ['long', 'wooden'], to: ['one', 'here'], row: 2 },
+  { name: 'released outside the page', press: ['one', 'them'], to: ['two', 'nine'], out: true },
+  { name: 'the page scrolls under it', press: ['long', 'harbour'], to: ['three', 'warm'], roll: 'one' },
+];

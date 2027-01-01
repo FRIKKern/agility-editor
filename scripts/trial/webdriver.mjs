@@ -13,7 +13,9 @@ const ACCEPT = { unhandledPromptBehavior: 'accept' };
 export const BROWSERS = {
   Chrome: { command: driver('CHROMEWEBDRIVER', 'chromedriver'), args: (port) => [`--port=${port}`],
     caps: { browserName: 'chrome', ...ACCEPT, 'goog:chromeOptions': {
-      args: ['--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen'] } } },
+      // Without a window on the screen, or the Mac's low screen cuts the page to 484 px.
+      args: ['--headless=new', '--no-first-run', '--no-default-browser-check',
+        '--disable-search-engine-choice-screen'] } } },
   Firefox: { command: driver('GECKOWEBDRIVER', 'geckodriver'), args: (port) => ['--port', String(port)],
     caps: { browserName: 'firefox', ...ACCEPT } },
   Safari: { command: '/usr/bin/safaridriver', args: (port) => ['-p', String(port)], caps: { browserName: 'safari' } },

@@ -7,23 +7,6 @@ import { KIT, READY, seed, stored, WORDS } from './page.mjs';
 export const OUT = 'drag-trial-out', ON = '/?drag-across', FRAMED = '/trial-frame';
 const OFF = '/', ESCAPE = '\uE00C', BACKSPACE = '\uE003', ORDER = Object.keys(WORDS);
 
-/** `press` and `to`: a text and a word in it. A press is before its first letter; the pointer goes past its last
- * letter on the way down, and before its first on the way up. `via`: there first, and then back.
- * @typedef {{ name: string, press: string[], to: string[], moves?: number, wait?: number, via?: string[],
- *   type?: string, out?: boolean, row?: number }} Case */
-/** @type {Case[]} */
-export const CASES = [
-  { name: 'down over two paragraphs', press: ['long', 'harbour'], to: ['two', 'nine'] },
-  { name: 'up over two', press: ['two', 'warden'], to: ['long', 'harbour'] },
-  { name: 'out and back', press: ['one', 'them'], to: ['one', 'morning'], via: ['two', 'nine'] },
-  { name: 'over a heading', press: ['two', 'bell'], to: ['three', 'warm'] },
-  { name: 'past a picture', press: ['three', 'towel'], to: ['four', 'mop'] },
-  { name: 'fast, two moves', press: ['long', 'harbour'], to: ['two', 'nine'], moves: 2, wait: 0 },
-  { name: 'slow, twenty moves', press: ['long', 'harbour'], to: ['two', 'nine'], moves: 20, wait: 50 },
-  { name: 'typed just before', press: ['one', 'them'], to: ['two', 'nine'], type: 'dearly ' },
-  { name: 'pressed in the second row', press: ['long', 'wooden'], to: ['one', 'here'], row: 2 },
-  { name: 'released outside the page', press: ['one', 'them'], to: ['two', 'nine'], out: true },
-];
 const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) === JSON.stringify(b);
 const fileOf = (/** @type {string[]} */ ...parts) => parts.join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
@@ -65,7 +48,7 @@ function onPage(browser, origin) {
     } };
 }
 
-/** @param {Browser} browser @param {string} name @param {string} origin @param {Case} one */
+/** @param {Browser} browser @param {string} name @param {string} origin @param {import('./page.mjs').Case} one */
 export async function drag(browser, name, origin, one) {
   const { page, open, spot, to, down, up, pause, until } = onPage(browser, origin);
   const { press, moves = 6, wait = 16 } = one;
@@ -81,12 +64,22 @@ export async function drag(browser, name, origin, one) {
     if (one.out) await browser.frame(null);
   };
   if (one.type) await keys(...one.type);
+  if (one.roll) {
+    await page('lengthen');
+    await page('center', press[0], one.to[0]);
+    await sleep(150);
+  }
   const from = await spot(press, false, words[press[0]]), end = await spot(one.to, !up1);
   const via = one.via && await spot(one.via, true);
   if (one.out) end.x = end.width + 60;
   must(!one.row || from.row === one.row, `pressed in row ${from.row}`);
   must(from.seen && end.seen, 'a place was not in sight');
+  const by = one.roll ? Math.round(end.y - (await spot([one.roll, WORDS[one.roll].split(' ')[0]])).y) : 0;
+  end.y -= by;
+  // The picture to compare with is of the page where it will stand.
+  if (by) must(await page('scroll', by) === by, `the page can’t scroll ${by} px`);
   const before = await browser.shot();
+  if (by) await page('scroll', -by);
   await page('log');
   const start = words[press[0]].indexOf(press[1]), path = [];
   for (const [a, b] of via ? [[from, via], [via, end]] : [[from, end]]) for (let i = 1; i <= moves; i++) {
@@ -94,6 +87,7 @@ export async function drag(browser, name, origin, one) {
   }
   await browser.mouse([to(from), down]);
   await browser.mouse(path);
+  if (by) await page('scroll', by);
   await sleep(150);
   const mid = await page('state'), points = await page('points'), during = await browser.shot();
   const picture = fileOf(name, one.name, 'mid') + '.png';
@@ -106,6 +100,7 @@ export async function drag(browser, name, origin, one) {
 
   const place = one.out ? end.lineEnd : words[ids[1]].indexOf(one.to[1]) + (up1 ? 0 : one.to[1].length);
   const [first, last] = up1 ? [ids[1], ids[0]] : ids;
+  /** @type {[string, number, number][]} */
   const want = one.via ? [] : ORDER.slice(ORDER.indexOf(first), ORDER.indexOf(last) + 1).map((id) =>
     [id, id === first ? (up1 ? place : start) : 0, id === last ? (up1 ? start : place) : words[id].length]);
   must(same(mid.across, want), `selected during ${JSON.stringify(mid.across)}, not ${JSON.stringify(want)}`);
@@ -117,9 +112,11 @@ export async function drag(browser, name, origin, one) {
   // From the button down to the first up. Nothing but moves with the button down may come between.
   const typeIs = (/** @type {string} */ type) => (/** @type {any} */ each) => each.type === type;
   const held = log.slice(log.findLastIndex(typeIs('pointerdown'))), let1 = held.findIndex(typeIs('pointerup'));
-  const moved = held.slice(1, Math.max(let1, 1)), stop = moved.at(-1);
-  must(let1 > 1 && moved.every((/** @type {any} */ each) => each.type === 'pointermove' && each.buttons === 1)
-    && Math.hypot(stop.x - end.x, stop.y - end.y) < 2, `the pointer was lost: ${JSON.stringify(held.slice(-3))}`);
+  // A button let go outside a frame may not be heard in it. Then the selection must stand all the same.
+  const unheard = one.out && let1 < 0, moved = held.slice(1, unheard ? undefined : Math.max(let1, 1));
+  const stop = moved.at(-1), pressed = (/** @type {any} */ each) => each.type === 'pointermove' && each.buttons === 1;
+  must((unheard || let1 > 1) && stop && moved.every(pressed) && Math.hypot(stop.x - end.x, stop.y - end.y) < 2,
+    `the pointer was lost: ${JSON.stringify(held.slice(-3))}`);
   const look = looks(before, during, points, one.via ? [[ids[0], start, place]] : want);
   must(!look.wrong, look.wrong);
   must(mid.words === words[ids[0]] && after.words === words[ids[0]], 'the box has other words');
@@ -139,6 +136,7 @@ export async function drag(browser, name, origin, one) {
     .catch(async () => must(0, `the page holds other words: ${JSON.stringify(await stored(origin))}`));
   times.sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
   return { wrong, picture, selected: mid.across, want, back: one.via && [mid.from, mid.to], moves: moved.length, look,
+    upHeard: !unheard, scrolled: by,
     // As on main: where a browser can't fit the box to its words, its last row is cut, and that isn't the drag's.
     boxFitsWords: after.whole,
     ms: times.length ? { middle: Math.round(times[times.length >> 1]), most: Math.round(times.at(-1)) } : null };

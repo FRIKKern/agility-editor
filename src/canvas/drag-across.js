@@ -4,14 +4,16 @@
 // nearest to another text, the editor owns the selection: the open text is drawn by a stand-in in its exact place, the
 // box under it goes unseen (it keeps its words, the focus and the browser's own drag, which goes on if the pointer
 // comes back), and one highlight (`::highlight(agility-across)` in index.html) marks the letters of them all.
-import { letterAt } from './caret-at.js';
+import { letterAt, letterInBox } from './caret-at.js';
 import { canvasBlocks } from './roving.js';
 import { textHost } from './text-host.js';
 
 const NAME = 'agility-across', TEXT = '[data-slot="agility-text"]:not([data-draft])';
 
 /** `at`: the letter the button went down before. `copy`: the stand-in, while the editor owns the selection.
- * @typedef {{ box: HTMLTextAreaElement, id: number, at?: number, copy?: HTMLElement }} Press */
+ * `left`: the pointer has been out of the box. `point`: where it was last, in the window.
+ * @typedef {{ box: HTMLTextAreaElement, id: number, at?: number, copy?: HTMLElement, left?: boolean,
+ *   point?: [number, number] }} Press */
 
 /** The words of `box`, set as it sets them, drawn where it is. @param {HTMLTextAreaElement} box */
 function standIn(box) {
@@ -32,8 +34,8 @@ export function dragAcross(canvas) {
   const win = /** @type {any} */ (canvas.ownerDocument.defaultView), marks = win?.CSS?.highlights;
   if (!marks || !new URLSearchParams(win.location.search).has('drag-across')) return;
   /** @type {Press | null} */ let press = null;
-  /** What is heard while the button is down, and then while a selection stands. */
-  let heard = new AbortController();
+  /** What is heard while the button is down. */ let heard = new AbortController();
+  /** What is heard while the editor owns the selection. */ let holds = new AbortController();
 
   /** The browser's own selection, in its box, is the one that is seen. */
   function giveBack() {
@@ -45,6 +47,7 @@ export function dragAcross(canvas) {
   }
   function end() {
     heard.abort();
+    holds.abort();
     giveBack();
     press = null;
   }
@@ -63,18 +66,39 @@ export function dragAcross(canvas) {
   function move(ev) {
     if (!press || ev.pointerId !== press.id) return;
     const { box } = press, { clientX: x, clientY: y } = ev;
-    if (!box.isConnected) { end(); return; }
+    // The button came up where the page didn't hear of it: the selection stands as it was.
+    if (!ev.buttons) { up(ev); return; }
     // The first move comes before the browser marks anything: the caret is where the button went down.
     press.at ??= box.selectionStart;
+    press.point = [x, y];
+    follow();
+  }
+
+  /** Marks from the press to where the pointer is, also when it is the page that moved under it. */
+  function follow() {
+    if (!press?.point) return;
+    const { box, point: [x, y] } = press;
+    if (!box.isConnected) { end(); return; }
     const far = (/** @type {HTMLElement} */ host) => {
       const { top, bottom } = host.getBoundingClientRect();
       return Math.max(top - y, y - bottom, 0);
     };
     const own = press.copy ?? box, texts = column(own);
     const to = texts.reduce((best, host) => far(host) < far(best) ? host : best, own);
-    if (to === own) { giveBack(); return; }
+    if (to === own) {
+      giveBack();
+      if (!press.left) return;
+      // Chrome and Safari end their own drag once the pointer was held, so the letters in the box are marked here.
+      holds.abort();
+      const back = letterInBox(box, x, y) ?? press.at;
+      const way = back < press.at ? 'backward' : 'forward';
+      box.setSelectionRange(Math.min(press.at, back), Math.max(press.at, back), way);
+      return;
+    }
     if (!press.copy) {
       texts[texts.indexOf(box)] = press.copy = standIn(box);
+      press.left = true;
+      hold();
       box.style.opacity = '0';
       // The pointer is the text's until the button is up, also outside the window.
       try { box.setPointerCapture(press.id); } catch { /* the browser's own drag has it */ }
@@ -97,19 +121,32 @@ export function dragAcross(canvas) {
     if (!press || ev.pointerId !== press.id) return;
     heard.abort();
     if (!press.copy) { press = null; return; }
-    // The selection stands. The box has only a caret under it, so nothing can take its letters away unseen.
-    const { box, at = 0 } = press, hear = { signal: (heard = new AbortController()).signal, capture: true };
-    box.setSelectionRange(at, at);
+    rest();
+  }
+
+  /** The selection stands. The box has only a caret under it, so nothing can take its letters away unseen. */
+  function rest() {
+    if (press?.at !== undefined) press.box.setSelectionRange(press.at, press.at);
+  }
+
+  /** From when the editor owns the selection, not from when the button is up: a button let go outside a frame may never
+   * be heard, and no key may reach the letters under a selection. */
+  function hold() {
+    if (!press) return;
+    const { box } = press, hear = { signal: (holds = new AbortController()).signal, capture: true };
     win.addEventListener('pointerdown', end, hear);
     box.addEventListener('blur', () => { if (canvas.ownerDocument.hasFocus()) end(); }, hear);
     win.addEventListener('keydown', (/** @type {KeyboardEvent} */ key) => {
       if (/^(Meta|Control|Shift|Alt)$/.test(key.key)) return;
+      rest();
       if (key.key === 'Tab' || key.metaKey || key.ctrlKey) { end(); return; }
       // No key does anything to it in this trial. Escape gives the caret back, where the button went down.
       key.preventDefault();
       key.stopImmediatePropagation();
       if (key.key === 'Escape') end();
     }, hear);
+    // Words that come without a key: pasted from a menu, or spoken.
+    box.addEventListener('beforeinput', (ev) => ev.preventDefault(), hear);
   }
 
   canvas.addEventListener('pointerdown', (ev) => {
@@ -120,6 +157,7 @@ export function dragAcross(canvas) {
     press = { box: /** @type {HTMLTextAreaElement} */ (box), id: ev.pointerId };
     const hear = { signal: (heard = new AbortController()).signal, capture: true };
     win.addEventListener('pointermove', move, hear);
+    win.addEventListener('scroll', follow, hear);
     win.addEventListener('pointerup', up, hear);
     win.addEventListener('pointercancel', end, hear);
     // A double click marks whole words, and its drag is the browser's own.

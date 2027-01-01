@@ -14,7 +14,9 @@ each row is as on `main`. "CI" says which rows `drag.mjs` presses in a browser; 
 | Drag out over other texts | The browser goes on marking in its own box | The editor marks from the press to the pointer | on, off |
 | Out, and back into the box | The browser's marking, as if it never left | the same: the editor lets go | on |
 | Button up in the box | The browser's marking stays, the box has the focus | the same | on, off |
-| Button up over other texts, or outside | The same as above; the box stays open | The editor's marking stays, the box stays open | on |
+| Button up over other texts, or outside | The same as above; the box stays open | The editor's marking stays, the box stays open, also where the page never hears of it | on |
+| The page scrolls, the button down | The browser marks on as it sees fit | The marking goes on to what comes under the pointer | on, by script |
+| Words without a key: pasted from a menu, spoken | Take the place of what is marked in the box | Nothing is changed | no |
 | `pointercancel` while down | The browser's marking stays | The editor lets go | no |
 | Escape, a drag standing | The words are kept and the text closes | Gives the caret back; the next Escape closes | on |
 | A letter or Backspace, a drag standing | Takes the place of what is marked in the box | Does nothing | Backspace, on |

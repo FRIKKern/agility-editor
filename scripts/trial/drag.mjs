@@ -5,8 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolveAsset } from '../lib/barkui-serve.mjs';
-import { CASES, drag, FRAMED, ON, OUT, plain } from './cases.mjs';
-import { PHOTO } from './page.mjs';
+import { drag, FRAMED, ON, OUT, plain } from './cases.mjs';
+import { CASES, PHOTO } from './page.mjs';
 import { BROWSERS, startBrowser } from './webdriver.mjs';
 
 // The dev server needs the locked packages. In CI they are installed here, as the repository's own run does it.
@@ -75,7 +75,9 @@ const UNKNOWN = `Not known from this: WebDriver's mouse is not a hand's. Its mov
 into the browser past the system: no tremble, no trackpad, no 60 to 120 moves a second. Time is counted from when the
 page hears of a move. It can't leave the window: "outside the page" is outside a frame the app stands in, not past the
 window's edge or over another app. Safari makes its own mouse events for the one window WebDriver drives, so the
-system's hold on a pressed mouse, and its scrolling at the edge, were not tried there. No case scrolls.`;
+system's hold on a pressed mouse, and its scrolling at the edge, were not tried there. The one case that
+scrolls moves the page by script, not by a wheel or by the browser at its edge. Chrome ran without a window on the
+screen.`;
 await writeFile(`${OUT}/results.json`, JSON.stringify({ results, lines }, null, 1));
 await writeFile(`${OUT}/answer.txt`, `${lines.join('\n')}\n\n${UNKNOWN}\n`);
 console.log(`\n${UNKNOWN}\n\n${lines.join('\n')}`);
