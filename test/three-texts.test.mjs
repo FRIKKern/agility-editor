@@ -112,12 +112,30 @@ test('a sign of several parts is never cut, and two changes never make another s
   assert.equal(both('cafe', 'cafe\u0301', 'cafe\u0300'), null, 'another accent each');
   assert.equal(both('👩 👧', '👩\u200d 👧', '👩👧'), null, 'a joiner from one, and the space taken out by the other');
   assert.equal(both('a b', 'a\u0301 b', 'ab'), null);
+  assert.equal(both('🇸🇪🇩🇰', '🇳\u0301🇴🇸🇪🇩🇰', '🇸🇪🇫🇮'), null, 'a word that ends inside a flag');
+});
+
+test('a word weighs more than the spaces and marks beside it, so the words that stayed are found', () => {
+  assert.equal(both('tea leaves, milk, bread, eggs', 'rice, salt, oil, tea leaves', 'tea green leaves, milk, bread, eggs'),
+    'rice, salt, oil, tea green leaves');
+});
+
+test('much text with hardly a space in it is put in without a wait', () => {
+  const much = '漢字'.repeat(600), put = `${much} ${much}。`, from = performance.now();
+  assert.equal(both('One. Two.', `One. ${put} Two.`, 'One. Two. Three.'), `One. ${put} Two. Three.`);
+  assert.ok(performance.now() - from < 1000, `${Math.round(performance.now() - from)} ms`);
 });
 
 // ---------- the same words in two different places (the rule is `inTwoPlaces`) ----------
 
 const [S, T, U, V] = ['We should wait for the plan.', 'The stock is low.', 'Nora knows more.', 'Ask the factory.'];
 const text = (/** @type {string[]} */ ...all) => all.join(' ');
+
+test('two places, why both stand: one too many is seen and can be deleted, one that is missing may never be noticed', () => {
+  const now = both(text(T, U), text(S, T, U), text(T, U, S));
+  assert.equal(now, text(S, T, U, S));
+  assert.equal(now?.split(S).length, 3, 'neither of the two is taken away without a word');
+});
 
 test('two places: one moved a sentence, the other copied it, and both get what they did', () => {
   assert.equal(both(text(S, T, U, V), text(T, S, U, V), text(S, T, U, V, S)), text(T, S, U, V, S));

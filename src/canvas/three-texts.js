@@ -13,12 +13,13 @@ import { alike } from './changed-words.js';
  * @typedef {{ a: number, b: number, put: string }} Change */
 /** @typedef {{ clash: false, text: string } | { clash: true, base: string, mine: string, theirs: string }} Joined */
 
-/** THE RULE for the same words put in by both, in two different places: both stand, so the text has them twice. To have
- * them once, where they stand first, return `[first]`. To ask, return null, which is a clash.
+/** THE RULE for the same words put in by both, in two different places: both stand, so the text has them twice. One too
+ * many is seen and can be deleted, and one that is missing may never be noticed. To have them once, where they stand
+ * first, return `[first]`. To ask, return null, which is a clash.
  * @param {Change} first @param {Change} second @returns {Change[] | null} those that stand */
 const inTwoPlaces = (first, second) => [first, second];
-/** It is for three words or more: “Yes.” can well be written in two places. */
-const LONG = /[\p{L}\p{N}].*\s.*[\p{L}\p{N}].*\s.*[\p{L}\p{N}]/su;
+/** It is for three words or more: “Yes.” can well be written in two places. @param {string} text */
+const isLong = (text) => text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length > 2;
 
 /** Above this many pairs, all from the first change to the last is one. That is never wrong, only coarser. */
 const MOST = 1e6;
@@ -174,7 +175,7 @@ export function threeTexts(base, mine, theirs) {
     || meet(news, unsure(was, own), overlap).length) return clash;
   const all = new Set([...own, ...news]);
   for (const one of ours) for (const each of news) {
-    if (one.a < one.b || each.a < each.b || !LONG.test(one.put) || one.put.trim() !== each.put.trim()) continue;
+    if (one.a < one.b || each.a < each.b || one.put.trim() !== each.put.trim() || !isLong(one.put)) continue;
     const pair = one.a < each.a ? [one, each] : [each, one], stand = inTwoPlaces(pair[0], pair[1]);
     if (!stand) return clash;
     for (const change of pair) if (!stand.includes(change)) all.delete(change);
