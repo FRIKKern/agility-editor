@@ -30,6 +30,7 @@ function both(t, block) {
 const allergens = ['Milk', 'Soy'];
 for (const [name, cell, expected] of [
   ['plain words', allergens, 'Milk, Soy'],
+  ['the pieces of one sentence', ['Book ', 'a seat'], 'Book a seat'],
   ['list of strings', list(allergens), '• Milk • Soy'],
   ['list of records', { blocks: [list([{ text: 'Milk' }, { content: 'Soy' }])] }, '• Milk • Soy'],
   ['nested lists', { content: [list([{ text: 'Milk', children: [list(['Soy'])] }])] }, '• Milk ◦ Soy'],

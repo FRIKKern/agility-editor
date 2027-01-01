@@ -106,7 +106,7 @@ function pictures(root, value, c) {
   return label;
 }
 
-/** Keep inline runs together. Only a bare cell of strings is a plain list.
+/** Keep inline runs together. Only a bare cell of strings, none with a space at an end, is a plain list.
  * @param {unknown} value @param {Ctx} c @param {boolean} [cell] */
 function lineWords(value, c, cell = false) {
   const own = c.read(value), data = own.data;
@@ -116,7 +116,7 @@ function lineWords(value, c, cell = false) {
   if (typeof source === 'string') return words(source);
   const items = many(source, c), parts = [];
   let plain = cell && own.kind === 2 && items.length > 1;
-  for (let i = 0; plain && i < items.length; i++) plain = typeof items[i] === 'string';
+  for (let i = 0; plain && i < items.length; i++) plain = typeof items[i] === 'string' && !/^\s|\s$/.test(items[i]);
   let text = '';
   for (let i = 0; i < items.length; i++) {
     const item = items[i], d = c.read(item).data;
