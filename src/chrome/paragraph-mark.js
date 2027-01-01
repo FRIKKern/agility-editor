@@ -2,7 +2,7 @@
 // They format the words that were written last, and never others than those the author selected.
 import { alike } from '../canvas/changed-words.js';
 import { afterPress } from '../canvas/open-form.js';
-import { shortLabel } from '../model/short-label.js';
+import { shortLabel, trimSpace } from '../model/short-label.js';
 import { completeAddressBox } from './address-box.js';
 import { composing } from './paragraph-boxes.js';
 import { PASSED } from './paragraph-form.js';
@@ -91,10 +91,9 @@ export const marks = (editor, canvas, held, { input, link, note }, passed, forma
       if (why) throw new Error(`Nothing is marked. ${why}`);
       if (from === to) throw new Error(from === lost.get(input) ? GONE : 'Select words to format first.');
       format(kind, from, to, (on, words, replaced) => {
-        if (on === null) return;
-        const action = kind === 'italic' ? (on ? 'Italics applied to' : 'Italics removed from')
-          : replaced ? 'Link changed for' : on ? 'Link applied to' : 'Link removed from';
-        said = `${action} “${shortLabel(words)}”`;
+        const name = shortLabel(trimSpace(words)), what = kind === 'italic' ? 'Italics' : 'Link';
+        const [action, near] = replaced ? ['changed', 'for'] : on ? ['applied', 'to'] : ['removed', 'from'];
+        said = on === null ? 'No link changes' : `${what} ${action}${name && ` ${near} “${name}”`}`;
       });
       waiting.add(note);
       input.focus(); // the app can change the paragraph on this
@@ -105,7 +104,7 @@ export const marks = (editor, canvas, held, { input, link, note }, passed, forma
       try {
         mark();
         const why = passed(), done = waiting.delete(note) && !why;
-        if (!done || !said) {
+        if (!done) {
           note.textContent = why;
           return;
         }

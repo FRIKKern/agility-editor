@@ -56,7 +56,8 @@ export function revise(runs, before, after, same) {
   return [...left, ...(text ? [{ ...style, text }] : []), ...right];
 }
 
-/** The mark goes on or off (null for no change), the words it covers and whether it replaces an address.
+/** The mark goes on or off (null for no change). `words`: those that change, or '' when others stand between them.
+ * `replaced`: all of them had another address.
  * @typedef {(on: boolean | null, words: string, replaced: boolean) => void} SayMark */
 
 /** @param {Run[]} runs @param {number} start @param {number} end
@@ -71,8 +72,11 @@ export function formatRuns(runs, start, end, kind, href = '', say = undefined) {
   end = endAt(text, end);
   const part = slice(runs, start, end);
   const italic = !part.every(run => run.italic);
-  say?.(kind === 'italic' ? italic : part.some(run => (run.href ?? '') !== url) ? !!url : null,
-    text.slice(start, end), kind === 'link' && !!url && part.some(run => !!run.href && run.href !== url));
+  const changes = (/** @type {Run} */ run) => kind === 'italic' ? !!run.italic !== italic : (run.href ?? '') !== url;
+  const changed = part.slice(part.findIndex(changes), part.findLastIndex(changes) + 1);
+  say?.(kind === 'italic' ? italic : changed.length ? !!url : null,
+    changed.every(changes) ? changed.map(run => run.text).join('') : '',
+    kind === 'link' && !!url && changed.filter(changes).every(run => run.href));
   for (const run of part) {
     if (kind === 'italic') run.italic = italic;
     else if (url) run.href = url;
