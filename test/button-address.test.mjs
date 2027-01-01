@@ -6,9 +6,10 @@ import { applyBlockPatch } from '../src/ops/patch-block.js';
 import { quiet, view } from '../test-support/held-saves.mjs';
 import { pageWith } from '../test-support/old-words.mjs';
 
-async function open(words, binding, value = '/visit') {
+async function open(words, binding, value = '/visit', contract = '0.1') {
   const doc = view.document, editor = doc.createElement('bp-agility'), inspector = doc.createElement('aside');
   doc.body.replaceChildren(editor, inspector);
+  editor.contract = contract;
   editor.section = pageWith({ id: 'b', type: 'action', href: '/old', ...words, binding: { field: 'visit', ...binding } });
   editor.fields = [{ name: 'visit', title: 'Visit', type: binding.mode === 'text' ? 'text' : 'url' }];
   editor.values = { visit: value };
@@ -81,4 +82,79 @@ test('words from the field stay locked, and a fallback address leaves the words 
   const fallback = await open({ label: 'Go' }, { mode: 'link', fallback: '/map' }, null);
   deepEqual([fallback.text.value, fallback.text.readOnly, fallback.url.value, fallback.url.readOnly],
     ['Go', false, '/map', true]);
+});
+
+for (const contract of ['0.1', '0.2']) {
+  for (const [key, fallback] of [['label', undefined], ['text', '/map']]) {
+    test(`${contract}: a late no keeps the button’s ${key} for another try and one Undo`, async () => {
+      const address = fallback ?? '/visit';
+      const { editor, text, type, apply, page } = await open({ [key]: 'Go' },
+        fallback ? { mode: 'link', fallback } : { mode: 'link' }, fallback ? null : address, contract);
+      const before = editor.section;
+      let stored = structuredClone(before);
+      let refuse;
+      editor.accept = () => new Promise((_, reject) => { refuse = () => reject(new Error('No room')); });
+      type('Boxes');
+      apply();
+      await quiet();
+      editor.select(['last']);
+      await quiet();
+      refuse();
+      await quiet();
+      editor.select(['b']);
+      await quiet();
+      deepEqual(page(), ['Go', address]);
+      equal(text.value, 'Boxes');
+      match(note(text), /not applied/i);
+
+      let rev = 0;
+      editor.accept = async ops => {
+        for (const { id, patch, set } of JSON.parse(JSON.stringify(ops)))
+          stored = applyBlockPatch(stored, { op: 'patch-block', id, set: patch ?? set }).section;
+        return { rev: String(++rev), field_revs: {} };
+      };
+      apply();
+      await quiet();
+      equal(note(text), '');
+      deepEqual(page(), ['Boxes', address]);
+      equal(stored.blocks[1][key], 'Boxes');
+      equal(editor.undo(), true);
+      await quiet();
+      deepEqual(stored, before);
+      deepEqual(editor.section, before);
+      deepEqual(page(), ['Go', address]);
+    });
+  }
+
+  test(`${contract}: a title alone has no Link text that Undo could put back over JSON`, async () => {
+    const { editor, text, url, page } = await open({ title: 'Walk' }, { mode: 'link' }, '/visit', contract);
+    editor.accept = async () => ({ rev: '2', field_revs: {} });
+    deepEqual(page(), ['Walk', '/visit']);
+    deepEqual([text.value, text.readOnly, url.readOnly], ['Walk', true, true]);
+    equal(note(text), 'Link text can’t be changed here.');
+  });
+}
+
+test('a refusal while Link text is still open says what happened until the author writes again', async () => {
+  const { editor, text, type, apply } = await open({ label: 'Go' }, {});
+  let refuse;
+  editor.accept = () => new Promise((_, reject) => { refuse = () => reject(new Error('No room')); });
+  type('Boxes');
+  apply();
+  await quiet();
+  refuse();
+  await quiet();
+  equal(text.value, 'Boxes');
+  match(note(text), /not applied/i);
+  type('Bags');
+  equal(note(text), '');
+});
+
+test('a fallback address still needs every word slot to take its old value back', async () => {
+  for (const words of [{ title: 'Walk', label: '' }, { title: 'Walk', label: null }, { text: ' ' },
+    { text: 'Go', label: [{ type: 'text', text: 'Go' }] }]) {
+    const { text, url } = await open(words, { mode: 'link', fallback: '/map' }, null);
+    deepEqual([text.readOnly, url.readOnly, url.value], [true, true, '/map'], JSON.stringify(words));
+    equal(note(text), 'Link text can’t be changed here.');
+  }
 });
