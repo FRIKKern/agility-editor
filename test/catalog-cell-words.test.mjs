@@ -28,9 +28,18 @@ function both(t, block) {
 }
 
 const allergens = ['Milk', 'Soy'];
+const fromField = (block, fallback) => ({ ...block, binding: { field: 'food', mode: 'text', fallback } });
+const priced = [{ text: 'Pre' }, fromField({ text: 'Old' }, 'paid'), { text: '!' }];
 for (const [name, cell, expected] of [
-  ['plain words', allergens, 'Milk, Soy'],
-  ['the pieces of one sentence', ['Book ', 'a seat'], 'Book a seat'],
+  ['pieces of one sentence', ['Book ', 'a seat'], 'Book a seat'],
+  ['a sign and its number', ['$', '25'], '$25'],
+  ['an accent of its own', ['Cafe', '\u0301'], 'Cafe\u0301'],
+  ['a word in two pieces', { type: 'paragraph', text: ['Rain', 'coat'] }, 'Raincoat'],
+  ['a list under its heading', [{ ...list(allergens), heading: 'Allergens' }], 'Allergens • Milk • Soy'],
+  ['a heading and no items', [{ ...list([]), heading: 'Allergens' }], 'Allergens'],
+  ['a word from a field', priced, 'Prepaid!'],
+  ['a list from a field in a list', list([{ text: 'Menu', children: [fromField(list(['Old']), 'Soup')] }]), '• Menu ◦ Soup'],
+  ['a list from an empty field in a list', list([{ text: 'Menu', children: [fromField(list(['Old']))] }]), '• Menu'],
   ['list of strings', list(allergens), '• Milk • Soy'],
   ['list of records', { blocks: [list([{ text: 'Milk' }, { content: 'Soy' }])] }, '• Milk • Soy'],
   ['nested lists', { content: [list([{ text: 'Milk', children: [list(['Soy'])] }])] }, '• Milk ◦ Soy'],
@@ -67,6 +76,13 @@ for (const title of [paragraphs, { blocks: paragraphs }]) {
     }
   });
 }
+
+test('a title keeps a word from a field in its sentence', t => {
+  for (const card of both(t, { type: 'card', title: priced })) {
+    assert.equal(card.querySelector('strong').textContent, 'Prepaid!');
+    assert.equal(card.getAttribute('aria-label'), 'Prepaid!');
+  }
+});
 
 test('a title keeps adjacent inline runs together up to the next paragraph', t => {
   for (const card of both(t, { type: 'card', title: [...runs, paragraph('Today')] })) {
