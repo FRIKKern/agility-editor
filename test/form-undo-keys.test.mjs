@@ -1,6 +1,7 @@
 // A key on a button in Edit paragraph takes the same step as the bar, including what happens to unfinished words.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { mountBarKeys } from '../src/chrome/bar-keys.js';
 import { mountBindingPanel } from '../src/chrome/binding-mount.js';
 import { quiet, view } from '../test-support/held-saves.mjs';
 import { pageWith } from '../test-support/old-words.mjs';
@@ -112,5 +113,23 @@ for (const contract of ['0.1', '0.2']) {
     equal(out, 0);
     equal(p.state().open, 'Unfinished');
     equal(p.state().block.text, 'New');
+  });
+}
+
+for (const contract of ['0.1', '0.2']) for (const name of names) {
+  test(`${contract}: without a bar, the keys on ${name} are the app's own`, async () => {
+    const p = await open(contract, 'Undo', ''), at = p.button(name);
+    p.editor.querySelector('[data-slot=agility-bar]').remove();
+    for (const key of keys) {
+      p.focus(at);
+      equal(await press(key), false);
+      equal(p.state().block.text, 'New');
+    }
+    mountBarKeys(p.form, p.editor);
+    p.focus(at);
+    ok(await press(keys[0]));
+    equal(p.state().block.text, 'Old');
+    equal(p.state().open, false);
+    equal(p.state().redo, 'Changed words');
   });
 }
