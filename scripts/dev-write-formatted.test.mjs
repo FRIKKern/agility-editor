@@ -126,6 +126,10 @@ test('plain words that get their first mark by key from the line have no frame, 
   await me.on('last', 6);
   await me.select(4, 9);
   await me.press('F10', 'F10', 1);
+  equal((await frame())[0], false);
+  await me.press('Tab', 'Tab', 8);
+  deepEqual([(await frame())[0], await me.place()], [true, ['The doors close at nine.', 4, 9]]);
+  await me.press('F10', 'F10', 1);
   await enter();
   deepEqual([await me.kind(), await me.drawn()], ['div', ['strong:doors']]);
   deepEqual(await frame(), was);

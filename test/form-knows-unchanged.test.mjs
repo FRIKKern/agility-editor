@@ -23,7 +23,7 @@ const PANELS = [{ id: 'block-inspector', mount: mountBlockInspector },
   } }];
 const FIELDS = [{ name: 'summary', title: 'Summary', type: 'portableDoc' },
   { name: 'other', title: 'Other', type: 'portableDoc' }, { name: 'plain', title: 'Plain', type: 'text' }];
-/** A formatted paragraph. Each part: its words, and 'italic', 'bold' or an address. @param {string[][]} parts */
+/** A formatted paragraph. Each part: its words, and 'italic', 'bold', 'code' or an address. @param {string[][]} parts */
 const formatted = (...parts) => ({ blocks: [{ type: 'paragraph', content: parts.map(([text, mark]) => ({ type: 'text',
   text, marks: !mark ? [] : [/^https/.test(mark) ? { type: 'link', href: mark } : { type: mark }] })) }] });
 const BOUND = { p1: { binding: { field: 'summary', mode: 'rich' } },
@@ -94,7 +94,7 @@ async function page(t, { p1 = { text: FIRST }, values = {} } = {}) {
     has() {
       const { text, content, binding } = it.block(), from = binding ? editor.values[binding.field] : text ?? content;
       return typeof from === 'string' ? from : paragraphRuns(from)?.map(({ text: words, italic, href }) =>
-        italic ? `_${words}_` : href ? `[${words}]` : words).join('') ?? 'bold';
+        italic ? `_${words}_` : href ? `[${words}]` : words).join('') ?? 'not for this form';
     } };
   await it.open();
   return it;
@@ -335,18 +335,45 @@ for (const [how, again] of /** @type {[string, (me: Me) => Promise<unknown>][]} 
     });
 }
 
-test('the field gets words in bold, which the form can’t show: it says that it has the old ones', async (t) => {
+test('the field gets words in code, which the form can’t show: it says that it has the old ones', async (t) => {
   const me = await page(t, BOUND);
-  await me.values({ summary: formatted([THEIRS, 'bold']) });
+  await me.values({ summary: formatted([THEIRS, 'code']) });
   assert.deepEqual([me.box().value, me.note()], [FIRST, OLD]);
   await me.write(`${FIRST} four`);
   assert.equal(me.note(), PASSED);
   await me.press('Apply paragraph');
   assert.deepEqual([me.has(), me.said()], [`${FIRST} four`, REPLACED]);
   await me.back();
-  assert.equal(me.has(), 'bold');
+  assert.equal(me.has(), 'not for this form');
   await me.settle();
 });
+
+test('the field gets words in bold: the form shows them where the author has written nothing, and keeps the bold',
+  async (t) => {
+    const me = await page(t, BOUND);
+    await me.values({ summary: formatted([THEIRS, 'bold']) });
+    assert.deepEqual([me.box().value, me.note()], [THEIRS, '']);
+    await me.write(`${THEIRS} four`);
+    await me.press('Apply paragraph');
+    assert.deepEqual([me.has(), me.said()], [`${THEIRS} four`, '']);
+    const [first] = paragraphRuns(me.editor.values.summary) ?? [];
+    assert.ok(first?.bold && first.text.startsWith(THEIRS), JSON.stringify(first));
+    await me.settle();
+  });
+
+test('the field gets words in bold while the author has written in the form: theirs stay, and it says so',
+  async (t) => {
+    const me = await page(t, BOUND);
+    await me.write(`${FIRST} four`);
+    await me.values({ summary: formatted([THEIRS, 'bold']) });
+    assert.deepEqual([me.box().value, me.note()], [`${FIRST} four`, PASSED]);
+    await me.press('Apply paragraph');
+    assert.deepEqual([me.has(), me.said()], [`${FIRST} four`, REPLACED]);
+    await me.back();
+    assert.equal(me.has(), THEIRS);
+    assert.ok(paragraphRuns(me.editor.values.summary)?.[0].bold, 'the bold is back with them');
+    await me.settle();
+  });
 
 test('the paragraph is filled from another field with the very same words: the form says that it has changed',
   async (t) => {

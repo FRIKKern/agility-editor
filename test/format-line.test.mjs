@@ -99,6 +99,28 @@ test('one tab stop, shortcuts, pressed marks and a return to the selected words'
   deepEqual(x.calls, ['bold', [4, 8], 'italic', [4, 8]]);
 });
 
+test('Tab from the text passes the buttons, both ways, and Shift+Tab from them goes back to the words', t => {
+  const x = open(t), line = '[data-slot=agility-format-line]';
+  for (const how of [{}, { shiftKey: true }]) {
+    x.change('select');
+    ok(x.visible());
+    x.key('Tab', { ctrlKey: true });
+    x.key('Tab', { isComposing: true });
+    ok(x.visible(), 'the author stays in the text');
+    equal(x.key('Tab', how), true, 'the browser goes on by itself');
+    equal(x.visible(), false, 'and finds no button on its way');
+  }
+  x.change('select');
+  x.key('F10', { altKey: true });
+  ok(x.doc.activeElement.closest(line));
+  equal(x.key('Tab', { shiftKey: true }), false);
+  equal(x.doc.activeElement, x.box);
+  deepEqual(x.calls.at(-1), [4, 8]);
+  ok(x.visible());
+  x.key('F10', { altKey: true });
+  equal(x.key('Tab'), true, 'on from the buttons too');
+});
+
 test('the address replaces the buttons, keeps refusals as text and saves or removes one link', t => {
   const x = open(t);
   x.change('select');
