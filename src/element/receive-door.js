@@ -4,7 +4,7 @@ import { formIn, afterPress } from '../canvas/open-form.js';
 import { STANDALONE_HISTORY } from '../history/stack.js';
 import { applyMoveBlock } from '../ops/move-block.js';
 import { fromCoreOp } from './core-ops.js';
-import { settleFieldSteps } from './field-step.js';
+import { settleFieldSteps, unknownField } from './field-step.js';
 import { OWN_BOX } from './late-answer.js';
 import { applyEditorOp } from './proof.js';
 import { ctrlOf } from './proposal-door.js';
@@ -89,6 +89,8 @@ export function receiveEdit(el, edit) {
     if (page.request.core()) ops = fromCore(section, ops);
     page.prepare(section, ops);
   } catch (error) { return no('invalid', /** @type {Error} */ (error).message); }
+  const lacks = unknownField(el.fields, ops);
+  if (lacks !== undefined) return no('invalid', `A block is filled from “${lacks}”, which isn’t in the page’s fields`);
   if (canvas && writing(canvas, new Set(ops.map(({ id }) => id)))) return no('writing');
   // The fence it was sent with is over. Undo sends the step by the revision the page has then.
   for (const op of ops) delete op.ifRev;
@@ -96,6 +98,8 @@ export function receiveEdit(el, edit) {
   steps.during(() => {
     page.receive({ prevRev, rev, actor: actor || 'Somebody else', patch: ops }, true);
     settleFieldSteps(el, { ops }); // a field's value lives outside the section
+    // The panel beside the page keeps a list of the fields too, which is the one that is saved (binding-mount.js).
+    if (el.fields) el.dispatchEvent(new Event('bp-agility:fields'));
     // What stands beside the page follows `select`, and no step of the author's is told of.
     el.select(chosen);
     if (el.selected.join() === chosen.join()) el.emit('select', { ids: el.selected });

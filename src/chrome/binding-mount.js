@@ -30,6 +30,8 @@ export { compatibleTypes, fieldIssue };
  */
 
 const EVENTS = ['bp-agility:select', 'bp-agility:ops', 'bp-agility:error'];
+/** Last: a change received (receive-door.js). */
+const STEPS = ['bp-agility:ops', 'bp-agility:fields'];
 
 /**
  * What the panel shows for the editor's current selection: one selected block, or nothing.
@@ -159,7 +161,8 @@ export function mountBindingPanel(editor, parent, {
     if (event.target !== editor) return;
     const detail = /** @type {CustomEvent} */ (event).detail;
     cause = detail?.history ?? '';
-    if (detail?.ops?.some(op => op.op === 'field-value' && (op.before.created || op.after.created))) {
+    if (event.type === STEPS[1]
+      || detail?.ops?.some(op => op.op === 'field-value' && (op.before.created || op.after.created))) {
       fields.splice(0, fields.length, ...docFields(editor.fields, null));
       report();
     }
@@ -172,7 +175,7 @@ export function mountBindingPanel(editor, parent, {
     else return;
     report();
   };
-  editor.addEventListener('bp-agility:ops', onStep, true);
+  for (const name of STEPS) editor.addEventListener(name, onStep, true);
   /** @type {Map<string, DocField>} Each field as it last was here. */
   const known = new Map();
 
@@ -236,7 +239,7 @@ export function mountBindingPanel(editor, parent, {
       watch?.disconnect();
       paragraph.destroy();
       for (const name of EVENTS) editor.removeEventListener(name, sync);
-      editor.removeEventListener('bp-agility:ops', onStep, true);
+      for (const name of STEPS) editor.removeEventListener(name, onStep, true);
       host.remove();
     },
   };

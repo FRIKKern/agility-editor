@@ -177,8 +177,10 @@ touched.
   buttons. It emits `bp-agility:undo-request {history}`, `undo` or `redo`, and the buttons stay on while the page isn't
   locked. Words in an open text or form go into the page first, as `bp-agility:ops`, and if they can't, nothing is asked.
   While your `accept` has a step to answer, each press waits for it, in order, and goes with it if you say no.
-  Words written meanwhile are sent next after a yes, and with contract 0.2 also after a no. The presses then follow that
-  answer instead. Show another page, and the presses that wait are dropped.
+  Words written meanwhile, before the press, are sent next after a yes, and with contract 0.2 also after a no. The
+  presses then follow that answer instead. Letters written after the press are not waited for: they can still stand
+  unsent in the open text when you are asked, or when the press is dropped. Show another page, and the presses that wait
+  are dropped.
   Inside an open text the keys are the browser's own once something is written there, with the attribute and without;
   before that they ask the app, as the buttons always do. Without the attribute nothing is changed. `undo()` and
   `redo()` always take Agility's own step, so don't call them to answer the request unless you want that one.
@@ -216,7 +218,7 @@ the one the page has now. No `bp-agility:ops` comes for it, so an app that saves
 
 | `reason` | `next` | Why |
 | --- | --- | --- |
-| `saving` | `later` | `accept` hasn't answered, or `draft-saving` is set. Without `accept`: the author has made a step since you last set `rev`. Save it, then set `rev`, also when it is the same. In both: you asked in a listener of `bp-agility:select`, `bp-agility:ops` or `bp-agility:error`, and the editor isn't done with the step. Ask right after. |
+| `saving` | `later` | `accept` hasn't answered, or `draft-saving` is set. Without `accept`: the author has made a step since you last set `rev`. Save it, then set `rev`, also when it is the same. In both: you asked in a listener of `bp-agility:select`, `bp-agility:ops`, `bp-agility:undo-request` or `bp-agility:error`, and the editor isn't done with the step. Ask right after the listener, in a turn of its own. |
 | `locked` | `later` | The page is locked (`readonly`). |
 | `moving` | `later` | The author is pressing on the page, or has a block in the hand. |
 | `writing` | `later` | A text or form is open on a block that the change names, written in or not, or your own editor is open on the canvas. |
@@ -226,7 +228,13 @@ the one the page has now. No `bp-agility:ops` comes for it, so an app that saves
 | `stored-page` | `reload` | `mountAgilityEditor` saves this page in Barkpark itself. Use `app.reopen()`. |
 
 `later`: hand over the same change again in a moment, before any newer one. `reload`: save the author's own edits, then
-set `section` and `rev` anew. That closes an open text, so wait while somebody writes.
+set `section` and `rev` anew, and `fields` and `values` if the page has them. With `mountAgilityEditor`, call
+`app.destroy()` and mount the page again: the panel beside the page doesn't see a new `fields`. Either way an open text
+is closed, so wait while somebody writes.
+
+A new field comes along with the change only when it was made from a paragraph. Made from another block, or added back,
+it isn't in the ops, and `receive` answers `invalid` when the page's `fields` lack it. Undo of those doesn't tell that
+the field is gone, so save and load `fields` and `values` together with the page.
 
 A text that is open on another block stays as it is, caret and all. In contract 0.2, set `fieldRevs` after a change that
 was taken.

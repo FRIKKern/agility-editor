@@ -1,6 +1,6 @@
 import { boundField } from '../model/bound-display.js';
 import { fieldPath } from '../model/binding.js';
-import { fieldIssue } from '../model/doc-fields.js';
+import { docFields, fieldIssue } from '../model/doc-fields.js';
 import { withFieldSlot } from '../model/field-slot.js';
 import { paragraphRuns } from '../model/paragraph-runs.js';
 import { storedWords } from '../model/word-keys.js';
@@ -73,8 +73,26 @@ export function settleFieldSteps(editor, detail) {
     const { name, before, after } = op;
     const path = fieldPath(name);
     const values = withFieldSlot(editor.values ?? {}, op.own ? path : path.slice(0, 1), after);
-    if (before.created) editor.fields = editor.fields.filter(field => field.name !== name);
-    if (after.created) editor.fields = [...(editor.fields ?? []), { ...after.created }];
+    // An app that gives no list lacks none of the fields its blocks are filled from, also after one is made here.
+    const list = editor.fields ?? (after.created && docFields(null, editor.section));
+    const others = list?.filter(field => field.name !== name);
+    if (before.created) editor.fields = others;
+    if (after.created) editor.fields = [...others, { ...after.created }];
     editor.values = values;
   }
+}
+
+/** The field that `ops` fill a block from and that neither they nor `fields` have. A field made from anything but a
+ * paragraph, or brought back, isn't in its step. Without a list nobody knows.
+ * @param {readonly { name: string }[] | undefined} fields @param {any[]} ops @returns {string | undefined} */
+export function unknownField(fields, ops) {
+  if (!fields) return undefined;
+  const names = new Set(fields.map(({ name }) => name));
+  for (const op of ops) {
+    if (op.op !== 'field-value') continue;
+    if (op.before.created) names.delete(op.name);
+    if (op.after.created) names.add(op.name);
+  }
+  const fills = ops.map(op => (op.op === 'set-block-binding' ? op.field : op.block?.binding?.field));
+  return fills.find(name => typeof name === 'string' && !names.has(name));
 }
