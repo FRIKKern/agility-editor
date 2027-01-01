@@ -3,6 +3,7 @@
 import { deepActiveElement } from '../canvas/canvas-focus.js';
 import { FORM } from '../canvas/open-form.js';
 import { NO } from '../canvas/refused-text.js';
+import { gapBetween } from '../canvas/split-gap.js';
 import { joinPlan, notDone } from './join-plan.js';
 import { sayNo } from './key-note.js';
 import { pastePlan } from './paste-plan.js';
@@ -17,7 +18,8 @@ import { pastePlan } from './paste-plan.js';
 export function joiner(canvas, ctrl, text) {
   const plan = (/** @type {Side} */ side, /** @type {string} */ raw) => {
     const section = ctrl.rawSection;
-    return section && joinPlan(section, ctrl.activeFrame(), text(), raw, side);
+    return section && joinPlan(section, ctrl.activeFrame(), text(), raw, side,
+      (...where) => gapBetween(canvas, ...where));
   };
   const paste = (/** @type {string} */ value, /** @type {string[]} */ tail,
     /** @type {import('../canvas/text-edit.js').TextEdit['pasted']} */ pasted) => {

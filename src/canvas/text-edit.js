@@ -131,7 +131,7 @@ export function editText(node, edit, draft, more) {
       say(`${label} not saved: ${why}. Dropped: ${cleanText(words, multiline)}`);
       edit.shut?.(cleanText(words, multiline));
     }
-    else sentAs(box, pieces, edit.ids, edit.front);
+    else sentAs(box, pieces, edit.ids, edit.front, canvas, edit.continuation);
     if (!why) edit.over?.();
     close(refocus && !advance && !next);
     if (next && !edit.goOn?.(next)) edit.lost(next);

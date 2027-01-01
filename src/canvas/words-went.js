@@ -2,6 +2,8 @@
 // a block of its own, and what was written late goes on in a text that opens for it. A click in the text before that
 // has its place among its words, and is followed from there, never by where it was on the screen.
 
+import { keepGaps } from './split-gap.js';
+
 /** @typedef {HTMLTextAreaElement} Box */
 /** `pieces`: the paragraphs it became, as they were written, and the block of each in `ids`, and of an empty line below
  * them, if it has one. From letter `base` the words went on in the text `next`.
@@ -9,8 +11,12 @@
  * @typedef {{ pieces: string[], ids: (string | undefined)[], base: number, next?: Box, front?: string }} Went */
 /** @type {WeakMap<Box, Went>} */ const went = new WeakMap();
 
-/** @param {Box} box @param {string[]} pieces @param {(string | undefined)[]} ids @param {string} [front] */
-export const sentAs = (box, pieces, ids, front) => { went.set(box, { pieces, ids, base: Infinity, front }); };
+/** @param {Box} box @param {string[]} pieces @param {(string | undefined)[]} ids @param {string} [front]
+ * @param {HTMLElement} [canvas] @param {boolean} [made] whether the first of them is a new paragraph too */
+export const sentAs = (box, pieces, ids, front, canvas, made) => {
+  went.set(box, { pieces, ids, base: Infinity, front });
+  if (canvas) keepGaps(canvas, pieces, ids, made);
+};
 
 /** The words from letter `base` stand in `next` now. @param {Box} box @param {number} base @param {Box} next
  * @param {string} [front] */

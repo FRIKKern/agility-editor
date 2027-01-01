@@ -122,8 +122,9 @@ export const after = (section, ops) =>
 
 /** @param {Section} section @param {string} frame @param {Open} open @param {string} raw the words in its box
  * @param {Side} side
+ * @param {(upper: string, top: string, lower: string, low: string) => string} [gapOf] the blanks the two were split at
  * @returns {Join | string | null} why it can't be: a key of `WHY`. null: there is nothing to join it with */
-export function joinPlan(section, frame, open, raw, side) {
+export function joinPlan(section, frame, open, raw, side, gapOf = () => '') {
   const { words, multiline, continuation } = open, up = side === 'above';
   const { own, me, hidden, ops, page, typed } = written(section, open, raw);
   const block = (/** @type {string} */ of) => /** @type {Block} */ (page.blocks.find((each) => each.id === of));
@@ -160,13 +161,16 @@ export function joinPlan(section, frame, open, raw, side) {
         rest: up ? '' : low, caret: { undo, redo: { id: lower.id, place: 0 } } };
     }
     if (!onlyWords(lower)) return 'more';
-    const set = patchSet(upper, textField(upper) ?? '', top + low);
-    if (low && replacesUnseen(upper, set, top)) return 'hidden';
+    const gap = gapOf(upper.id, top, lower.id, low), set = patchSet(upper, textField(upper) ?? '', top + gap + low);
+    // What the author has just emptied still has its words in the page, and they were seen.
+    if (low && replacesUnseen(upper, set, !up && !own ? words : top)) return 'hidden';
     /** @type {EditorOp[]} */ const join = low ? [{ op: 'patch-block', id: upper.id, set }] : [];
     join.push({ op: 'remove-block', id: lower.id });
     join.push(...takeRows(page, after(page, join), upper.id, lower.id));
-    return { ops: [...ops, ...join], typed, to: upper.id, other: near.id, at: top.length,
-      front: up ? top : '', rest: up ? '' : low, caret: { undo, redo: { id: upper.id, place: top.length } } };
+    // The caret stays by the words it was at, and so does what is written before the app has answered.
+    const at = top.length + (up ? gap.length : 0);
+    return { ops: [...ops, ...join], typed, to: upper.id, other: near.id, at, front: up ? top + gap : '',
+      rest: up ? '' : gap + low, caret: { undo, redo: { id: upper.id, place: at } } };
   } catch (error) {
     return /** @type {any} */ (error).code === 'invalid' ? 'rule' : NO;
   }

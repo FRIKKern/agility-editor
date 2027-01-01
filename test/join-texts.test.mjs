@@ -81,11 +81,81 @@ test('Backspace first in the tail of a split joins it to the words above again, 
   await me.key('Enter');
   const split = me.editor.section, tail = split.blocks[2];
   await me.key('Backspace');
-  const all = text.slice(0, at) + tail.text;
-  deepEqual([words(me)[1], me.caret()], [['p1', all], ['p1', all, at, at]]);
+  deepEqual([words(me)[1], me.caret()], [['p1', text], ['p1', text, at + 1, at + 1]], 'the space too');
   deepEqual(me.editor.section.layout, before.layout, 'every block is back in its place, on both pages');
   await me.key('z', UNDO);
   deepEqual([me.editor.section, me.caret()], [split, [tail.id, tail.text, 0, 0]]);
+});
+
+/** Enter at `at` in 'a', which is `text`. @param {any} t @param {string} text @param {number} at */
+async function splitAt(t, text, at) {
+  const me = await page(t, [p('a', text), p('c', C)]);
+  await me.open('a');
+  me.at(at);
+  await me.key('Enter');
+  equal(words(me).length, 3);
+  return me;
+}
+for (const [what, text, at] of /** @type {const} */ ([['after the space', 'First second line.', 6],
+  ['before the space', 'First second line.', 5], ['between two spaces', 'First  second line.', 6],
+  ['after a line break', 'First\nsecond line.', 6], ['inside a word', 'First second line.', 8]])) {
+  test(`Enter ${what} and then Backspace gives the same words back, and so does Delete from above`, async (t) => {
+    const me = await splitAt(t, text, at), [, [lower, low]] = words(me), from = text.length - low.length;
+    for (const key of /** @type {const} */ (['Backspace', 'Delete'])) {
+      if (key === 'Delete') {
+        await me.key('z', UNDO);
+        await me.open('a');
+        me.at(text.slice(0, at).trimEnd().length);
+      }
+      await me.key(key);
+      const place = key === 'Delete' ? text.slice(0, at).trimEnd().length : from;
+      deepEqual([words(me), me.caret()], [[['a', text], ['c', C]], ['a', text, place, place]]);
+    }
+    await me.key('z', UNDO);
+    deepEqual(words(me).map(([id]) => id), ['a', lower, 'c']);
+    await me.key('z', REDO);
+    equal(words(me)[0][1], text);
+  });
+}
+
+test('the space goes with a word that still stands at the split, and never beside the author’s own', async (t) => {
+  for (const [write, at, all] of /** @type {const} */ ([['second line, and more.', 0, 'First second line, and more.'],
+    ['a second line.', 0, 'First a second line.'], [' second line.', 0, 'First second line.']])) {
+    await t.test(write, async (t) => {
+      const me = await splitAt(t, 'First second line.', 6);
+      me.write(write);
+      me.at(at);
+      await me.key('Backspace');
+      equal(words(me)[0][1], all);
+    });
+  }
+});
+
+test('a new paragraph that gets the name of one that Undo took away has no space of its', async (t) => {
+  const me = await splitAt(t, 'First second line.', 6), [, [lower]] = words(me);
+  await me.key('z', UNDO);
+  equal(words(me)[0][1], 'First second line.');
+  await me.open('a');
+  me.at(18);
+  await me.key('Enter');
+  await me.type('New');
+  await me.key('Escape');
+  equal(words(me)[1][0], lower, 'the name is the same, or this tries nothing');
+  await me.open(lower);
+  me.at(0);
+  await me.key('Backspace');
+  equal(words(me)[0][1], 'First second line.New');
+});
+
+test('Delete in a text that was just emptied takes the one below up, whatever it held', async (t) => {
+  const me = await page(t, abc());
+  await me.open('a');
+  me.write('');
+  me.at(0);
+  await me.key('Delete');
+  deepEqual(words(me), [['a', B], ['c', C]]);
+  await me.key('z', UNDO);
+  deepEqual(words(me), [['a', A], ['b', B], ['c', C]]);
 });
 
 test('words written and not yet saved come along, and are a step of their own', async (t) => {
@@ -336,6 +406,21 @@ for (const [key, id] of /** @type {const} */ ([['Backspace', 'b'], ['Delete', 'a
     }
   });
 }
+
+test('letters typed before the app has answered a Backspace stand after the space it gives back', async (t) => {
+  // The first block is placed, and an app that is asked can't take a placed one away.
+  const me = await slow(t, [p('top', A), p('a', 'First second line.'), p('c', C)]);
+  await me.open('a');
+  me.box().setSelectionRange(6, 6);
+  await me.key('Enter');
+  await me.all();
+  deepEqual([me.texts()[1], me.caret().slice(1)], ['First', ['second line.', 0, 0]]);
+  await me.key('Backspace');
+  equal(me.waiting(), 1);
+  await me.type('XY');
+  await me.answer();
+  deepEqual([me.texts()[1], me.caret()],['First second line.', ['a', 'First XYsecond line.', 8, 8]]);
+});
 
 test('left before the app says no, the letters written since are sent', async (t) => {
   const me = await slow(t, abc());
