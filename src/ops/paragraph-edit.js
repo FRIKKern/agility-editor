@@ -56,9 +56,11 @@ export function revise(runs, before, after, same) {
   return [...left, ...(text ? [{ ...style, text }] : []), ...right];
 }
 
+/** The mark goes on or off (null for no change), the words it covers and whether it replaces an address.
+ * @typedef {(on: boolean | null, words: string, replaced: boolean) => void} SayMark */
+
 /** @param {Run[]} runs @param {number} start @param {number} end
- * @param {'italic' | 'link'} kind @param {string} [href]
- * @param {(on: boolean | null) => void} [say] Whether the mark goes on or off. Null when no link changes. */
+ * @param {'italic' | 'link'} kind @param {string} [href] @param {SayMark} [say] */
 export function formatRuns(runs, start, end, kind, href = '', say = undefined) {
   const text = runs.map(run => run.text).join(''), { length } = text;
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= end || end > length)
@@ -69,7 +71,8 @@ export function formatRuns(runs, start, end, kind, href = '', say = undefined) {
   end = endAt(text, end);
   const part = slice(runs, start, end);
   const italic = !part.every(run => run.italic);
-  say?.(kind === 'italic' ? italic : part.some(run => (run.href ?? '') !== url) ? !!url : null);
+  say?.(kind === 'italic' ? italic : part.some(run => (run.href ?? '') !== url) ? !!url : null,
+    text.slice(start, end), kind === 'link' && !!url && part.some(run => !!run.href && run.href !== url));
   for (const run of part) {
     if (kind === 'italic') run.italic = italic;
     else if (url) run.href = url;

@@ -2,6 +2,7 @@
 // They format the words that were written last, and never others than those the author selected.
 import { alike } from '../canvas/changed-words.js';
 import { afterPress } from '../canvas/open-form.js';
+import { shortLabel } from '../model/short-label.js';
 import { completeAddressBox } from './address-box.js';
 import { composing } from './paragraph-boxes.js';
 import { PASSED } from './paragraph-form.js';
@@ -77,8 +78,8 @@ export function escapes(editor, held, passed, empty) {
  * @param {import('../canvas/open-form.js').Form} held
  * @param {{ input: HTMLTextAreaElement, link: HTMLInputElement, note: Element }} boxes
  * @param {() => string} passed why the form's words don't go in by themselves, if that is so
- * @param {(kind: 'italic' | 'link', from: number, to: number, say: (on: boolean | null) => void) => void} format
- * throws when it can't */
+ * @param {(kind: 'italic' | 'link', from: number, to: number,
+ *   say: import('../ops/paragraph-edit.js').SayMark) => void} format throws when it can't */
 export const marks = (editor, canvas, held, { input, link, note }, passed, format) =>
   (/** @type {'italic' | 'link'} */ kind) => {
     if (kind === 'link') completeAddressBox(link);
@@ -89,9 +90,11 @@ export const marks = (editor, canvas, held, { input, link, note }, passed, forma
       const why = !waits() ? newer && passed() : locked(editor) ? LOCKED : passed() || WAITS;
       if (why) throw new Error(`Nothing is marked. ${why}`);
       if (from === to) throw new Error(from === lost.get(input) ? GONE : 'Select words to format first.');
-      format(kind, from, to, on => {
-        said = kind === 'italic' ? (on ? 'Italics applied' : 'Italics removed')
-          : on === null ? 'No link changes' : on ? 'Link applied' : 'Link removed';
+      format(kind, from, to, (on, words, replaced) => {
+        if (on === null) return;
+        const action = kind === 'italic' ? (on ? 'Italics applied to' : 'Italics removed from')
+          : replaced ? 'Link changed for' : on ? 'Link applied to' : 'Link removed from';
+        said = `${action} “${shortLabel(words)}”`;
       });
       waiting.add(note);
       input.focus(); // the app can change the paragraph on this
@@ -102,9 +105,16 @@ export const marks = (editor, canvas, held, { input, link, note }, passed, forma
       try {
         mark();
         const why = passed(), done = waiting.delete(note) && !why;
-        // A second selection can get the same mark. Change the live text each time.
-        note.textContent = !done ? why : note.textContent === `${said}.` ? `${said} for this selection.` : `${said}.`;
-        if (done) results.add(note.firstChild);
+        if (!done || !said) {
+          note.textContent = why;
+          return;
+        }
+        // Two selections can have the same words. Change the live text each time.
+        const result = note.ownerDocument.createElement('span');
+        result.style.cssText = 'display:block;height:1lh;white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
+        result.textContent = note.textContent === `${said}.` ? `${said} in this selection.` : `${said}.`;
+        results.add(result);
+        note.replaceChildren(result);
       } catch (error) { note.textContent = /** @type {Error} */ (error).message; }
     };
     if (!newer || !afterPress(canvas, run)) run();

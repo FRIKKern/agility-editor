@@ -54,7 +54,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       return false;
     }
     const rich = !name || field.type === 'portableDoc';
-    const { form, input, link, note, button } = formParts(doc, name ? `Edit ${field.title}` : 'Paragraph text');
+    const { form, input, link, note, button } = formParts(doc, name ? `Edit ${field.title}` : 'Paragraph text', rich);
     /** `used`: the address Apply link last took. `began`: the words the author began from, `from`: with their marks.
      * `typed`: `runs` without Italic and Apply link. */
     let words, began, from, typed, used = '';

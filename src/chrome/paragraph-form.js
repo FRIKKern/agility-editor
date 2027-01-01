@@ -168,8 +168,8 @@ export function dropped(editor, id, edits, stored, address = '') {
   return () => { for (const beside of [false, true]) sayCancelled(editor, () => left(beside), address, id); };
 }
 
-/** @param {Document} doc @param {string} label of the box for the words */
-export function formParts(doc, label) {
+/** @param {Document} doc @param {string} label of the box for the words @param {boolean} rich */
+export function formParts(doc, label, rich) {
   const form = doc.createElement('div');
   form.setAttribute('role', 'group');
   form.setAttribute('aria-label', 'Edit paragraph');
@@ -179,6 +179,7 @@ export function formParts(doc, label) {
   form.addEventListener('pointerdown', (event) => event.stopPropagation());
   const note = doc.createElement('span');
   note.setAttribute('role', 'status');
+  if (rich) note.style.cssText = 'min-height:1lh;min-width:0'; // One line for marks. Warnings can wrap.
   const button = (/** @type {string} */ name, /** @type {() => void} */ action) => {
     const item = createChromeButton(doc, name, action, true);
     item.setDisabled(false);
