@@ -1,6 +1,4 @@
-/* Agility's own page as a sheet (writing-page.js, top-row.js). No colour value. */
 :root[data-sheet] {
-  /* A word's edge; between groups. */
   --word: clamp(4px, (100vw - 330px) / 6, 10px);
   --apart: clamp(4px, (100vw - 330px) / 3, 20px);
   --out: calc(-1 * var(--word));
@@ -18,14 +16,12 @@
     & :is([data-slot=button], [data-slot=popover-trigger], [role=radio]) { font-weight: 400; }
   }
   &[data-under] .top:not(:has([data-hang])) { border-block-end-color: var(--ui-border); }
-  /* In the row, or under it (said-hang.js). */
   & [data-slot=agility-said] {
     position: relative;
     flex-basis: 0 !important;
     margin-inline-start: var(--word);
     &:not([data-own], [data-hang]) {
       min-height: 1.25rem !important;
-      /* No words make it higher. */
       block-size: 2.25rem;
       align-content: center;
       & [data-fits] > p { overflow: hidden; white-space: nowrap !important; }
@@ -38,7 +34,7 @@
       pointer-events: none;
     }
     &[data-hang] {
-      @media (width >= 1660px) { inset-inline-end: 22rem; } /* panel */
+      @media (width >= 1660px) { inset-inline-end: 22rem; }
       padding-block-end: 0.5rem;
       background: var(--ui-background) !important;
       pointer-events: auto;
@@ -51,28 +47,28 @@
   @media (width >= 600px) { &[data-writing] [data-hang=''] { pointer-events: none; } }
   &[data-under] [data-hang] { box-shadow: 0 1px var(--ui-border); }
   & [data-slot=agility-said] [data-slot=button] { text-decoration: underline 1px; text-underline-offset: 0.25em; }
-  /* Quiet, but for errors or what stands. */
   & [data-slot=agility-said-line] > :not([data-kind=error], [data-kind=fault], [data-kind=stands]) p {
     color: var(--bark-inverse-muted-pressed, var(--ui-foreground));
     font-size: 0.8125rem;
   }
 
-  /* The edge is unseen: forced colours draw it. */
   & :is(.top, [data-slot=agility-bar], .inspector) :is([data-slot=button], [data-slot=popover-trigger]):not(
       [data-variant=solid], [data-slot=popover-content] *, ui-dialog *) {
-    --bark-button-bg: transparent;
+    --bark-button-bg: var(--face, transparent);
     --bark-button-fg: var(--ui-foreground);
     --bark-button-edge: transparent;
     --bark-button-hover-edge: transparent;
     --bark-corner-edge: transparent;
     border-color: transparent;
     padding-inline: calc(var(--word) - 1px);
-    &[data-slot=popover-trigger] { padding-inline: calc(var(--word) - 1px) !important; }
-    &[data-slot=popover-trigger]:not(:hover, [data-open]) { background: transparent; }
+    &[data-slot=popover-trigger] {
+      padding-inline: calc(var(--word) - 1px) !important;
+      &:not(:hover, [data-open]) { background: var(--bark-button-bg); }
+    }
     &[data-disabled] {
-      background: transparent;
+      background: var(--bark-button-bg);
       color: var(--ui-muted-foreground);
-      /* docs/decisions/0015: after a failed save, what is off is to be read. Check page never blinks. */
+      /* 0015 */
       :is(#check, :root:has(#draft-error:not(:empty, [data-saving]))) & { color: var(--ui-foreground); }
       @media (forced-colors: active) { color: GrayText !important; }
     }
@@ -81,40 +77,56 @@
   & :is(.top, [data-slot=agility-bar]) [data-slot=segmented-control]:not([data-slot=popover-content] *) {
     border-color: transparent;
     background: transparent;
-    & [role=radio] { line-height: 1; }
-    @media (width >= 600px) { & [role=radio] { padding-inline: 9px; } }
+    & [role=radio] { line-height: 1; @media (width >= 600px) { padding-inline: 9px; } }
   }
-  /* Align the words to the edge. */
   & [data-slot=agility-bar] {
     column-gap: var(--apart);
-    & > [data-slot=segmented-control] { margin-inline: -13px calc(var(--word) - 13px); }
-    @media (width < 600px) { & > [data-slot=segmented-control] { margin-inline: -8px calc(var(--word) - 8px); } }
+    & > [data-slot=segmented-control] {
+      margin-inline: -13px calc(var(--word) - 13px);
+      @media (width < 600px) { margin-inline: -8px calc(var(--word) - 8px); }
+      main:has(#tui-preview:not([hidden])) & { margin-inline-start: calc(1.5rem - var(--edge)); }
+    }
   }
-  & main:has(#tui-preview:not([hidden])) [data-slot=agility-bar] > [data-slot=segmented-control] {
-    margin-inline-start: calc(1.5rem - var(--edge));
-  }
-  & .inspector[data-line] {
-    padding-inline: var(--edge);
-    & [data-slot=agility-line-actions] { margin-inline-end: var(--out) !important; }
+  & [data-slot=agility-block-inspector] {
+    --word: .5rem;
+    --face: light-dark(var(--ui-muted), var(--bark-highlight));
+    & [data-slot=agility-place-said]:empty { position: absolute; }
+    & h3 {
+      flex: 100%; margin: .5rem 0 0; font: 400 .8125rem/1.4 var(--ui-font-sans);
+      color: var(--bark-inverse-muted-pressed);
+    }
+    & h3:has(+ [hidden]) { display: none; }
   }
 
   &[data-room] { --room: var(--bar); }
   & bp-agility {
     box-sizing: border-box;
     min-block-size: calc(100dvh - var(--sheet-top, 0px) - var(--ui-spacing) * 9 - 1rem - 1px + var(--room, 0px));
+    @media (hover: hover) and (width >= 600px) { --away: var(--bar, 0px); }
   }
-  /* Air over the title. */
   & bp-agility > [data-slot$=canvas] { margin-block-start: calc(var(--kept, 0px) + var(--hang, 0px)); }
   & main:not(:has(:is(#mail-preview, #tui-preview):not([hidden]))) bp-agility > [data-slot$=canvas][data-article] {
     margin-block-start: max(var(--hang, 0px), var(--kept, 0px)
       + clamp(var(--least, 2rem), 5 * var(--agility-vw, 1vw), 5rem) - var(--away, 0px));
   }
-  @media (hover: hover) and (width >= 600px) { & bp-agility { --away: var(--bar, 0px); } }
-  & .inspector { border-color: var(--ui-border); }
-  @media (width >= 1660px) {
-    & .inspector:not([data-line]) { top: var(--sheet-top); max-height: calc(100dvh - var(--sheet-top)); }
+  & .inspector {
+    border-color: var(--ui-border);
+    &[data-open] [data-block-type=figure]:not([hidden]):has(> ui-field:not([hidden]) [name=src]) {
+      flex: 1 1 31rem;
+      & ~ [data-slot=agility-block-actions]:not(:has([aria-label="Delete block"], p:not([hidden]))) {
+        flex: none; align-self: flex-end;
+      }
+    }
+    &[data-line] {
+      padding-inline: var(--edge);
+      & :is(ui-field-label, ui-field-description) { line-height: round(up, 1.25em, 1px); }
+      & [data-slot=agility-place-disclosure]:not([hidden]) + div { margin-block-end: var(--layout-room, 0px); }
+    }
+    @media (width >= 1660px) {
+      &:not([data-line]) { top: var(--sheet-top); max-height: calc(100dvh - var(--sheet-top)); }
+    }
+    & textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
   }
-  & .inspector textarea { field-sizing: content; min-block-size: calc(2lh + 18px); max-block-size: calc(7lh + 18px); }
 
   @media (forced-colors: none) {
     & [data-slot=agility-text][data-by=press]:focus-visible { outline-color: transparent; box-shadow: none; }
@@ -128,7 +140,6 @@
   }
 }
 
-/* Wide, Compact and View are away while a text is open or no block is chosen, on a phone and once scrolled. */
 :root[data-sheet] [data-slot=agility-bar] {
   --bar-line: transparent;
   pointer-events: var(--press, auto);
@@ -150,10 +161,8 @@
   --wait: 120ms; --seen: 1; --press: auto; --bar-ground: var(--ui-background);
 }
 @media (width < 600px) {
-  /* While writing: one row. */
   :root[data-sheet][data-writing] {
     & :is(.top > div, .top nav > :not([data-slot=toolbar], [data-slot=agility-said])) { display: none !important; }
-    /* To the edge. */
     & [data-slot=agility-said] {
       &:not([data-hang]) > * > * { justify-content: flex-end; }
       & [data-slot=button] { margin-inline: var(--out); }

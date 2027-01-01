@@ -12,7 +12,6 @@ import { chromeUp, findChrome, startChrome, stopOwnedChrome } from './lib/chrome
 const CAPTURES = process.env.AGILITY_APPLY_CAPTURES;
 const PANEL = '[data-slot=agility-block-inspector]';
 const STATUS = PANEL + ' [data-slot=agility-block-errors]';
-const APPLY = PANEL + ' ui-button[aria-label=Apply] [data-slot=button]';
 const PALETTE = '[data-slot=agility-block-popover] ui-popover-trigger:defined button';
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id=${id}]`;
 const field = (name) => `${PANEL} [name=${name}]`;
@@ -147,7 +146,7 @@ for (const width of [390, 1280, 1700]) {
     assert.equal(await evaluate(`document.activeElement === ${query(field('heading'))}`), true);
     await edit('heading', '');
     await select('p1');
-    assert.match(await status(), /Heading on “Garden schedule” wasn’t applied. Heading cannot be empty./);
+    assert.match(await status(), /Text on “Garden schedule” wasn’t applied. Heading cannot be empty./);
     assert.equal(await canvas('h1'), 'Garden schedule');
     await shot('invalid-edit-announced');
 
@@ -189,7 +188,8 @@ for (const width of [390, 1280, 1700]) {
     await edit('form-submit', 'Count me in');
     await key('Tab', 9);
     await saved('form', 'submit', 'Count me in');
-    assert.equal(await focused(APPLY), true, 'Tab stays on Apply, not Delete block');
+    const next = { 390: 'Layout', 1280: 'Apply', 1700: 'Move up' }[width];
+    assert.equal(await focused(`ui-button[aria-label="${next}"] [data-slot=button]`), true, `Tab comes to ${next}`);
 
     await select('list');
     await edit('list-item', 'Water seeds');

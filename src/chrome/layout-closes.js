@@ -90,6 +90,13 @@ export function mountLayoutCloses({ editor, aside, panel, layout, closeForm }) {
     if (!covers()) return;
     // At its top: nothing of what stands above it is left in sight, half cut.
     const gap = parseFloat(win.getComputedStyle(panel).rowGap) || 0;
-    aside.scrollTop += region.getBoundingClientRect().top - aside.getBoundingClientRect().top - aside.clientTop - gap;
+    // With the numbers on one row there may be too little below them to scroll that far.
+    const style = /** @type {HTMLElement} */ (panel).style;
+    style.removeProperty('--layout-room');
+    const top = aside.scrollTop + region.getBoundingClientRect().top
+      - aside.getBoundingClientRect().top - aside.clientTop - gap;
+    const short = top + aside.clientHeight - aside.scrollHeight;
+    if (short > 0) style.setProperty('--layout-room', `${short}px`);
+    aside.scrollTop = top;
   });
 }

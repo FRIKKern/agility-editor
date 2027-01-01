@@ -4,13 +4,13 @@ import {
   APPLY, CHECK, DELETE, EDITOR, MOD, MORE, NOTE, PAINT, PANEL, PUBLISH, TOP, blockOf, is,
 } from '../scripts/lib/keyboard-journey.mjs';
 
-// Layout, before Delete block, opens the block's Row, Column and span fields.
+// Layout opens the block's Row, Column and span fields.
 const LAYOUT = `${PANEL} ui-button[aria-label=Layout] [data-slot=button]`;
 const ADD = `${PANEL} [data-slot=agility-panel-add] button`;
 const MOVES = ['Move up', 'Move down'].map((name) => `${PANEL} ui-button[aria-label="${name}"] [data-slot=button]`);
-/** What comes after Apply, as it is drawn: a column has no line, and a phone's line has less in it. */
-const afterApply = (/** @type {number} */ width) => (width >= 1660 ? [...MOVES, LAYOUT, DELETE] : width >= 700
-  ? [ADD, ...MOVES, DETAILS, LAYOUT, DELETE] : [LAYOUT, DELETE, ...MOVES, ADD, DETAILS]);
+/** A column has no line, and a phone's line has less in it. */
+const stops = (/** @type {number} */ width) => (width >= 1660 ? [...MOVES, LAYOUT, APPLY, DELETE] : width >= 700
+  ? [APPLY, ADD, ...MOVES, DETAILS, LAYOUT, DELETE] : [LAYOUT, APPLY, DELETE, ...MOVES, ADD, DETAILS]);
 
 /** Continue the keyboard edit through reorder, the inspector, undo, reset, check and publish.
  * @param {{ width: number, heading: string, evaluate: (code: string) => Promise<any>,
@@ -62,6 +62,11 @@ export async function finishKeyboardEdit({ width, heading, evaluate, wait, settl
   await wait(`${blockOf('quote')}.attribution === 'The caretaker'`);
   await settled();
   assert.equal(await evaluate(`${blockOf('quote')}.text`), 'Doors open at nine.');
+  const order = stops(width), apply = order.indexOf(APPLY);
+  for (const stop of order.slice(0, apply)) {
+    assert.equal(await evaluate(is(stop)), true, `then ${stop}`);
+    await press('Tab');
+  }
   assert.equal(await evaluate(is(APPLY)), true, 'Tab stops on Apply, not on Delete block');
   assert.equal(await evaluate(`document.activeElement.getAttribute('aria-disabled')`), 'true');
   await shot('4-apply-focus');
@@ -70,7 +75,7 @@ export async function finishKeyboardEdit({ width, heading, evaluate, wait, settl
   // Tab goes on in the order drawn. From the sheet's last control it lands below it, where the next panel is drawn,
   // not higher up the window. From 1660 px the inspector is a column beside the details: the next stop shows where
   // the browser puts it.
-  const rest = afterApply(width), last = rest.at(-1) ?? '';
+  const rest = order.slice(apply + 1), last = rest.at(-1) ?? '';
   for (const stop of rest) {
     await press('Tab');
     assert.equal(await evaluate(is(stop)), true, `then ${stop}`);

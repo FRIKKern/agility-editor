@@ -191,8 +191,8 @@ export async function exercise(tab, row, node) {
       await tab.key(' ', 'Space');
       equal(axProperty(await current(tab), 'checked'), expected, name);
     }
-  } else if (role === 'textbox' && name === 'Heading'
-    && await tab.evaluate("document.activeElement.value === 'Welcome'")) {
+  } else if (role === 'textbox' && name === 'Text'
+    && await tab.evaluate("document.activeElement.name === 'heading' && document.activeElement.value === 'Welcome'")) {
     await validateHeading(tab, row, false);
   } else if (role === 'spinbutton' && name === 'Level' && row.validation && !row.levelError) {
     equal(await tab.evaluate('document.activeElement.value'), '1');

@@ -53,6 +53,7 @@ export function panelPage(t, set = {}, roomy = true, tight = false) {
   const box = (/** @type {string} */ field) => /** @type {HTMLInputElement} */ (
     panel.querySelector(`[data-block-type]:not([hidden]) [name=${field}]`) ?? panel.querySelector(`[name=${field}]`));
   const button = (/** @type {string} */ label) => /** @type {HTMLElement} */ (
+    doc.querySelector(`ui-button[aria-label="${label}"] [data-slot=button]`) ??
     doc.querySelector(`ui-button[aria-label^="${label}"] [data-slot=button]`));
   const line = /** @type {Element} */ (doc.querySelector('[data-slot=agility-said-line]'));
   return {

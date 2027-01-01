@@ -1,9 +1,6 @@
 // Under the page the panel is one line, as high with nothing chosen as with a picture, so the page never moves for it.
-// It holds what can't be done in the page itself (a heading's level, a picture's file and alt text, a link's address),
-// and Details opens the whole form over it. The line stands still then, at the form's foot: only its fields go up.
-// The order in the page is the order you see, so the block's name and + Block move into the line as the form opens.
-// On a phone the line has the block's name, + Block and Details, and the form has the rest. With text so large that
-// the three have no room side by side, the name stands on a row of its own over the two.
+// Details opens the form above the line. The name and + Block move into that line, in reading order. On phones the
+// arrows go with them. Where the name needs its own row it stands above them.
 // The form can be closed over a field with something wrong in it, or a photo on its way: that is then said in the bar
 // (panel-line-said.js). From 1660 px the panel is a column beside the page, with no line (index.html).
 import { createChromeButton } from './button.js';
@@ -36,7 +33,8 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say, ke
   const name = find('panel-add'), actions = find('block-actions'), page = aside?.parentElement;
   if (!aside || !panel || !page || !name || !actions || !win?.MutationObserver || !win.matchMedia) return;
   const hint = find('block-empty'), numbers = find('place-disclosure'), after = name.nextSibling;
-  const layout = /** @type {HTMLElement | null} */ (actions.querySelector('[data-slot=agility-place-toggle]'));
+  const tools = find('place-tools') ?? actions;
+  const layout = /** @type {HTMLElement | null} */ (tools.querySelector('[data-slot=agility-place-toggle]'));
   const remove = /** @type {HTMLElement | null} */ (actions.querySelector('[aria-label="Delete block"]'));
   const slotOf = (/** @type {Element | null} */ host) => /** @type {HTMLElement | null | undefined} */ (
     host?.querySelector('[data-slot=button]'));
@@ -62,11 +60,12 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say, ke
   details.setDisabled(false);
   const line = doc.createElement('div');
   line.dataset.slot = 'agility-line-actions';
+  line.style.marginInlineEnd = 'max(-1 * var(--word, 0px), -1 * var(--edge, 0px))';
   line.append(details.host);
   panel.append(line);
   const shape = markForm(panel, [name, line, ...hint ? [hint] : []]);
 
-  const moves = mountMoves({ doc, editor, say, keeps }, name, line, actions, () => draw());
+  const moves = mountMoves({ doc, editor, say, keeps }, name, line, tools, () => draw());
 
   /** @param {Element | null | undefined} part */
   function enter(part) {
@@ -106,14 +105,15 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say, ke
     // Two rows: the name's parts are parts of the line themselves, and so is Details.
     const two = !column && narrow.matches;
     /** @type {HTMLElement} */ (aside).style.setProperty('--line', two && !title?.hidden ? TALL : '');
-    Object.assign(/** @type {HTMLElement} */ (panel).style, { flexWrap: two && !shown ? 'wrap' : '' });
+    Object.assign(/** @type {HTMLElement} */ (panel).style, { flexWrap: two && !shown ? 'wrap' : '',
+      columnGap: two && !shown ? '0.5rem' : '' });
     Object.assign(line.style, { flexWrap: two ? 'wrap' : '', gap: two ? '0.5rem' : '' });
     details.slot.style.marginInlineStart = two ? 'auto' : '';
     if (title) Object.assign(title.style, { flex: two ? '1 1 100%' : '', lineHeight: two ? NAME : '' });
     // On a phone + Block stands by Details, at the end.
     Object.assign(name.style, { display: two ? 'contents' : 'flex',
       flex: column ? '' : !chosen ? 'none' : shown || !wide ? '1 1 0' : '0 1 auto',
-      justifyContent: wide || column ? 'flex-start' : 'space-between' });
+      justifyContent: wide && !column ? 'flex-start' : 'space-between' });
     // An open menu hangs on + Block, so it closes before its button moves.
     if ((name.parentElement === line) !== shown && popover && name.querySelector('[aria-expanded=true]')) {
       popover.open = false;
@@ -123,7 +123,8 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say, ke
     // Layout and Delete block are in the line, or on a phone and beside the page in the form.
     const home = !column && wide ? line : actions, end = home === line ? null : actions.querySelector(':scope > p');
     put(remove, home, end);
-    put(layout, home, remove ?? end);
+    if (tools !== actions) tools.style.display = home === line ? 'none' : '';
+    put(layout, home === line ? line : tools, home === line ? remove : null);
     moves(wide, column);
     const last = slotOf(remove);
     if (last) last.style.marginInlineStart = home === line ? '' : 'auto';

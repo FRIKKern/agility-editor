@@ -14,8 +14,7 @@ const ROW = 'display: flex; flex-wrap: nowrap; align-items: center; gap: 0.75rem
 // At 320 px and 200 % text the two have no room side by side: the heading is cut there, and read whole.
 const TITLE = 'margin: 0; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap';
 
-// UI SDK draws a popover's trigger as a button of its own, a little higher than BarkUI's, with an even curve. The
-// header sizes its triggers and cuts their corners in BarkUI's stitches (standalone-header.js); so does this one.
+// Use the same height as the other buttons in the panel's line.
 const SIZE = 'flex: none; block-size: calc(var(--ui-spacing) * 9); padding-inline: calc(var(--ui-spacing) * 3.5);'
   + ' font-size: 0.875rem; line-height: 1';
 const C = 'var(--bark-corner)', S = 'var(--bark-corner-step)', FC = `calc(100% - ${C})`, FS = `calc(100% - ${S})`;
@@ -49,17 +48,16 @@ export function mountPanelAdd({ doc, inspector }, { popover, triggers }) {
   const button = /** @type {HTMLButtonElement} */ (doc.createElementNS(XHTML, 'button'));
   button.type = 'button';
   button.dataset.slot = 'popover-trigger';
-  button.style.cssText = SIZE;
+  button.style.cssText = SIZE + ';background:var(--face, var(--ui-muted));border-radius:.375rem';
   button.title = 'Add a block after this one';
   button.setAttribute('aria-label', '+ Block after this one');
   trigger.append(button);
   triggers.push(button);
-  stitch(button);
   const row = doc.createElement('div');
   row.dataset.slot = 'agility-panel-add';
   row.style.cssText = ROW;
   title.before(row);
-  title.style.cssText = TITLE;
+  title.style.cssText = TITLE + ';font-size:1rem;font-weight:600';
   row.append(title, trigger);
 
   const narrow = doc.defaultView?.matchMedia?.(NARROW), small = doc.defaultView?.matchMedia?.(SIGN);
@@ -67,7 +65,7 @@ export function mountPanelAdd({ doc, inspector }, { popover, triggers }) {
     button.textContent = small?.matches ? '+' : '+ Block';
     // The sign alone is narrower than a finger needs. On two rows, with large text, it is wide enough by itself.
     button.style.minInlineSize = small?.matches && !narrow?.matches ? 'calc(var(--ui-spacing) * 8)' : '';
-    row.style.justifyContent = narrow?.matches ? 'space-between' : 'flex-start';
+    row.style.justifyContent = 'space-between';
   };
   for (const size of [narrow, small]) size?.addEventListener?.('change', fit);
   fit();

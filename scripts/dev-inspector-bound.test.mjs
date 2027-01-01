@@ -90,7 +90,7 @@ test('binding a block in the Fill from a field panel makes its words read-only i
 
   // Assistive tech hears a read-only text box that says why.
   const { nodes } = await send('Accessibility.getFullAXTree');
-  const box = nodes.find((node) => !node.ignored && node.role?.value === 'textbox' && node.name?.value === 'Heading');
+  const box = nodes.find((node) => !node.ignored && node.role?.value === 'textbox' && node.name?.value === 'Text');
   deepEqual([box?.properties?.find(({ name }) => name === 'readonly')?.value.value, box?.description?.value],
     [true, NOTE]);
   equal(box?.properties?.find(({ name }) => name === 'disabled')?.value.value, undefined);

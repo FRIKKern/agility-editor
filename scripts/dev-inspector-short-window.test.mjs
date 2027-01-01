@@ -7,7 +7,7 @@ import { startDevServer } from './dev.mjs';
 import { chromeUp, findChrome, startTestChrome } from './lib/chrome.mjs';
 
 // Short windows: the inspector's sheet is too short for a long list, so it scrolls while Apply and Delete stay put.
-// From 1660 px the inspector is a column, with more lines of buttons at its foot; 1700×720 and 1920×720 keep that
+// From 1660 px the inspector is a column, with Move and Layout before its foot; 1700×720 and 1920×720 keep that
 // layout in the same checks, for a long form too.
 /** @type {object} */
 const LIST = { type: 'list', items: Array.from({ length: 12 }, (_, i) => `Point ${i + 1}`) };
@@ -23,7 +23,7 @@ const PANEL = '.inspector [data-slot=agility-block-inspector]';
 const FIELDS = `${PANEL} > [data-block-type]:not([hidden])`;
 /** What stands at the foot: Apply's row in the column, the line under the page, which on a phone has less. */
 const atFoot = (width) => (width >= 1660
-  ? ['Apply', 'Move up', 'Move down', 'Layout', 'Delete block'] : width >= 700
+  ? ['Apply', 'Delete block'] : width >= 700
   ? ['+ Block after this one', 'Move up', 'Move down', 'Details', 'Layout', 'Delete block']
   : ['Move up', 'Move down', '+ Block after this one', 'Details']);
 const block = (id) => `bp-agility [data-slot=agility-block][data-block-id="${id}"]`;
@@ -157,7 +157,8 @@ for (const { name, added, stops: named, width, height } of KINDS.flatMap((kind) 
     }
     assert.deepEqual(named.filter((name) => !stops.includes(name)), [],
       `Tab went through every field: ${stops.join(', ')}`);
-    assert.deepEqual(stops.slice(-atFoot(width).length), atFoot(width));
+    const last = width >= 1660 ? ['Move up', 'Move down', 'Layout', ...atFoot(width)] : atFoot(width);
+    assert.deepEqual(stops.slice(-last.length), last);
   });
 }
 

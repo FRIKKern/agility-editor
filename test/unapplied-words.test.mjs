@@ -484,7 +484,7 @@ test('words and then a number replace a change: once Undo has taken the number, 
     const me = await page(t), heading = () => me.editor.section.blocks[0].heading;
     await me.choose('h1');
     await me.write('Link target', 'opening hours');
-    await me.write('Heading', 'Mine');
+    await me.write('Text', 'Mine');
     await me.agent({ op: 'patch-block', id: 'h1', set: { heading: 'Theirs' } },
       (stored) => { stored.blocks[0].heading = 'Theirs'; });
     assert.equal(heading(), 'Theirs');

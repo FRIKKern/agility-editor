@@ -160,7 +160,9 @@ test('a bound callout and both binding panels wrap long paths; /live leaves the 
       equal(lock.copied, NOTE, label);
       for (const [read, path] of [[summary, FIELD], [lock, FIELD]]) {
         equal(read.wbrs, path.split('.').length - 1, label);
-        ok(read.breaks.length > 0 && read.breaks.every((after) => after === '.'),
+        // The panel's note has room for the whole path on a line of its own in the wide window.
+        const whole = read === lock && label.startsWith('1280');
+        ok((whole || read.breaks.length > 0) && read.breaks.every((after) => after === '.'),
           `${label}: ${JSON.stringify(read)}`);
       }
       equal(spoken, `${TITLE} — filled from ${FIELD}`, label);

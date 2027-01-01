@@ -18,7 +18,7 @@ const field = (/** @type {string} */ name, /** @type {string} */ label, more = '
 const note = `<div data-slot="agility-picture-note"><p>${NO_DESCRIPTION}</p>
   ${button('Use the old description')}</div>`;
 const moves = ['Move up', 'Move down'];
-const heading = field('heading', 'Heading') + field('level', 'Level') + field('anchor', 'Link target');
+const heading = field('heading', 'Text') + field('level', 'Level') + field('anchor', 'Link target');
 const picture = `<ui-field><ui-field-label>Image URL</ui-field-label>
   <ui-input><input data-slot="input" name="src"></ui-input>
   <ui-field-error role="alert" hidden>Wrong.</ui-field-error><p role="status"></p><p role="alert" hidden></p>
@@ -34,11 +34,12 @@ function page(t, { wide = true, column = false, large = false, fields = heading 
     <section data-slot="agility-block-inspector"><div data-slot="agility-panel-add"><h2>Heading</h2>
     <ui-popover-trigger><button data-slot="popover-trigger">+ Block</button></ui-popover-trigger></div>
     <p data-slot="agility-block-empty" hidden></p><div data-block-type="heading">${fields}</div>
-    <p data-slot="agility-block-errors"></p><div data-slot="agility-block-actions">${button('Apply')}
+    <p data-slot="agility-block-errors"></p><div data-slot="agility-place-tools">
     <ui-button data-slot="agility-place-toggle" aria-label="Layout">
-    <span data-slot="button" aria-expanded="false">Layout</span></ui-button>${button('Delete block')}
-    <p id="agility-delete-note-1" hidden>Only block.</p></div>
-    <div data-slot="agility-place-disclosure" hidden>${field('row', 'Row')}</div></section></aside></main>`);
+    <span data-slot="button" aria-expanded="false">Layout</span></ui-button></div>
+    <div data-slot="agility-place-disclosure" hidden>${field('row', 'Row')}</div>
+    <div data-slot="agility-block-actions">${button('Apply')}${button('Delete block')}
+    <p id="agility-delete-note-1" hidden>Only block.</p></div></section></aside></main>`);
   let narrow = () => {};
   const media = { matches: wide, addEventListener: (/** @type {string} */ _, /** @type {() => void} */ run) => {
     narrow = run;
@@ -87,7 +88,7 @@ test('the order in the page is the order you see, closed and open', (t) => {
   deepEqual(order(), ['heading', 'level', 'anchor', 'Apply', '+ Block', ...line]);
   equal(one('ui-button[aria-label=Details] span').getAttribute('aria-expanded'), 'true');
   press('Layout');
-  deepEqual(order(), ['heading', 'level', 'anchor', 'Apply', 'row', '+ Block', ...line]);
+  deepEqual(order(), ['heading', 'level', 'anchor', 'row', 'Apply', '+ Block', ...line]);
   press('Details');
   deepEqual(order(), ['+ Block', 'level', ...line]);
   equal(one('[aria-label=Layout] span').getAttribute('aria-expanded'), 'false', 'Layout closed with the form');
@@ -109,7 +110,7 @@ test('with large text on a phone the name has its own row, in the same order', (
 test('beside the page there is no line, and only the arrows, as words, have come', (t) => {
   const { order, inspector } = page(t, { column: true });
   equal(inspector.hasAttribute('data-line'), false);
-  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', 'Apply', ...moves, 'Layout', 'Delete block']);
+  deepEqual(order(), ['+ Block', 'heading', 'level', 'anchor', ...moves, 'Layout', 'Apply', 'Delete block']);
 });
 
 test('a press by key goes on to the first field that came; by mouse or touch the focus stays', (t) => {
