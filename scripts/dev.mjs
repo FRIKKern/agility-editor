@@ -126,6 +126,9 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'),
     { ...assets, css: [...assets.css, '/src/chrome/writing-page.css'] });
   const liveLinks = stylesheets(assets.baseCss);
+  // A test opens the page many times in one Chrome. With AGILITY_KEEP_FILES=1, which scripts/ci-tests.mjs sets, Chrome
+  // asks for each of the editor's files once. Not for an author, who may edit them, or a test with its own files.
+  const kept = process.env.AGILITY_KEEP_FILES === '1' && readAsset === resolveAsset;
   const image = startImage();
   const page = devDocument(agent, start(), first);
   const site = devSite(page, liveLinks, first);
@@ -164,7 +167,7 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
         if (agent && pathname === '/api/draft/events')
           return page.listen(res, req.headers['last-event-id'] ?? searchParams.get('after'));
         const asset = readAsset(assets, pathname);
-        if (asset) return send(200, asset.body, asset.type);
+        if (asset) return send(200, asset.body, asset.type, kept ? { 'cache-control': 'max-age=3600' } : {});
       }
       if (req.method === 'PUT' && pathname === '/api/draft') {
         const parsed = await readDraftJson(req);
