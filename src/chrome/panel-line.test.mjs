@@ -19,11 +19,11 @@ const note = `<div data-slot="agility-picture-note"><p>${NO_DESCRIPTION}</p>
   ${button('Use the old description')}</div>`;
 const moves = ['Move up', 'Move down'];
 const heading = field('heading', 'Text') + field('level', 'Level') + field('anchor', 'Link target');
-const picture = `${field('alt', 'Alt text', note)}<ui-field><ui-field-label>Image URL</ui-field-label>
+const picture = `<ui-field><ui-field-label>Image URL</ui-field-label>
   <ui-input><input data-slot="input" name="src"></ui-input>
   <ui-field-error role="alert" hidden>Wrong.</ui-field-error><p role="status"></p><p role="alert" hidden></p>
   <ui-field-description role="status" hidden></ui-field-description>
-  <div>${button('Choose image…')}</div></ui-field>`;
+  <div>${button('Choose image…')}</div></ui-field>${field('alt', 'Alt text', note)}`;
 
 /** @param {import('node:test').TestContext} t
  * @param {{ wide?: boolean, column?: boolean, large?: boolean, fields?: string }} [how] `large`: text so large that a
@@ -138,11 +138,11 @@ test('+ Block keeps the focus as it moves, and its open menu closes first', (t) 
   equal(at(), '+ Block');
 });
 
-test('with still less room Alt text leaves the line too', (t) => {
+test('with too little room Alt text leaves the line, and the buttons stay', (t) => {
   const { one, order, press } = page(t, { fields: picture });
   const group = one('[data-block-type]'), alt = /** @type {Element} */ (one('[name=alt]').closest('ui-field'));
-  const line = ['+ Block', ...moves, 'Details', 'Layout', 'Delete block'];
-  deepEqual(order(), ['+ Block', 'alt', 'Choose image…', ...line.slice(1)]);
+  const line = ['+ Block', 'Choose image…', ...moves, 'Details', 'Layout', 'Delete block'];
+  deepEqual(order(), [...line.slice(0, 2), 'alt', ...line.slice(2)]);
   Object.defineProperty(group, 'scrollWidth', { get: () => alt.hasAttribute('data-form') ? 0 : 1 });
   press('Details');
   press('Details');

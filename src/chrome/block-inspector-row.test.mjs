@@ -72,7 +72,7 @@ test('shows the selected block fields for each supported type', () => {
   const { window, editor, visible, control, select } = fixture();
   editor.readOnly = false;
   for (const [id, names] of [['h1', ['heading', 'level', 'anchor']], ['p1', ['text']],
-    ['img', ['alt', 'caption', 'src']], ['a1', ['label', 'href']], [null, []]]) {
+    ['img', ['src', 'alt', 'caption']], ['a1', ['label', 'href']], [null, []]]) {
     select(id);
     assert.deepEqual(visible(), names, String(id));
   }

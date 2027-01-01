@@ -45,20 +45,20 @@ test('the picture wraps by available room and keeps the order of fields and butt
   const i = panelPage(t);
   i.select('img');
   i.press('Details');
-  const fields = ['alt', 'caption', 'src'].map(name => i.box(name).closest('ui-field'));
+  const fields = ['src', 'alt', 'caption'].map(name => i.box(name).closest('ui-field'));
   const group = fields[0].parentElement;
-  deepEqual([...group.querySelectorAll('input[name]')].map(box => box.name), ['alt', 'caption', 'src']);
+  deepEqual([...group.querySelectorAll('input[name]')].map(box => box.name), ['src', 'alt', 'caption']);
   const choose = i.button('Choose image…'), apply = i.button('Apply');
-  ok(fields[2].contains(choose) && (choose.compareDocumentPosition(apply) & 4));
+  ok(fields[0].contains(choose) && (choose.compareDocumentPosition(apply) & 4));
   match(panel, /& > div \{ display: flex; flex-wrap: wrap; align-items: flex-start/);
-  deepEqual(fields.map(field => field.style.flexBasis), ['15rem', '15rem', '']);
+  deepEqual(fields.map(field => field.style.flexBasis), ['', '15rem', '15rem']);
   const picture = sheet.slice(sheet.indexOf('[data-block-type=figure]'));
   match(picture, /flex: 1 1 31rem/);
   match(picture, /~ \[data-slot=agility-block-actions\][^{]*\{\s*flex: none; align-self: flex-end/);
   i.press('Details');
-  equal(fields[0].style.flexBasis, '14rem');
+  equal(fields[1].style.flexBasis, '14rem');
   i.press('Details');
-  equal(fields[0].style.flexBasis, '15rem');
+  equal(fields[1].style.flexBasis, '15rem');
 });
 
 test('typing leaves the page ground inside the focus ring, grey belongs to read-only fields', () => {

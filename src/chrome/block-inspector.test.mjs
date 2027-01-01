@@ -112,7 +112,7 @@ test('applies only edited content fields through patch-block', () => {
       [['Text', 'Trail notes'], ['Level', '6']], { heading: 'Trail notes', level: 6 }],
     [paragraph, ['Text'], ['Find the trail.'],
       [['Text', 'First fork\nSecond fork']], { text: 'First fork\nSecond fork' }],
-    [{ ...figure, alt: '', decorative: 'yes' }, ['Alt text', 'Caption', 'Image URL'], ['', 'The fork', ''],
+    [{ ...figure, alt: '', decorative: 'yes' }, ['Image URL', 'Alt text', 'Caption'], ['', '', 'The fork'],
       [['Image URL', '/trail.png'], ['Caption', '']], { src: '/trail.png', caption: '' }],
     [{ ...actionText, label: action.label }, link, [actionText.text, '#map'],
       [['Link text', 'Open the map'], ['Link URL', '/map']],

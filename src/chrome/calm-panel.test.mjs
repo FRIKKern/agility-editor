@@ -13,28 +13,44 @@ test('Heading names the block, Text names the field both visibly and by voice', 
   equal(box.getAttribute('aria-label'), 'Text');
 });
 
-test('the picture has its words first in reading and tab order', (t) => {
+test('the picture has its address first, then its words, in reading and tab order', (t) => {
   const i = panelPage(t);
   i.select('img');
   i.press('Details');
   const boxes = i.doc.querySelectorAll('.inspector [data-block-type]:not([hidden]) input[name]');
-  deepEqual(Array.from(boxes, (box) => box.getAttribute('name')), ['alt', 'caption', 'src']);
+  deepEqual(Array.from(boxes, (box) => box.getAttribute('name')), ['src', 'alt', 'caption']);
 });
 
-test('Details by key on a phone goes to Alt text, and the same box survives a change of width', (t) => {
+test('a new picture and its words, filled in from the top, are all kept', (t) => {
+  const i = panelPage(t, { img: { src: '/sea.png', alt: 'Wave', caption: 'Calm' } });
+  i.select('img');
+  i.press('Details');
+  const said = { src: '/coast.png', alt: 'My wave', caption: 'Clouds' };
+  const names = [...i.doc.querySelectorAll('.inspector [data-block-type]:not([hidden]) input[name]')]
+    .map((box) => /** @type {'src' | 'alt' | 'caption'} */ (box.getAttribute('name')));
+  equal(names.length, 3);
+  for (const name of names) {
+    i.type(name, said[name]);
+    i.box(name).blur();
+  }
+  const { src, alt, caption } = i.block('img');
+  deepEqual({ src, alt, caption }, said);
+});
+
+test('Details by key on a phone goes to Image URL, and the same box survives a change of width', (t) => {
   const i = panelPage(t);
   i.select('img');
-  const alt = i.box('alt');
+  const src = i.box('src');
   i.narrower();
   equal(i.open(), false);
   equal(i.button('Move up').textContent, '↑');
   i.key(i.button('Details'), 'Enter');
   i.button('Details').click();
   equal(i.open(), true);
-  equal(i.doc.activeElement === alt, true);
+  equal(i.doc.activeElement === src, true);
 });
 
-test('as the line gets tight the file choice goes before Alt text', (t) => {
+test('as the line gets tight Alt text goes before the file choice', (t) => {
   const i = panelPage(t);
   i.select('img');
   const alt = i.box('alt'), group = alt.closest('[data-block-type]');
@@ -43,7 +59,7 @@ test('as the line gets tight the file choice goes before Alt text', (t) => {
   Object.defineProperty(group, 'scrollWidth', { get: () => Number(here(alt) && here(i.button('Choose image…'))) });
   i.press('Details');
   i.press('Details');
-  deepEqual([here(alt), here(i.button('Choose image…'))], [true, false]);
+  deepEqual([here(alt), here(i.button('Choose image…'))], [false, true]);
 });
 
 for (const leave of ['Tab', 'blur', 'Enter', 'Escape', 'Apply', 'Details', 'another block']) {
