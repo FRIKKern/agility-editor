@@ -1,7 +1,8 @@
-import { blockLabel } from '../canvas/grid.js';
 import { planReplaceAll, searchBlocks } from '../core/doc-search.js';
+import { readAll } from '../core/doc-search-read.js';
 import { OpRefused } from '../ops/place.js';
 import { createChromeButton } from './button.js';
+import { readerBlocks, readerHits, replacesShown } from './find-words.js';
 
 const MARKUP = `
 <section data-slot="agility-find-replace" aria-label="Find and replace">
@@ -24,20 +25,13 @@ const MARKUP = `
 /** @typedef {import('../core/doc-search.js').SearchDoc} SearchDoc */
 /** @typedef {import('../core/doc-search.js').Patch & { section?: string, ifRev?: string }} PatchOp */
 /** @typedef {import('../core/doc-search.js').BlockTree} BlockTree */
-/** @typedef {import('../core/doc-search.js').Match} Match */
 /** @typedef {{ id: string, label: string }} Result */
 /** @typedef {{ sectionId: string | undefined, rev: string | undefined }} ReplaceFence */
 
-/** @param {BlockTree} tree @param {Set<string>} ids @returns {Generator<Result>} */
-function* matchingBlocks(tree, ids) {
-  for (const block of tree.blocks) {
-    if (ids.delete(block.id)) yield { id: block.id, label: `Select ${blockLabel(block)}` };
-    if (Array.isArray(block.blocks)) yield* matchingBlocks({ blocks: block.blocks }, ids);
-  }
-}
-
-/** @param {SearchDoc} source @param {string} query @param {string} value @param {Match[]} matches */
-function planLocalReplace(source, query, value, matches) {
+/** @param {SearchDoc} source @param {string} query @param {string} value
+ * @param {ReturnType<typeof readerHits>} hits */
+function planLocalReplace(source, query, value, hits) {
+  const matches = searchBlocks(source, query);
   const doc = 'section' in source ? source : { section: source, doc: {}, schema: { type: 'section', fields: [] } };
   const original = new Map();
   for (const field of doc.schema.fields) {
@@ -54,10 +48,19 @@ function planLocalReplace(source, query, value, matches) {
     const field = original.get(fieldKey);
     return field?.readonly === true || field?.readOnly === true;
   };
+  const skipped = plan.skippedReadonly.filter(hit => hits.has(hit.blockId));
+  const counts = new Map();
+  for (const { blockId } of matches) counts.set(blockId, (counts.get(blockId) ?? 0) + 1);
+  const local = plan.ok ? plan.batch.ops.filter(op => op.op === 'patch-block') : [];
+  const patches = local.filter(op => counts.get(op.id) === hits.get(op.id)?.spans.length
+    && replacesShown(source, op, hits, value));
+  const covered = new Set(patches.map(op => op.id));
+  for (const hit of skipped) covered.add(hit.blockId);
   return {
-    ...plan,
-    skippedReadonly: plan.skippedReadonly.filter(isReadonly),
-    skippedBound: plan.skippedReadonly.some((hit) => hit.match !== value && !isReadonly(hit)),
+    patches,
+    missed: [...hits.values()].some(hit => !covered.has(hit.id) && hit.spans.some(span => span.match !== value)),
+    skippedReadonly: skipped.filter(isReadonly),
+    skippedBound: skipped.some((hit) => hit.match !== value && !isReadonly(hit)),
   };
 }
 
@@ -78,7 +81,8 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
   /** @type {ReplaceFence} */ let fence = { sectionId: undefined, rev: undefined };
   /** @type {Set<string>} */ let selected = new Set();
   /** @type {(Result & { item: HTMLLIElement, slot: HTMLElement })[]} */ let rows = [];
-  /** @type {Match[]} */ let matches = [];
+  /** @type {ReturnType<typeof readerBlocks>} */ let drawn;
+  /** @type {ReturnType<typeof readerHits>} */ let hits = new Map();
   let locked = false;
 
   const replace = createChromeButton(doc, 'Replace all', () => {
@@ -92,7 +96,8 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
     const plannedFor = fence;
     const { sectionId, rev } = plannedFor;
     const query = find.value;
-    const count = matches.length;
+    let count = 0;
+    for (const hit of hits.values()) count += hit.spans.length;
     let message = !query ? 'Enter text to find.' : count === 0 ? 'No matches.'
       : count === 1 ? '1 match.' : `${count} matches.`;
     const unavailable = count === 1 ? ' This match cannot be replaced.' : ' These matches cannot be replaced.';
@@ -103,14 +108,13 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
       message += unavailable;
     } else if (query && count) {
       try {
-        const plan = planLocalReplace(source, query, replacement.value, matches);
-        if (!plan.ok || plan.skippedReadonly.length) message += ' Read-only fields cannot be replaced.';
-        if (plan.ok) {
-          ops = plan.batch.ops.filter((op) => op.op === 'patch-block').map((op) => ({
-            ...op, ...(sectionId !== undefined && { section: sectionId }), ...(rev !== undefined && { ifRev: rev }),
-          }));
-          if (plan.skippedBound) message += ' Bound fields cannot be replaced here.';
-        }
+        const plan = planLocalReplace(source, query, replacement.value, hits);
+        if (plan.skippedReadonly.length) message += ' Read-only fields cannot be replaced.';
+        if (plan.skippedBound) message += ' Bound fields cannot be replaced here.';
+        ops = plan.patches.map((op) => ({
+          ...op, ...(sectionId !== undefined && { section: sectionId }), ...(rev !== undefined && { ifRev: rev }),
+        }));
+        if (plan.missed) message += ops.length ? ' Some matches cannot be replaced.' : unavailable;
       } catch (error) {
         if (!(error instanceof OpRefused)) throw error;
         message += unavailable;
@@ -123,9 +127,8 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
   }
 
   function refreshMatches() {
-    matches = searchBlocks(source, find.value);
-    const ids = new Set(matches.map(({ blockId }) => blockId));
-    const next = ids.size ? [...matchingBlocks(tree, ids)] : [];
+    hits = find.value ? readerHits(drawn ??= readerBlocks(source), find.value) : new Map();
+    const next = [...hits.values()];
     if (next.length !== rows.length || next.some(({ id, label }, i) => id !== rows[i].id || label !== rows[i].label)) {
       rows = next.map(({ id, label }) => {
         const item = doc.createElement('li');
@@ -147,7 +150,8 @@ export function createFindReplacePanel(doc, { onSelectBlock, onOps } = {}) {
   /** @param {{ doc?: SearchDoc | null, section?: BlockTree | null, selectedIds?: Iterable<string>,
    *   readOnly?: boolean, rev?: string }} state */
   function sync({ doc: modelDoc, section, selectedIds, readOnly = false, rev }) {
-    source = modelDoc ?? section ?? { blocks: [] };
+    source = /** @type {SearchDoc} */ (readAll([modelDoc ?? section ?? { blocks: [] }]).values[0]);
+    drawn = undefined;
     tree = 'section' in source ? source.section : source;
     const sourceRev = source._rev ?? ('section' in source ? source.doc._rev : undefined);
     fence = {
