@@ -45,8 +45,20 @@ function shiftEmptyBox(assets, pathname) {
 }
 
 // Browsers that measure at once, each with a server of its own, as a server has one draft. With one browser this was
-// the longest job in CI.
+// the longest job in CI. They ask for each of the editor's files once, not again for every page (scripts/dev.mjs).
 const AT_ONCE = 3;
+process.env.AGILITY_KEEP_FILES = '1';
+
+/** The blank section with its box moved, on a server of its own: a browser has kept the first one's files. */
+async function plantEmpty(context, section, port) {
+  const server = await startDevServer(0, prove, shiftEmptyBox);
+  context.after(() => server.close());
+  const { origin } = new URL(server.url);
+  const saved = await fetch(`${origin}/api/draft`, { method: 'PUT', body: JSON.stringify({ section }) });
+  equal(saved.status, 200);
+  const draft = await saved.json();
+  return { draft, shifted: await prove(origin, draft, FRAMES, port) };
+}
 
 test('every pinned Fluid section imports and matches /live within 1px', { timeout: 810000 }, async (context) => {
   deepEqual(FRAMES.map(({ w: width }) => width), [320, 480, 768, 1280, 1440]);
@@ -56,8 +68,7 @@ test('every pinned Fluid section imports and matches /live within 1px', { timeou
   // Takes the next section that is left, until there are none. The plants come with the first sections of their kind.
   const measure = async () => {
     const port = await freePort();
-    let readAsset = resolveAsset;
-    const server = await startDevServer(0, prove, (assets, pathname) => readAsset(assets, pathname));
+    const server = await startDevServer(0, prove);
     context.after(() => server.close());
     ok(await startTestChrome(context, port), 'Chrome required');
     const { origin } = new URL(server.url);
@@ -75,11 +86,9 @@ test('every pinned Fluid section imports and matches /live within 1px', { timeou
             emptyMax[index] = Math.max(emptyMax[index], changed_px);
           }
           if (!empty) {
-            readAsset = shiftEmptyBox;
-            const shifted = await prove(origin, draft, FRAMES, port);
-            readAsset = resolveAsset;
+            const { draft: planted, shifted } = await plantEmpty(context, section, port);
             deepEqual(shifted.bundle.boxes, proof.bundle.boxes);
-            throws(() => checkBoxes(draft, shifted), /box drift at/);
+            throws(() => checkBoxes(planted, shifted), /box drift at/);
             const drift = shifted.bundle.diffs.map(({ changed_px }) => changed_px);
             deepEqual(drift, FRAMES.map(() => 4));
             context.diagnostic(`empty canvas plant caught: ${drift} px`);
