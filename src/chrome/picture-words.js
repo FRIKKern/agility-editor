@@ -1,6 +1,5 @@
-// The words beside a picture when another one takes its place. A description says what its picture shows, so it goes
-// out in the same step as the old picture and the author is asked for a new one, never given one. A caption is the
-// author's text on the page: it stays, and is marked as written for the old picture until they change or keep it.
+// A new picture needs its own description. Keep words the author hasn't saved yet and ask whether they fit.
+// The caption stays until the author changes it.
 import { cleanWords } from '../model/block-words.js';
 import { safePageUrl } from '../model/page-url.js';
 import { createChromeButton } from './button.js';
@@ -9,9 +8,10 @@ import { withShort } from './said-fit.js';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
 /** @typedef {import('../model/types.js').Block} Block */
-/** @typedef {{ blocks: readonly Block[], sectionId?: string }} Page */
+/** @typedef {{ blocks: readonly Block[], sectionId?: string,
+ *   getDraft?: () => import('./standalone-shell.js').Draft | undefined }} Page */
 /** @typedef {{ src: string, alt: string, caption: string,
- *   kept: string }} Swap `alt` was taken out, `kept` was left for a repaired address */
+ *   kept: string }} Swap `alt` was taken out, `kept` stays for the author to check */
 
 export const NO_DESCRIPTION = withShort('This picture has no description yet. Write what it shows.',
   'No description yet.');
@@ -52,6 +52,8 @@ function change(old, next, broken, site) {
 export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
   const place = {
     imageIssue, block,
+    /** For a block without a saved copy, remember the description before the first edit.
+     * @type {Map<string, unknown>} */ before: new Map(),
     /** The last picture put in each block, and the words of the one before it. @type {Map<string, Swap>} */
     swaps: new Map(),
     /** The last picture the author put in each block, from here or as an address. @type {Map<string, string>} */
@@ -88,13 +90,17 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
     /** @param {Patch} patch @param {boolean} explicit */
     put(patch, explicit) {
       const old = place.find(patch.id), { src, alt } = patch.set, was = place.swaps.get(patch.id);
+      if (old && alt !== undefined && !place.before.has(old.id)) place.before.set(old.id, old.alt);
       if (filled(src)) place.puts.set(patch.id, String(src));
       if (!old || !filled(src) || !filled(old.src) || src === old.src || old.binding != null)
         return onPatch(patch, explicit);
       const kind = change(String(old.src), String(src), place.broken, place.site);
       if (kind === 'same') return onPatch(patch, explicit);
       const stale = alt === undefined && filled(old.alt) && !decorative(old);
-      const empties = stale && kind === 'another';
+      // A save that just finished may have taken an earlier edit, without these words.
+      const saved = stale && linkPage?.().getDraft?.()?.section.blocks.find(b => b.id === old.id);
+      const changed = saved ? saved.alt !== old.alt : place.before.has(old.id) && place.before.get(old.id) !== old.alt;
+      const empties = stale && kind === 'another' && !changed;
       place.swaps.set(patch.id, { src: String(src), alt: empties ? String(old.alt) : '',
         kept: stale && !empties ? String(old.alt) : '',
         caption: patch.set.caption === undefined && filled(old.caption) ? String(old.caption) : '' });
