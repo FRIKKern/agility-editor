@@ -169,7 +169,9 @@ test('a heading gets another level under the author: it stays open, and has the 
 });
 
 test('the text can’t be written here any more: the author is told, and their words stay in it', async (t) => {
-  const formatted = portableParagraph([{ text: 'Their', italic: false }, { text: 's', italic: true }]);
+  const formatted = portableParagraph([{ text: 'Their' }, { text: 's' }]);
+  formatted.blocks[0].content = [['Their'], ['s', { type: 'code' }]].map(([text, ...marks]) =>
+    ({ type: 'text', text, marks }));
   for (const words of ['', ' mine']) {
     const me = await own(t), { editor } = me;
     await me.open('p1');
@@ -187,6 +189,31 @@ test('the text can’t be written here any more: the author is told, and their w
       await me.key('q');
       assert.match(said(editor), /“q” was not written/, 'nor does the next letter go nowhere in silence');
     }
+  }
+});
+
+test('somebody else makes the open text italic: every letter of both is there, and the author is told', async (t) => {
+  const theirs = portableParagraph([{ text: 'Their', italic: false }, { text: 's', italic: true }]);
+  const textIn = (/** @type {any} */ { text, content }) => text
+    ?? content.blocks[0].content.map((/** @type {any} */ each) => each.text).join('');
+  for (const words of ['', ' mine']) {
+    const me = await own(t), { editor } = me;
+    await me.open('p1');
+    await me.type(words);
+    assert.ok(editor.apply({ op: 'paragraph-content', id: 'p1', set: { content: theirs } }, 'Changed'));
+    await quiet();
+    assert.deepEqual(blockOf(editor, 'p1').content, theirs, 'theirs are on the page');
+    assert.equal(editor.querySelector(TEXT).value, words ? 'Another paragraph mine' : 'Theirs');
+    assert.match(said(editor), /Somebody else changed this text/);
+    await me.key('Escape');
+    assert.deepEqual(blockOf(editor, 'p1').content, theirs, 'nothing takes their place the first time');
+    if (!words) continue;
+    assert.equal(editor.querySelector(TEXT).value, 'Another paragraph mine');
+    await me.key('Escape');
+    assert.equal(textIn(blockOf(editor, 'p1')), 'Another paragraph mine');
+    editor.undo();
+    await quiet();
+    assert.deepEqual(blockOf(editor, 'p1').content, theirs, 'Undo has theirs');
   }
 });
 

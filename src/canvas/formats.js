@@ -8,7 +8,7 @@ import { formatted } from './formatted-box.js';
 import { formattedInput, putPasted } from './formatted-input.js';
 
 /** @typedef {import('./format-line.js').Formats} Formats */
-/** @typedef {import('./format-line.js').Why} Why */
+/** @typedef {Parameters<Parameters<Formats['onChange']>[0]>[0]} Why */
 /** @typedef {import('./text-edit-types.js').TextEdit} TextEdit */
 /** @typedef {import('./written-steps.js').Steps} Steps */
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
@@ -30,10 +30,14 @@ export function toLine(box, ev, left) {
   const doc = box.ownerDocument, line = /** @type {Element} */ (ev.relatedTarget).closest(LINE);
   const gone = (/** @type {any} */ { type, target, relatedTarget }) => {
     const to = type === 'focusin' ? target : relatedTarget;
-    if (inLine(to) || (type === 'focusout' && !to && doc.hasFocus?.() === false)) return;
-    doc.removeEventListener('focusin', gone);
-    line?.removeEventListener('focusout', gone);
-    if (to !== box) queueMicrotask(left);
+    if (inLine(to)) return;
+    const over = () => {
+      doc.removeEventListener('focusin', gone);
+      line?.removeEventListener('focusout', gone);
+      if (to !== box && deepActiveElement(box) !== box) left();
+    };
+    // To nowhere: the window was left, or the line was moved in the page and gets the focus back at once.
+    if (to) over(); else queueMicrotask(() => { if (!fromLine(box) && doc.hasFocus?.() !== false) over(); });
   };
   doc.addEventListener('focusin', gone);
   line?.addEventListener('focusout', gone);
