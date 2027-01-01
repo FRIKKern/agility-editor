@@ -40,16 +40,16 @@ export const imageFallback = (block, mark) => figureHtml(block, { mark, src: '',
 
 /** Shared by /live and site pages. `at` is the section id or the nested block's path.
  * @param {Block | undefined} block @param {FieldTitles | undefined} fields @param {ReadonlySet<string>} anchors
- * @param {unknown} [pageUrl] @param {string | string[]} [at] @param {Headings} [set] */
-export function blockHtml(block, fields, anchors, pageUrl, at = '', article = false, set = undefined) {
+ * @param {unknown} [pageUrl] @param {string | string[]} [at] @param {Headings} [set] @param {object} [values] */
+export function blockHtml(block, fields, anchors, pageUrl, at = '', article = false, set, values) {
   if (!block) return '';
   const kid = Array.isArray(at), ids = anchors instanceof PageIds ? anchors : new PageIds(anchors);
   const mark = kid ? `data-agility-child="${escapeHtml(block.id ?? '')}"` : `data-block="${escapeHtml(block.id)}"`;
   if (block.type === 'divider') return `<hr ${mark}>`;
   if (usesCatalog(block)) return catalogHtml(block, { mark, article, pageUrl, escape: escapeHtml,
     at: kid ? at : [at, String(block.id)],
-    child: (inner, place) => blockHtml(liveReaderBlock(inner, fields), fields, ids, pageUrl, place, article,
-      set) });
+    child: (inner, place) => blockHtml(liveReaderBlock(inner, fields, undefined, values),
+      fields, ids, pageUrl, place, article, set, values) });
   if (isAction(block)) {
     const label = actionWords(block), href = actionHref(block);
     const kind = block.type === 'link' ? 'link' : 'action';
@@ -104,10 +104,11 @@ function frameCss(section, scope, frameName) {
 
 /** Section rules use a numeric index, never a stored id.
  * @param {Section} section @param {number} at @param {(Block | undefined)[]} shown the blocks readers see
- * @param {{ anchors: ReadonlySet<string>, fields: PageShape['fields'], frame?: unknown, set?: Headings }} page */
-function sectionParts(section, at, shown, { anchors, fields, frame, set }) {
+ * @param {{ anchors: ReadonlySet<string>, fields: PageShape['fields'], frame?: unknown,
+ *   set?: Headings, values?: object }} page */
+function sectionParts(section, at, shown, { anchors, fields, frame, set, values }) {
   const article = articleAttribute(section);
-  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article, set));
+  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article, set, values));
   const id = escapeHtml(section.id);
   if (!content.some(Boolean)) {
     const title = readerSectionTitle(section);
@@ -156,13 +157,13 @@ export function renderPageShape(page, options) {
   if (!read) return { status: 422, findings };
   try {
     // Drawn from the read copy, sections as seam 1 v1: no getter of the caller's runs, nothing it holds changes.
-    const { id, rev, draft, sections, fields, readingOrder } = read;
-    const seen = sections.map((section) => section.blocks.map((block) => liveReaderBlock(block, fields, read.values)));
+    const { id, rev, draft, sections, fields, values, readingOrder } = read;
+    const seen = sections.map((section) => section.blocks.map((block) => liveReaderBlock(block, fields, values)));
     const shown = seen.flat();
     // A heading's link target names one heading on the whole page and no section, so no two elements share an id.
     const anchors = new PageIds(uniqueAnchors(shown.filter(Boolean)), sections.map(s => s.id));
     for (const section of sections) anchors.delete(section.id);
-    const parts = sections.map((section, at) => sectionParts(section, at, seen[at], { anchors, fields, frame, set }));
+    const parts = sections.map((s, i) => sectionParts(s, i, seen[i], { anchors, fields, frame, set, values }));
     const placed = ownItems(options, 'slots', parts.length).map(slotOf);
     const mark = `data-agility-page="${escapeHtml(id)}"`;
     const html = LANDMARKS.map((slot) => {

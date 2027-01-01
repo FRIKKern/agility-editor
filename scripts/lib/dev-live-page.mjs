@@ -195,7 +195,8 @@ export function renderLive({ section, fields, values }, frame, links) {
   const title = pageTitle(shown, [section]) || undefined;
   const anchors = new PageIds(uniqueAnchors(shown.filter(Boolean), section.id), [section.id]);
   const article = articleAttribute(section);
-  const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article));
+  const content = shown.map(b =>
+    blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article, undefined, values));
   const padding = sectionPadding(section);
   const css = LIVE_CSS + (padding ? `main[data-live] [data-section] { padding-inline: ${padding}; }` : '');
   if (!content.some(Boolean)) return assetDocument(liveSurface(liveEmptySection(section)), { css, links, title });

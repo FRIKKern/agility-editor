@@ -24,12 +24,14 @@ export function buildBlockContent(
   /** @type {FieldTitles | undefined} */ fields,
   /** @type {string[]} */ at,
   article = false,
+  /** @type {object | undefined} */ values = undefined,
 ) {
   const nested = at.length > 2;
   if (usesCatalog(block)) {
     const node = buildCatalog(doc, block, at, (inner, place) => {
-      const shown = liveReaderBlock(/** @type {Block} */ (inner), fields);
-      if (shown) return buildBlockContent(doc, shown, undefined, canvasLabel(shown, ''), fields, place, article);
+      const shown = liveReaderBlock(/** @type {Block} */ (inner), fields, undefined, values);
+      if (!shown) return;
+      return buildBlockContent(doc, shown, undefined, canvasLabel(shown, ''), fields, place, article, values);
     }, article);
     if (node || nested) return node;
   }

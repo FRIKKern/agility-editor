@@ -27,7 +27,7 @@ function check(t, words, expected, values = {}) {
   for (const root of [site, canvas, document]) {
     const block = root.querySelector('[data-slot=agility-block]');
     equal(block?.dataset.slot, 'agility-block');
-    deepEqual([...block.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].map(n => [n.localName, n.textContent]), expected);
+    deepEqual([...block.querySelectorAll('summary,h1,h2,h3,h4,h5,h6,p')].map(n => [n.localName, n.textContent]), expected);
     equal(block.textContent, expected.map(line => line[1]).join(''));
     equal(block.querySelector('em'), null);
   }
@@ -44,6 +44,15 @@ test('a Hero takes the introduction from the field or its fallback, never the re
   const hero = { heading, text: 'Old', binding: { field: 'day', mode: 'text', fallback: text } };
   check(t, hero, [['h2', heading], ['p', 'Friday']], { day: 'Friday' });
   check(t, hero, [['h2', heading], ['p', text]]);
+});
+
+test('a Hero inside an expandable uses the same field, fallback and empty value as one outside', t => {
+  const hero = { id: 'inside', type: 'hero', heading, text: 'Old', binding: { field: 'day', fallback: text } };
+  const more = { type: 'expandable', summary: 'More', blocks: [hero] };
+  const lines = [['summary', 'More'], ['h2', heading]];
+  check(t, more, [...lines, ['p', 'Friday']], { day: 'Friday' });
+  check(t, more, [...lines, ['p', text]]);
+  check(t, more, lines, { day: '' });
 });
 
 test('one line stays one line, including an old copy on an ordinary heading', t => {

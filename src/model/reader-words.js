@@ -128,9 +128,9 @@ function emptyIn(block, reads) {
 export const emptyReaderBlock = (block) => emptyIn(block, scope());
 
 /** @param {unknown} block @param {FieldTitles | undefined} fields @param {Reads} reads */
-function liveIn(block, fields, reads, doc = {}) {
+function liveIn(block, fields, reads, doc = {}, intro = doc) {
   const read = copy(block, reads), b = record(read);
-  const hero = boundHero(b, doc);
+  const hero = boundHero(b, intro);
   if (hero) return hero;
   if (!read || b.type === 'video' || own(readerGap(b, doc, fields), reads).message) return;
   const shown = displayBlock(b, doc, fields);
@@ -139,7 +139,7 @@ function liveIn(block, fields, reads, doc = {}) {
 
 /** What the live page and proof draw; undefined for a cell readers see as empty.
  * @param {Block} block @param {FieldTitles} [fields] */
-export const liveReaderBlock = (block, fields, doc = {}) => liveIn(block, fields, scope(), doc);
+export const liveReaderBlock = (block, fields, doc = {}, intro = doc) => liveIn(block, fields, scope(), doc, intro);
 
 /** A whole list's copy, else none. @param {unknown} value @param {Reads} reads @returns {any[]} */
 const blocksOf = (value, reads) => (list => apply(isArray, undefined, [list]) ? list : [])(copy(value, reads));

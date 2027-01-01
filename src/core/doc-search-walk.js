@@ -121,25 +121,14 @@ export function walk(tree, spend) {
 }
 
 /** A Hero can keep one line in two slots. Never pair a field with local words. @param {unknown} block */
-function heroPair(block) {
+export function heroPair(block) {
   if (own(block, 'type') !== 'hero' || own(block, 'binding') !== undefined) return;
   const head = own(block, 'heading') === undefined ? 'title' : 'heading';
   const intro = own(block, 'text') == null ? 'content' : 'text';
   const title = own(block, head), text = own(block, intro);
   if (typeof title !== 'string' || typeof text !== 'string') return;
   const words = cleanWords(text);
-  return { head, intro, text, words, same: !!words && cleanWords(title) === words };
-}
-
-/** @param {Rec} block @param {Rec} patch */
-export function pairHeroEdit(block, patch) {
-  const pair = heroPair(block);
-  if (!pair || holds(patch, pair.intro)) return;
-  const title = own(patch, pair.head);
-  if (typeof title !== 'string') return;
-  if (pair.same) put(patch, pair.intro, title);
-  // If the edit joins two different lines, Undo must keep the introduction as it was.
-  else if (pair.words && cleanWords(title) === pair.words) put(patch, pair.intro, pair.text);
+  return { head, intro, same: !!words && cleanWords(title) === words };
 }
 
 /** Search a repeated line once, but allow a patch to restore both slots. @param {unknown} value */
@@ -149,6 +138,7 @@ export function localKeys(value, mode = 'nested') {
   if (pair) {
     add(keys, pair.head);
     if (mode === 'patch' || !pair.same) add(keys, pair.intro);
+    if (mode === 'patch' && pair.head === 'heading') add(keys, 'title'); // Older steps can name both.
   } else for (let i = 0; i < PRIMARY.length; i++) {
     if (own(value, PRIMARY[i]) != null) { add(keys, PRIMARY[i]); break; }
   }

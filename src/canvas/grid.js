@@ -162,7 +162,7 @@ export function renderCanvas(canvas, rawSection, frameName, state, open = null) 
     if (apply(isInteger, undefined, [z])) node.style.zIndex = toText(z);
     applyBlockState(node, sel[id] === true, isLifted(lifted, active, id));
     const contentLabel = showTypeNames ? label : canvasLabel(shown, '');
-    const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id], article);
+    const content = buildBlockContent(doc, shown, place, contentLabel, fields, [sectionId, id], article, values);
     // Roving adds the visible summary to the block's position and selection, also collapsed.
     const summary = contentSummary(shown, content);
     if (summary) {
