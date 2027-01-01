@@ -73,6 +73,26 @@ for (const shape of [single, paragraph]) for (const how of ['Enter', 'double-cli
   });
 }
 
+// The app's listener is added after the panel's, as when it mounts the panel first.
+const two = { blocks: [...paragraph(run([])).blocks, ...paragraph(run([])).blocks] };
+for (const [name, value] of Object.entries({ 'bold in a text block': single(run([{ type: 'bold' }])),
+  'code in a paragraph': paragraph(run([{ type: 'code' }])), 'two paragraphs': two })) {
+  for (const key of ['Enter', 'F2']) for (const takes of [true, false]) {
+    test(`${key} asks the app once for its own editor for ${name}, app takes it ${takes}`, async t => {
+      const p = await page(t, 'content', value), asked = [];
+      p.editor.addEventListener('bp-agility:edit-block', event => {
+        asked.push(event.detail.id);
+        if (takes) event.preventDefault();
+      });
+      await p.key(key);
+      deepEqual(asked, ['p1']);
+      if (!takes) await explained(p);
+      equal(form(), null);
+      deepEqual(p.editor.section.blocks[1].content, value);
+    });
+  }
+}
+
 for (const shape of [single, paragraph]) test(`a ${shape.name} with a language stays in its original editor`, async t => {
   const value = shape({ ...run([italic]), lang: 'en' });
   const p = await page(t, 'content', value);

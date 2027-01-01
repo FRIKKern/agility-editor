@@ -50,7 +50,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     if (text) { text.focus(); return true; }
     if (!anchor || !runs) {
       hint('This editor can’t keep everything in this paragraph.');
-      return !!anchor;
+      return false;
     }
     const rich = !name || field.type === 'portableDoc';
     const { form, input, link, note, button } = formParts(editor, name ? `Edit ${field.title}` : 'Paragraph text');
