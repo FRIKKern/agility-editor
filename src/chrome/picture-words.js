@@ -9,7 +9,7 @@ import { withShort } from './said-fit.js';
 
 /** @typedef {import('./block-inspector.js').Patch} Patch */
 /** @typedef {import('../model/types.js').Block} Block */
-/** @typedef {{ blocks: readonly Block[], sectionId?: string, editor?: HTMLElement, sync?: () => void,
+/** @typedef {{ blocks: readonly Block[], sectionId?: string, editor?: HTMLElement, sync?: () => boolean,
  *   getDraft?: () => import('./standalone-shell.js').Draft | undefined }} Page */
 /** @typedef {{ src: string, alt: string, caption: string,
  *   kept: string }} Swap `alt` was taken out, `kept` stays for the author to check */
@@ -54,7 +54,7 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
   const { editor, sync } = linkPage?.() ?? {};
   const pictures = () => (/** @type {any} */ (editor))?.[STANDALONE_HISTORY]?.()?.pictures;
   const place = {
-    pictures,
+    pictures, refresh() {},
     imageIssue, block,
     /** For a block without a saved copy, remember the description before the first edit.
      * @type {Map<string, unknown>} */ before: new Map(),
@@ -111,7 +111,7 @@ export function picturePlace({ onPatch, imageIssue, linkPage }, block) {
       const step = empties ? { ...patch, set: { ...patch.set, alt: '' } } : patch;
       const history = pictures();
       if (history) {
-        history.refresh = sync;
+        history.refresh = () => { if (!sync?.()) place.refresh(); };
         history.steps.set(step, swap);
         return onPatch(step, explicit);
       }
@@ -189,11 +189,15 @@ export function createPictureNotes(doc, group, place, locked) {
   alt.addEventListener('input', sync);
   caption.addEventListener('input', sync);
 
+  // With words still in the fields, only the questions read the restored page.
+  let restored = false;
+  place.refresh = () => { restored = true; sync(); };
   function sync() {
-    const block = place.block(), swap = swapped();
+    const at = place.block(), swap = swapped();
+    const block = restored && at ? place.inPage(at.id) : at;
     const image = block?.type === 'figure' || block?.type === 'image', bound = image && block?.binding != null;
     const picture = image && filled(block?.src) && !bound;
-    const same = Boolean(picture && swap && swap.src === block?.src);
+    const same = Boolean(picture && swap && swap.src === block?.src && swap.src === at?.src);
     const empty = picture && !filled(block?.alt) && !decorative(/** @type {Block} */ (block)) && !filled(alt.value);
     const says = image && hasPicture(block) && !filled(block.alt) && !locked() ? first.says(block?.id, alt.value) : '';
     unsent.show(Boolean(says), false, says);
@@ -204,5 +208,5 @@ export function createPictureNotes(doc, group, place, locked) {
       && cleanWords(caption.value) === cleanWords(swap?.caption ?? ''), !locked());
   }
   // After the panel has filled its fields: Image URL comes before the two these read.
-  return () => queueMicrotask(sync);
+  return () => { restored = false; queueMicrotask(sync); };
 }

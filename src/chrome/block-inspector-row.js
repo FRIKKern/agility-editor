@@ -188,11 +188,10 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
       return /^data:/i.test(String(set.src)) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP;
     },
     onShowBinding: () => focusBinding(doc),
-    linkPage: (s = editor.section) => ({ editor, getDraft, sync: () => sync(),
-      sectionId: s?.id, blocks: s?.blocks ?? [] }),
+    linkPage: (s = editor.section) => ({ editor, getDraft, sectionId: s?.id, blocks: s?.blocks ?? [],
+      sync: () => !inspector.typed().length && sync() }),
   });
   const { panel } = inspector;
-  // One name for the region.
   const title = doc.createElement('h2');
   title.id = 'block-inspector-label';
   title.textContent = panel.getAttribute('aria-label');
