@@ -147,7 +147,14 @@ test('an adjacent block, a panel or a narrow margin leaves only the requested ad
   x.change('select');
   ok(x.visible());
   x.change('ask-link');
-  equal(x.line().style.width, '150px');
+  const [input, save] = [x.doc.activeElement, x.line().querySelector('[data-slot=button]')];
+  const looks = () => [x.line().style.left, x.line().style.top, x.line().style.width, input.style.width,
+    save.style.width];
+  deepEqual(looks(), ['720px', '123px', '138px', '100%', '100%'], 'two rows, from where the buttons stood');
+  x.w.innerHeight = 180;
+  x.scroll(90);
+  deepEqual(looks(), ['720px', '123px', '150px', '0px', ''], 'one row where two would leave the window');
+  x.w.innerHeight = 768;
   x.key('Escape');
   const other = x.doc.querySelector('main').appendChild(x.doc.createElement('div'));
   other.dataset.blockId = 'next';

@@ -11,6 +11,7 @@ const CHOSEN = 'var(--bark-highlight, var(--ui-muted))';
 const PANEL = 'box-sizing:border-box;background:var(--ui-background);color:var(--ui-foreground);'
   + 'border:1px solid var(--ui-border);border-radius:calc(2 * var(--ui-spacing));';
 const ROW = PANEL + 'display:flex;align-items:center;height:34px;gap:0;padding:0;';
+const TWO_ROWS = { flexDirection: 'column', alignItems: 'stretch', height: '67px' };
 const PRESS = 'display:grid;place-items:center;height:32px;min-height:32px;min-width:24px;'
   + 'box-sizing:border-box;padding:0;border:0;background:none;color:inherit;cursor:pointer;'
   + 'border-radius:calc(1.5 * var(--ui-spacing));clip-path:none;outline-offset:-3px;font-size:1rem;';
@@ -114,17 +115,24 @@ export function formatLine(formats) {
   function place() {
     if (!active) return;
     const box = formats.box(), middle = box.getBoundingClientRect().top + offset;
-    const room = beside(box, middle, 34 + reason.offsetHeight);
+    let room = beside(box, middle, 34 + reason.offsetHeight);
+    // In a narrow margin the address has the whole width, where the buttons stood, and its own button is under it.
+    const rows = asking && room?.room < 240 ? beside(box, middle, 67 + reason.offsetHeight) : undefined;
+    room = rows ?? room;
     if (!room && !asking) { line.hidden = true; return; }
     const home = room ? box.closest('bp-agility') ?? doc.body
       : box.closest('[data-block-id]') ?? box.parentElement;
     const focused = doc.activeElement === input;
     if (home !== line.parentElement) home.append(line);
-    const width = room && asking ? Math.min(240, room.room) : 98;
+    const width = rows ? Math.max(98, rows.room - 12) : room && asking ? Math.min(240, room.room) : 98;
     line.style.cssText = room
       ? `position:fixed;z-index:2;left:${room.left}px;top:${room.top}px;width:${width}px`
       : 'position:relative;width:min(240px,100%);margin-top:8px;z-index:2';
     row.style.display = asking ? 'flex' : 'none';
+    Object.assign(row.style, rows ? TWO_ROWS : { flexDirection: 'row', alignItems: 'center', height: '34px' });
+    Object.assign(input.style, rows ? { flex: 'none', width: '100%' } : { flex: '1', width: '0px' });
+    action.style.borderTop = rows ? '1px solid var(--ui-border)' : '';
+    save.style.width = rows ? '100%' : '';
     bar.style.display = asking ? 'none' : 'flex';
     const entering = line.hidden;
     line.hidden = false;

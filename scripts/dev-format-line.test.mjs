@@ -56,8 +56,11 @@ async function measure(window, long, theme) {
     const input = line.querySelector('input'), field = line.getBoundingClientRect();
     return { lines: rows.length, margin: innerWidth - right, size, tabs, roved, over: over || hits(),
       x: bar.left - right, y: bar.top + 17 - (last.top + last.height / 2), height: bar.height,
-      address: doc.activeElement === input && field.left === bar.left && field.top === bar.top && field.height === 34
-        && field.right <= innerWidth && input.offsetWidth >= 24 };
+      // In the narrow margin at 800 px the address has a row of its own, over its button.
+      address: doc.activeElement === input && field.left === bar.left && field.top === bar.top
+        && field.height === (innerWidth > 800 ? 34 : 67) && field.right <= innerWidth - (innerWidth > 800 ? 0 : 12)
+        && input.offsetWidth >= (innerWidth > 800 ? 24 : 120)
+        && line.querySelector('[data-slot=button]').getBoundingClientRect().bottom <= field.bottom };
   } finally { stop(); }
 }
 
