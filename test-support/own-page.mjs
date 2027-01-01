@@ -71,6 +71,7 @@ function server(start, more) {
       s.page = path === '/api/reset' ? { section: structuredClone(start), fields: [], values: {}, rev, start: true }
         : { section: sent.section, fields: sent.fields ?? [], values: sent.values ?? {}, rev };
       written = s.page;
+      s.mine = { section: null };
     }
     if (how === 'twice') return Response.json({ error: 'changed' }, { status: 409 });
     if (how === 'after') throw new TypeError('Failed to fetch');
