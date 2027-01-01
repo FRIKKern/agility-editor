@@ -154,6 +154,34 @@ test('a draft that changes the file of a job of its own runs that job', () => {
   }
 });
 
+const check = 'scripts/checks/example.mjs', helper = 'scripts/checks/lib/helper.mjs';
+const checks = { ...tree, all: [...tree.all, check, helper], jobs: JOBS, read: file => tree.read(file) ?? '' };
+
+test('a check that no test reaches leaves the tests near the other changes alone', () => {
+  assert.deepEqual(near([check, 'src/a.js'], checks).chosen, near(['src/a.js'], checks).chosen);
+});
+
+test('a draft still runs a test that imports a check', () => {
+  const read = (file) => file === 'src/z.test.mjs' ? `import '../${check}';` : checks.read(file);
+  assert.deepEqual(near([check], { ...checks, read }).chosen, ['src/z.test.mjs']);
+});
+
+test('a helper below checks or a removed check still needs a full run when no test reaches it', () => {
+  for (const file of [helper, 'scripts/checks/removed.mjs']) {
+    assert.equal(near([file], checks).everything, `no test reaches ${file}`);
+  }
+});
+
+test('a draft changing only an unreached check plans just the checks job', (t) => {
+  const cwd = folder(t, { [check]: '', 'changed.z': check + '\0' });
+  const { status, stdout, stderr } = spawnSync(process.execPath,
+    [join(process.cwd(), 'scripts/ci-list.mjs'), 'plan', 'changed.z'],
+    { cwd, encoding: 'utf8', env: { ...env, DRAFT: 'true', GITHUB_OUTPUT: '' } });
+  assert.equal(status, 0, stderr);
+  const matrix = JSON.parse(stdout.split('\n')[0].slice('matrix='.length));
+  assert.deepEqual(matrix.include.map(job => job.name), ['checks']);
+});
+
 test('where the tests near a change can not be told, a draft runs everything, and says why', () => {
   /** @type {[string[], RegExp][]} */
   const cases = [
