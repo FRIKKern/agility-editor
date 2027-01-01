@@ -78,6 +78,24 @@ test('Terminal keeps the Columns title before a list from a field', () => {
   match(terminal(section, { food: 'Peach' }), /Lunch choices[\s\S]*Peach[\s\S]*After/);
 });
 
+for (const draw of [plain, terminal]) for (const nested of [false, true]) {
+  test(`${draw.name} keeps the words of ${nested ? 'nested ' : ''}Columns before a list from a field`, () => {
+    for (const own of [
+      { text: 'Typed' }, { content: 'Typed' }, { text: 'Typed', content: 'Older' },
+      { title: 'Lunch', text: 'Typed' }, { title: 'Lunch', content: 'Typed' },
+    ]) {
+      for (const [food, fallback, item] of [['Peach', 'Pear', 'Peach'], ['', 'Pear', 'Pear'], ['', '', '']]) {
+        const block = { ...column(list(fallback)), ...own };
+        const section = page(nested ? { type: 'columns', content: 'Outer', columns: [[block]] } : block);
+        const output = draw(section, food ? { food } : {});
+        const words = ['Welcome', nested && 'Outer', own.title, 'Typed', item, 'After'].filter(Boolean);
+        if (draw === plain) equal(output, words.join('\n\n'));
+        else deepEqual(output.match(/[a-z]+/gi), words);
+      }
+    }
+  });
+}
+
 test('the list panel updates the lines below an item while the author edits it', t => {
   const view = inspector(t);
   for (const fallback of ['Pear', '']) {
