@@ -5,7 +5,8 @@
 //   node scripts/ci-tests.mjs times <log>…  writes ci-times.json anew from the logs of runs (gh run view <id> --log)
 // Every file that `node --test` would run is in exactly one part (test/ci-tests.test.mjs), and a part fails when a file
 // it was given did not run. One without a time is dealt as a short one, so a new test needs nothing written here.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import {
   existsSync, globSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync,
 } from 'node:fs';
@@ -22,6 +23,10 @@ const AT_ONCE = 3;
 // Counts the frames of a drag (LAT-1). It runs first and by itself: another Chrome beside it takes frames too, and the
 // editor would get the blame.
 const ALONE = ['judge/browser/m1-feel.test.mjs'];
+// Files that mostly wait for a clock: their own work is under half of their time, and they have no browser and start
+// no other program (#1417 measured it). In a lane they keep a core from the others that they don't use, so they go one
+// at a time beside them. A file that isn't on the list only takes a lane, as before.
+export const WAITS = new Set(JSON.parse(readFileSync(new URL('./ci-waits.json', import.meta.url), 'utf8')));
 
 // The names `node --test` looks for when it is given none.
 const NAMES = ['*.test', '*-test', '*_test', 'test-*', 'test', 'test/**/*']
@@ -29,16 +34,22 @@ const NAMES = ['*.test', '*-test', '*_test', 'test-*', 'test', 'test/**/*']
 export const testFiles = (root = process.cwd()) => globSync(NAMES, { cwd: root,
   exclude: (/** @type {any} */ name) => name === 'node_modules' }).sort();
 
+/** The files that come first by themselves, those that share the lanes, and those that wait beside them. When there is
+ * nothing to be beside, they take the lanes. @param {string[]} files */
+function sides(files) {
+  const alone = files.filter((file) => ALONE.includes(file)), some = files.filter((file) => !ALONE.includes(file));
+  const lanes = some.filter((file) => !WAITS.has(file)), beside = some.filter((file) => WAITS.has(file));
+  return lanes.length ? { alone, lanes, beside } : { alone, lanes: beside, beside: [] };
+}
+
 /** How long a part takes: Node sorts its files by name, and each starts when one before it ends. ALONE comes before.
  * @param {string[]} part @param {Record<string, number>} times */
 export function wall(part, times) {
   const time = (/** @type {string} */ file) => (times[file] ?? SHORT) + START;
-  const before = part.filter((file) => ALONE.includes(file)).reduce((sum, file) => sum + time(file), 0);
-  const lanes = Array(AT_ONCE).fill(before);
-  for (const file of part.filter((one) => !ALONE.includes(one)).sort()) {
-    lanes[lanes.indexOf(Math.min(...lanes))] += time(file);
-  }
-  return Math.max(...lanes);
+  const sum = (/** @type {string[]} */ some) => some.reduce((all, file) => all + time(file), 0);
+  const { alone, lanes: shared, beside } = sides(part), before = sum(alone), lanes = Array(AT_ONCE).fill(before);
+  for (const file of shared.sort()) lanes[lanes.indexOf(Math.min(...lanes))] += time(file);
+  return Math.max(...lanes, before + sum(beside));
 }
 
 /** Deals the longest file first, each to the part that then ends soonest.
@@ -69,18 +80,22 @@ export function timesFrom(logs) {
 }
 
 /** Runs these files, those of ALONE first and one at a time. The rest run also when one of them is red.
- * @param {string[]} files @param {string} [root] @returns {number} the exit code */
-export function runFiles(files, root = process.cwd()) {
+ * @param {string[]} files @param {string} [root] @returns {Promise<number>} the exit code */
+export async function runFiles(files, root = process.cwd()) {
   // With no files Node would look for all of them.
   if (!files.length) throw new Error('no test files to run');
-  const alone = files.filter((file) => ALONE.includes(file)), rest = files.filter((file) => !ALONE.includes(file));
-  const codes = [...alone.map((file) => [file]), ...rest.length ? [rest] : []].map((some) => runTogether(some, root));
+  const { alone, lanes, beside } = sides(files), codes = [];
+  for (const file of alone) codes.push(await runTogether([file], root));
+  const shared = lanes.length ? runTogether(lanes, root) : Promise.resolve(0);
+  codes.push(...await Promise.all([shared, beside.length ? runTogether(beside, root, shared) : 0]));
   return codes.find(Boolean) ?? 0;
 }
 
 /** Runs these files with Node's own report, and then says how long each took. A file that did not run makes it fail.
- * @param {string[]} files @param {string} root @returns {number} the exit code */
-function runTogether(files, root) {
+ * @param {string[]} files @param {string} root @param {Promise<number>} [others] given when these go one at a time
+ * beside others: what they say is held until the others have ended, so that no line is cut in two, and then comes as it
+ * is said @returns {Promise<number>} the exit code */
+async function runTogether(files, root, others) {
   const own = mkdtempSync(join(tmpdir(), 'ci-tests-')), report = join(own, 'files');
   try {
     // Node reads each name as a pattern, in which [id] is one letter, and says nothing when it finds no such file.
@@ -88,9 +103,16 @@ function runTogether(files, root) {
     const names = files.map((file) => file.replace(/[[*?(]/g, '[$&]').replaceAll('{', '?'));
     const reports = ['tap', 'stdout', REPORTER, report].map((value, i) =>
       `--test-reporter${i % 2 ? '-destination' : ''}=${value}`);
-    const { status } = spawnSync(process.execPath, ['--test', ...reports, ...names], { cwd: root, stdio: 'inherit',
-      // Chrome keeps the editor's files from one page to the next in a test (scripts/dev.mjs).
-      env: { ...process.env, AGILITY_KEEP_FILES: '1' } });
+    const child = spawn(process.execPath,
+      ['--test', ...others ? ['--test-concurrency=1'] : [], ...reports, ...names],
+      { cwd: root, stdio: ['inherit', others ? 'pipe' : 'inherit', 'inherit'],
+        // Chrome keeps the editor's files from one page to the next in a test (scripts/dev.mjs).
+        env: { ...process.env, AGILITY_KEEP_FILES: '1' } });
+    /** @type {Buffer[]} */ const held = [];
+    let say = (/** @type {Buffer} */ some) => void held.push(some);
+    child.stdout?.on('data', (some) => say(some));
+    const free = others?.then(() => { say = (some) => void process.stdout.write(some); held.forEach(say); });
+    const [[status]] = await Promise.all([once(child, 'close'), free]);
     /** @type {Record<string, number>} */
     const ran = {};
     for (const line of existsSync(report) ? readFileSync(report, 'utf8').split('\n').filter(Boolean) : []) {
@@ -116,7 +138,7 @@ async function runHere(files) {
       await (await import('./lib/one-file.mjs')).writeOneFile(process.cwd(), page);
       process.env.AGILITY_ONE_FILE = page;
     } catch (error) { console.error("the editor's files could not be put together:", error); }
-    return runFiles(files);
+    return await runFiles(files);
   } finally { rmSync(own, { recursive: true, force: true }); }
 }
 
