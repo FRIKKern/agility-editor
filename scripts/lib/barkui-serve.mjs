@@ -152,6 +152,10 @@ export function resolveAsset(assets, pathname) {
   return asset;
 }
 
+/** Give this to startDevServer for a test that loses or changes one of the editor's files, or looks for one by name:
+ * its page gets them apart, as an author's does, also in CI. @type {typeof resolveAsset} */
+export const filesApart = (assets, pathname) => resolveAsset(assets, pathname);
+
 /** The editor's scripts as one file, by address, when scripts/ci-tests.mjs put them together from this checkout before
  * the tests (one-file.mjs).
  * @param {string} root @returns {Record<string, { type: string, body: Buffer }> | undefined} */
