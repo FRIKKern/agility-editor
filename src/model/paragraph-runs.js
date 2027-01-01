@@ -37,7 +37,7 @@ export function paragraphRuns(value, reading) {
     if (item.type !== 'text' || typeof text !== 'string') return;
     if (marks.length !== marks.items.length) return single && reading?.readOnly ? [{ text }] : undefined;
     // The editor writes just these three keys on a text run.
-    if (!reading && Object.keys(item).some(key => !['type', 'text', 'marks'].includes(key))) return;
+    if (!reading && !only(item, ['type', 'text', 'marks'])) return;
     other ||= item.heading != null || isList(item.blocks);
     /** @type {Run} */ const run = { text };
     for (let j = 0; j < marks.length; j++) {
@@ -64,6 +64,32 @@ export function paragraphRuns(value, reading) {
       const text = runs[i].text;
       if (at && text && apply(containing, parts, [at]).index !== at) return;
       at += text.length;
+    }
+  }
+  return runs;
+}
+
+const only = (/** @type {Record<string, unknown>} */ item, /** @type {string[]} */ keys) =>
+  Object.keys(item).every(key => keys.includes(key));
+
+/** One paragraph the editor can write back. Only the form writes links, including their saved attributes.
+ * @param {unknown} value @returns {Run[] | undefined} */
+export function boxRuns(value, links = false) {
+  const doc = ownRecord(value), blocks = ownList(doc.blocks), block = ownRecord(blocks.items[0]);
+  if (!only(doc, ['blocks'])) return;
+  if (block.type !== 'text' && !only(block, ['type', 'content'])) return;
+  // paragraphRuns checks the keys on each text run, including a text block on its own.
+  const runs = paragraphRuns(value);
+  if (!runs) return;
+  const content = block.type === 'text' ? blocks : ownList(block.content);
+  for (let i = 0; i < runs.length; i++) {
+    const item = ownRecord(content.items[i]), marks = ownList(item.marks ?? []);
+    const { text, italic, href } = runs[i];
+    if (!links && href) return;
+    if (marks.length !== Number(!!italic) + Number(!!href) || (!text && marks.length)) return;
+    for (const raw of marks.items) {
+      const mark = ownRecord(raw);
+      if (mark.type !== 'link' && !only(mark, ['type'])) return;
     }
   }
   return runs;

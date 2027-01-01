@@ -48,6 +48,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         if (why) sayKey(canvas, why, { short: FILLED_SHORT });
         return false;
       }
+      // An edit request carries no letters. Let the caller name them unless a text box takes them.
+      if (late) return false;
       const EventCtor = doc.defaultView?.CustomEvent ?? CustomEvent;
       const label = node.getAttribute('aria-label') ?? canvasLabel(block);
       const request = new EventCtor('bp-agility:edit-block', {

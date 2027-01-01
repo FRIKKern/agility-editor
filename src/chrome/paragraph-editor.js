@@ -49,7 +49,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     // Refused: its words come first.
     if (text) { text.focus(); return true; }
     if (!anchor || !runs) {
-      hint('Only single paragraphs with italic and link formatting can be edited here.');
+      hint('This editor can’t keep everything in this paragraph.');
       return !!anchor;
     }
     const rich = !name || field.type === 'portableDoc';
