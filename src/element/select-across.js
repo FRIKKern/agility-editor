@@ -136,8 +136,8 @@ export function selectAcross(canvas) {
     if (!press) return;
     const { box } = press, { signal } = holds = new win.AbortController(), hear = { signal, capture: true };
     win.addEventListener('pointerdown', (/** @type {PointerEvent} */ ev) => {
-      // The browser's own menu has Copy, over what is marked in the box.
-      if ((ev.button === 2 || ev.ctrlKey) && ev.composedPath()[0] === box) return;
+      // The browser's own menu has Copy, over what is marked in the box. On a Mac Control and a click opens it too.
+      if ((ev.button === 2 || (mac && ev.ctrlKey)) && ev.composedPath()[0] === box) return;
       end();
     }, hear);
     win.addEventListener('keydown', key, hear);
@@ -208,7 +208,8 @@ export function selectAcross(canvas) {
   function up(ev) {
     if (!press || ev.pointerId !== press.id) return;
     drag?.abort();
-    if (press.copy) rest(); else press = null;
+    // From the end of one text to the start of the next no word is marked, and the caret is given back.
+    if (!press.copy) press = null; else if (wordsOver(press.ranges)) rest(); else end();
   }
 
   canvas.addEventListener('pointerdown', (ev) => {
