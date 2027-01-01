@@ -7,6 +7,7 @@
 // letters are stored all the same (clicks-left.js). A text opened with Enter, F2 or a double click meanwhile waits its
 // turn too. Fingers and pens choose the block, as other blocks do.
 import { letterInBox, placeKept } from '../canvas/caret-at.js';
+import { dragAcross } from '../canvas/drag-across.js';
 import { canFocusCanvas, deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { textField } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
@@ -203,6 +204,7 @@ export function oneClick(canvas, ctrl, open, release) {
 
   keepLetters(canvas, ctrl, () => ({ waiting, passing }));
   showWrites(canvas, ctrl, blockOf);
+  dragAcross(canvas);
 
   return (node, key = '') => {
     const id = node.dataset.blockId ?? '', block = blockOf(id), before = waiting.at(-1);
