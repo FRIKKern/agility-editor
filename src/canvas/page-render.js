@@ -4,13 +4,13 @@ import { readPageShape, refusalMessage } from '../core/page-shape.js';
 import { cleanWords } from '../model/block-words.js';
 import { anchorOf, uniqueAnchors } from '../model/heading-anchor.js';
 import {
-  EMPTY_READER_COPY, actionWords, addressLinkName, firstWords, headingWords, isAction, isHeading, liveReaderBlock,
+  actionWords, addressLinkName, firstWords, headingWords, isAction, isHeading, liveReaderBlock,
   printedAddress, readerSectionTitle,
 } from '../model/reader-words.js';
 import { actionHref } from './action.js';
 import {
   articleAttribute, effectiveFrame, figureCropStyle, figureHtml, formHtml, proseHtml, resolvePlaces, sectionPadding,
-  PageIds, tokenVar,
+  emptySection, PageIds, shows, tokenVar,
 } from './page-parts.js';
 import { measureStyle } from './reader-type.js';
 import { givenHeadings, headingLevel, headingStyle, leadStyle, readHeadings, setStyle } from './lead.js';
@@ -106,12 +106,11 @@ function sectionParts(section, at, shown, { anchors, fields, frame, set }) {
   const article = articleAttribute(section);
   const content = shown.map(b => blockHtml(b, fields, anchors, section.pageUrl, section.id, !!article, set));
   const id = escapeHtml(section.id);
-  if (!content.some(Boolean)) {
+  if (!content.some(shows)) {
     const title = readerSectionTitle(section);
     const css = measureStyle(title, setStyle(2, set), 'plain', 'bold');
     const heading = title ? `<h2 dir="auto"${css}>${escapeHtml(title)}</h2>` : '';
-    return { css: '', html: `<section data-section="${id}" id="${id}" data-live-empty>`
-      + `<div data-block="live-empty">${heading}<p>${EMPTY_READER_COPY}</p></div></section>` };
+    return { css: '', html: null, id, heading };
   }
   const scope = `${PAGE} > [data-agility-at="${at}"]`;
   const padding = sectionPadding(section);
@@ -165,10 +164,12 @@ export function renderPageShape(page, options) {
     const placed = ownItems(options, 'slots', parts.length).map(slotOf);
     const mark = `data-agility-page="${escapeHtml(id)}"`;
     const html = LANDMARKS.map((slot) => {
-      const drawn = parts.filter((_, at) => placed[at] === slot).map((part) => part.html).join('\n');
+      const group = parts.filter((_, at) => placed[at] === slot);
+      const empty = slot === 'main' && !group.some(part => part.html);
+      const drawn = group.map((part, i) =>
+        part.html ?? emptySection(empty && i === 0, part.id, part.heading)).join('\n');
       if (slot !== 'main') return drawn && `<${slot} ${mark} data-agility-part="${slot}">\n${drawn}\n</${slot}>`;
-      const body = drawn
-        || `<section data-live-empty><div data-block="live-empty"><p>${EMPTY_READER_COPY}</p></div></section>`;
+      const body = drawn || emptySection(true);
       return `<main ${mark}${draft ? ' data-draft' : ''}>\n${body}\n</main>`;
     }).filter(Boolean).join('\n');
     // A style element ends at the first `</`: escaped, no stylesheet can close it, whatever it holds.
