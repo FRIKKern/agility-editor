@@ -145,6 +145,29 @@ test('the page is drawn again while an address is written under the text: it sta
   deepEqual(me.drawn(), [`a:${LONG.slice(45, 53)}`]);
 });
 
+test('others’ steps while an address is written: the line and the marked words go along', async (t) => {
+  const me = await beside(t, LONG);
+  await me.open(45, 53);
+  await me.mod('k');
+  const marks = () => /** @type {any} */ (document.querySelector('[data-slot=agility-chosen-words]'));
+  const places = () => [me.line().style.top, marks().style.top, marks().firstChild.style.top];
+  const before = places();
+  equal(before[0], '213px');
+  me.field().value = 'example.org/b';
+  ok(me.editor.apply({ op: 'insert-after', afterId: 'h1', block: { id: 'x1', type: 'paragraph', text: 'Theirs.' } },
+    'Theirs'));
+  await later();
+  deepEqual(places(), ['413px', '400px', before[2]], 'another block came above');
+  // A whole line of 40 letters before the author's own.
+  const words = `The boat goes out at nine each morning. ${LONG}`;
+  ok(me.editor.apply({ op: 'patch-block', id: 'p1', set: { text: words } }, 'Theirs'));
+  await later();
+  deepEqual(places(), ['433px', '400px', `${parseFloat(before[2]) + 20}px`], 'other words came before them');
+  deepEqual([document.activeElement, me.field().value], [me.field(), 'example.org/b']);
+  await me.address('example.org/book');
+  deepEqual(me.drawn(), [`a:${LONG.slice(45, 53)}`]);
+});
+
 test('after a no the same words with another mark are sent, and not taken for what was refused', async (t) => {
   const me = await writing(t, MIXED(), { app: true });
   await me.open(0, 3);

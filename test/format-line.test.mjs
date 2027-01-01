@@ -4,7 +4,7 @@ import { JSDOM } from 'jsdom';
 import { formatLine } from '../src/canvas/format-line.js';
 import { blockDrawing } from '../src/chrome/block-drawings.js';
 
-function open(t, width = 1024) {
+function open(t, width = 1024, canvas = false) {
   const { window: w } = new JSDOM('<main><div data-block-id="a"><p tabindex="0"></p></div></main><button></button>');
   t.after(() => w.close());
   w.innerWidth = width;
@@ -13,6 +13,11 @@ function open(t, width = 1024) {
   let listener, y = 90, row = 40;
   box.getBoundingClientRect = () => new w.DOMRect(100, y, 600, 100);
   box.parentNode.getBoundingClientRect = box.getBoundingClientRect;
+  if (canvas) {
+    const page = doc.querySelector('main');
+    page.dataset.slot = 'agility-canvas';
+    page.getBoundingClientRect = () => new w.DOMRect(0, 0, width, 768);
+  }
   box.focus();
   const change = why => listener?.(why);
   const stop = formatLine({ doc, box: () => box, range: () => selection, state: () => state,
@@ -34,8 +39,10 @@ function open(t, width = 1024) {
   const key = (key, options) => doc.activeElement.dispatchEvent(
     new w.KeyboardEvent('keydown', { key, cancelable: true, bubbles: true, ...options }));
   const scroll = top => { y = top; doc.dispatchEvent(new w.Event('scroll')); };
+  /** Another block comes above this one. */
+  const draw = top => { y = top; box.parentNode.before(doc.createElement('div')); };
   const wrap = top => { row = top; w.dispatchEvent(new w.Event('resize')); };
-  return { w, doc, box, lines, selection, state, line, visible, change, calls, key, scroll, wrap, stop, subscribed: () => !!listener };
+  return { w, doc, box, lines, selection, state, line, visible, change, calls, key, scroll, wrap, draw, stop, subscribed: () => !!listener };
 }
 
 test('the selection settles before the line follows it, and dismissal lasts until a new selection', t => {
@@ -247,6 +254,35 @@ test('retyping a link never turns Save into Remove, and an empty Add cannot remo
   x.key('Enter');
   ok(!x.calls.includes(''));
   equal(x.doc.activeElement, input);
+});
+
+test('the page is drawn again with nothing scrolled: the line and the marked words go where the words are', async t => {
+  const x = open(t, 1024, true), later = () => new Promise(done => { setTimeout(done); });
+  x.lines.push([170, 0, 530]);
+  x.change('select');
+  equal(x.line().style.top, '83px');
+  x.draw(150);
+  await later();
+  equal(x.line().style.top, '143px');
+  x.change('ask-link');
+  const marks = () => x.doc.querySelector('[data-slot=agility-chosen-words]');
+  equal(marks().style.top, '150px');
+  x.draw(190);
+  await later();
+  deepEqual([marks().style.top, x.line().style.top], ['190px', '183px']);
+  equal(x.doc.activeElement.localName, 'input');
+  // Others' words before the chosen ones, in the same text.
+  x.lines[0] = [200, 20, 60];
+  x.change('renew');
+  const { left, top, width } = marks().firstChild.style;
+  deepEqual([left, top, width, x.line().style.top], ['100px', '20px', '60px', '203px']);
+  equal(x.doc.activeElement.localName, 'input');
+  x.key('Escape');
+  x.change('type');
+  x.change('renew');
+  x.draw(90);
+  await later();
+  equal(x.visible(), false, 'what was put away stays away');
 });
 
 test('after a reflow the line follows the selection to its new row, and never leaves the window', t => {
