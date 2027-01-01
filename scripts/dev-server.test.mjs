@@ -6,8 +6,9 @@ import { test } from 'node:test';
 import clean from '../judge/mutations/clean/snapshot.json' with { type: 'json' };
 import { useChrome } from '../test-support/chrome-env.mjs';
 import { devTestServer } from '../test-support/dev-test-server.mjs';
-import { judgeLivePage } from './dev.mjs';
+import { judgeLivePage, startDevServer } from './dev.mjs';
 import { PARTS } from './lib/barkui-parts.mjs';
+import { resolveAsset } from './lib/barkui-serve.mjs';
 import { NO_BROWSER_MARKERS } from './lib/no-browser.mjs';
 
 const server = devTestServer();
@@ -66,6 +67,26 @@ test('HTTP serves the editor, assets and script-free live page', async () => {
     const fixed = await readHtml(`/live?frame=${frame}`);
     match(fixed, new RegExp(`--agility-cols:${cols}\\b`));
     doesNotMatch(fixed, /@container \(width/);
+  }
+});
+
+test('Chrome keeps the editor\'s files only in a CI test, and never the page or the draft', async (t) => {
+  const before = process.env.AGILITY_KEEP_FILES;
+  t.after(() => {
+    if (before === undefined) delete process.env.AGILITY_KEEP_FILES; else process.env.AGILITY_KEEP_FILES = before;
+  });
+  const file = '/src/element/bp-agility.js';
+  const own = (/** @type {any} */ assets, /** @type {string} */ path) => resolveAsset(assets, path);
+  const ways = /** @type {[string, typeof resolveAsset | undefined, string][]} */ ([['1', undefined, 'max-age=3600'],
+    ['1', own, 'no-store'], ['', undefined, 'no-store']]);
+  for (const [keep, readAsset, expected] of ways) {
+    process.env.AGILITY_KEEP_FILES = keep;
+    const { url, close } = await startDevServer(0, undefined, readAsset);
+    try {
+      const sent = async (/** @type {string} */ path) => (await fetch(new URL(path, url))).headers.get('cache-control');
+      equal(await sent(file), expected);
+      for (const path of ['/', '/live', '/api/draft']) equal(await sent(path), 'no-store', path);
+    } finally { await close(); }
   }
 });
 

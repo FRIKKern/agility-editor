@@ -23,6 +23,7 @@ function merged() {
     runs: [{ id: 7, run_number: 7, status: 'completed', conclusion: 'success', html_url: URL,
       updated_at: '2026-12-23T11:00:00Z',
       referenced_workflows: [{ path: `${RUN}@m1`, ref: 'refs/pull/5/merge', sha: 'm1' }] }],
+    last: [{ conclusion: 'success' }],
     jobs, more: 0, tested: { tree: { sha: 't1' }, parents: [{ sha: 'c0' }, { sha: 'h1' }] },
     asked: /** @type {string[]} */ ([]),
   };
@@ -32,6 +33,9 @@ function merged() {
     if (path.startsWith('actions/workflows/pr.yml/runs?')) return { workflow_runs: world.runs };
     if (path.startsWith('actions/runs/7/jobs?')) return { jobs, total_count: jobs.length + world.more };
     if (path === 'git/commits/m1') return world.tested;
+    if (path.startsWith('actions/workflows/main.yml/runs?event=push&head_sha=c0&')) {
+      return { workflow_runs: world.last };
+    }
     throw new Error(`${path} answered 404`);
   };
   return { world, ask: () => lean({ ...world.main, get, now: NOW }) };
@@ -41,6 +45,12 @@ test('main leans on the green run that tested the same tree, and says which', as
   const { world, ask } = merged();
   assert.deepEqual(await ask(), { run: URL });
   assert.match(world.asked[1], /event=pull_request&head_sha=h1&/);
+});
+
+test('main leans also after a red commit, as long as that commit was run', async () => {
+  const { world, ask } = merged();
+  world.last[0].conclusion = 'failure';
+  assert.deepEqual(await ask(), { run: URL });
 });
 
 /** @type {Record<string, [(world: ReturnType<typeof merged>['world']) => void, RegExp]>} */
@@ -87,6 +97,8 @@ const DOUBTS = {
     /did not pass: gate$/],
   'a job that was skipped': [(w) => { w.jobs[3].conclusion = 'skipped'; }, /did not pass/],
   'a gate that is not green': [(w) => { w.jobs[w.jobs.length - 1].conclusion = 'failure'; }, /did not pass: gate/],
+  'a commit that main skipped': [(w) => { w.last[0].conclusion = 'cancelled'; }, /c0, was not run on main/],
+  'a commit that has no run on main': [(w) => { w.last = []; }, /c0, was not run on main/],
   'jobs that were not all read': [(w) => { w.more = 1; }, /more jobs than were read/],
 };
 for (const [what, [spoil, why]] of Object.entries(DOUBTS)) {

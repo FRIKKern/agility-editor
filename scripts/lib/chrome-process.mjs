@@ -50,10 +50,12 @@ async function waitForGroup(pid, stopMs) {
   return true;
 }
 
-/** Stop the browser and its workers, including when the group leader has already exited. @param {number} pid */
-export async function stopChrome(pid, { stopMs = 5000 } = {}) {
+/** Stop the browser and its workers, including when the group leader has already exited. On GitHub's Linux machines a
+ * headless Chrome that is asked to go was still there after 5 s, each of 20 times (#1415), and was then killed: so on
+ * Linux it is not waited for. What it would have written is thrown away with its profile. @param {number} pid */
+export async function stopChrome(pid, { stopMs = 5000, askMs = process.platform === 'linux' ? 0 : stopMs } = {}) {
   if (!validPid(pid)) throw new Error(`invalid Chrome process ID: ${pid}`);
-  if (!send(-pid, 'SIGTERM') || await waitForGroup(pid, stopMs)) return;
+  if (!send(-pid, 'SIGTERM') || await waitForGroup(pid, askMs)) return;
   if (!send(-pid, 'SIGKILL', true) || await waitForGroup(pid, stopMs)) return;
   if (!groupMembers(pid).length) return;
   throw new Error(`Chrome process group ${pid} did not exit`);

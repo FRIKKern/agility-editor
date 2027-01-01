@@ -87,6 +87,9 @@ function safeFile(base, rel) {
   return existsSync(target) ? target : null;
 }
 
+/** The files do not change while a test runs, so its Chrome asks for each of them once. */
+const KEPT = { 'cache-control': 'max-age=3600' };
+
 /** Starts a loopback HTTP server serving the editor page, src/, and @barkpark/barkui assets. */
 export async function startServer() {
   const { html, boot, pkgDirs } = loadBarkuiManifest();
@@ -98,7 +101,7 @@ export async function startServer() {
       return;
     }
     if (pathname === '/barkui/boot.js') {
-      res.writeHead(200, { 'content-type': MIME['.js'] });
+      res.writeHead(200, { 'content-type': MIME['.js'], ...KEPT });
       res.end(boot);
       return;
     }
@@ -110,7 +113,7 @@ export async function startServer() {
       }
     } else if (pathname.startsWith('/barkui/')) file = safeFile(BARKUI, pathname.slice(7));
     if (!file) { res.writeHead(404); res.end('Not found'); return; }
-    res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
+    res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream', ...KEPT });
     res.end(readFileSync(file));
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', () => r(undefined)));
