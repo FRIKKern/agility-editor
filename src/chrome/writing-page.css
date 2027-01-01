@@ -16,7 +16,6 @@
     & :is([data-slot=button], [data-slot=popover-trigger], [role=radio]) { font-weight: 400; }
   }
   &[data-under] .top:not(:has([data-hang])) { border-block-end-color: var(--ui-border); }
-  /* said-hang.js */
   & [data-slot=agility-said] {
     position: relative;
     flex-basis: 0 !important;
@@ -35,7 +34,7 @@
       pointer-events: none;
     }
     &[data-hang] {
-      @media (width >= 1660px) { inset-inline-end: 22rem; } /* panel */
+      @media (width >= 1660px) { inset-inline-end: 22rem; }
       padding-block-end: 0.5rem;
       background: var(--ui-background) !important;
       pointer-events: auto;
@@ -69,7 +68,7 @@
     &[data-disabled] {
       background: var(--bark-button-bg);
       color: var(--ui-muted-foreground);
-      /* 0015: full ink after a failed save. Check page never blinks. */
+      /* 0015 */
       :is(#check, :root:has(#draft-error:not(:empty, [data-saving]))) & { color: var(--ui-foreground); }
       @media (forced-colors: active) { color: GrayText !important; }
     }
@@ -112,14 +111,17 @@
   }
   & .inspector {
     border-color: var(--ui-border);
-    /* Two columns and a gap, then Apply. */
     &[data-open] [data-block-type=figure]:not([hidden]):has(> ui-field:not([hidden]) [name=src]) {
       flex: 1 1 31rem;
       & ~ [data-slot=agility-block-actions]:not(:has([aria-label="Delete block"], p:not([hidden]))) {
         flex: none; align-self: flex-end;
       }
     }
-    &[data-line] { padding-inline: var(--edge); }
+    &[data-line] {
+      padding-inline: var(--edge);
+      & :is(ui-field-label, ui-field-description) { line-height: round(up, 1.25em, 1px); }
+      & [data-slot=agility-place-disclosure]:not([hidden]) + div { margin-block-end: var(--layout-room, 0px); }
+    }
     @media (width >= 1660px) {
       &:not([data-line]) { top: var(--sheet-top); max-height: calc(100dvh - var(--sheet-top)); }
     }
@@ -138,7 +140,6 @@
   }
 }
 
-/* Wide, Compact and View */
 :root[data-sheet] [data-slot=agility-bar] {
   --bar-line: transparent;
   pointer-events: var(--press, auto);

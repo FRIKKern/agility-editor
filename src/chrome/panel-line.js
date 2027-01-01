@@ -60,6 +60,7 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say, ke
   details.setDisabled(false);
   const line = doc.createElement('div');
   line.dataset.slot = 'agility-line-actions';
+  line.style.marginInlineEnd = 'max(-1 * var(--word, 0px), -1 * var(--edge, 0px))';
   line.append(details.host);
   panel.append(line);
   const shape = markForm(panel, [name, line, ...hint ? [hint] : []]);
@@ -104,7 +105,8 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say, ke
     // Two rows: the name's parts are parts of the line themselves, and so is Details.
     const two = !column && narrow.matches;
     /** @type {HTMLElement} */ (aside).style.setProperty('--line', two && !title?.hidden ? TALL : '');
-    Object.assign(/** @type {HTMLElement} */ (panel).style, { flexWrap: two && !shown ? 'wrap' : '' });
+    Object.assign(/** @type {HTMLElement} */ (panel).style, { flexWrap: two && !shown ? 'wrap' : '',
+      columnGap: two && !shown ? '0.5rem' : '' });
     Object.assign(line.style, { flexWrap: two ? 'wrap' : '', gap: two ? '0.5rem' : '' });
     details.slot.style.marginInlineStart = two ? 'auto' : '';
     if (title) Object.assign(title.style, { flex: two ? '1 1 100%' : '', lineHeight: two ? NAME : '' });

@@ -179,8 +179,7 @@ for (const width of [390, 1280]) {
         }
         await select('h1');
         await focus(LEVEL);
-        // A heading's Link target and its suggestion come between Level and Apply, which keeps its stop, dimmed. Then
-        // the order drawn: on a phone Layout, Apply and Delete block are in the form, over the line.
+        // After Link target and its suggestion, follow the order drawn. Apply keeps its stop, dimmed.
         const layout = BUTTON(PANEL, 'Layout'), apply = BUTTON(PANEL, 'Apply');
         const line = width === 390 ? [layout, apply] : [apply, `${PANEL} [data-slot=agility-panel-add] button`,
           BUTTON(PANEL, 'Move up'), BUTTON(PANEL, 'Move down'), DETAILS, layout];
