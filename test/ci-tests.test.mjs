@@ -212,7 +212,7 @@ test('where the tests near a change can not be told, a draft runs everything, an
     [['src/a.js', 'src/alone.js'], /no test reaches src\/alone\.js/],
     [['src/a.js', 'data/new.yaml'], /no test reaches data\/new\.yaml/],
     [['package-lock.json'], /under every test/], [['starters/next/package.json'], /under every test/],
-    [['.github/workflows/run.yml'], /under every test/], [['scripts/ci-list.mjs'], /under every test/],
+    [['.github/workflows/run.yml'], /under every test/],
     [['app/[id]/route.js'], /can't be looked for/], [['src/a b.test.mjs'], /can't be looked for/],
     [[], /no changed file/],
   ];
@@ -225,8 +225,19 @@ test('where the tests near a change can not be told, a draft runs everything, an
   assert.equal(nearParts(['package-lock.json'], JOBS), null);
 });
 
-test('in this repository a change finds its own test, in at most two jobs', () => {
+test('a draft that changes how the tests are dealt or run gets their own tests, and no part of a full run', () => {
+  for (const file of ['ci-tests.mjs', 'ci-list.mjs', 'ci-near.mjs', 'ci-times.json', 'ci-waits.json']) {
+    const { parts, own } = nearParts([`scripts/${file}`], JOBS) ?? { parts: [], own: null };
+    assert.ok(parts.flat().includes('test/ci-tests.test.mjs'), file);
+    assert.deepEqual(own, [], file);
+  }
+});
+
+test('in this repository a change finds its own test, in at most six short jobs', () => {
   assert.ok(nearParts(['test/ci-tests.test.mjs'], JOBS)?.parts.flat().includes('test/ci-tests.test.mjs'));
   const { parts } = nearParts(['src/canvas/row-flow.js'], JOBS) ?? { parts: [] };
-  assert.ok(parts.flat().includes('src/canvas/row-flow.test.mjs') && parts.length <= 2);
+  assert.ok(parts.flat().includes('src/canvas/row-flow.test.mjs') && parts.length <= 6);
+  // No job is much longer than its share, if it is not one long file that makes it so.
+  const times = readTimes(), long = (/** @type {string[]} */ part) => Math.max(...part.map((file) => times[file] ?? 1));
+  for (const part of parts) assert.ok(wall(part, times) < Math.max(200, long(part) + 5), part.join(' '));
 });
