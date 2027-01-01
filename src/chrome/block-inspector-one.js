@@ -29,9 +29,9 @@ export function shownIn(draft, source, own, value) {
   return { stored, base, keeps: editable(draft) && own !== undefined && inputWords(draft.key, own) !== base };
 }
 
-/** Whether a field can write in `block` as it is now. @param {any} block @param {string} key */
-export const takes = (block, key) => !wordsLocked(block, key) && !(key === 'src' && boundField(block))
-  && !boundSlots(block, [slotKey(block, key)]).size;
+/** Whether a field can write in `block` now. @param {any} block @param {string} key @param {object} [values] */
+export const takes = (block, key, values) => !wordsLocked(block, key) && !(key === 'src' && boundField(block))
+  && !boundSlots(block, [slotKey(block, key)], values).size;
 
 /** Whether the form is closed over what `node` is in, and only the line is seen. @param {Element} node */
 export const inClosedLine = (node) => Boolean(node.closest('[data-line]:not([data-open])'));

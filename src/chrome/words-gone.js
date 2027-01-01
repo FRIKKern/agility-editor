@@ -46,14 +46,15 @@ export function wordsGone(editor, panel, { finish, letGo, giveBack, forget, type
     const text = (/** @type {unknown} */ block) => JSON.stringify(block);
     const lost = letGo((id, kept) => {
       const block = now().get(id), last = text(block);
-      if (!block || !fits(kept, block) || (was && text(was.get(id)) !== last)) return true;
+      if (!block || !fits(kept, block, editor.values) || (was && text(was.get(id)) !== last)) return true;
       kept.seen = last;
       return false;
     });
     for (const kept of lost) eras.set(kept, said.page());
     const back = step ? giveBack((kept) => {
       const block = now().get(kept.block.id);
-      return !!block && eras.get(kept) === said.page() && [kept.seen, text(kept.block)].includes(text(block));
+      return !!block && eras.get(kept) === said.page() && [kept.seen, text(kept.block)].includes(text(block))
+        && fits(kept, block, editor.values);
     }) : [];
     // Named once: by the panel, which knows when they are back. This may be the first look since they were refused.
     for (const kept of [...lost, ...back]) said.back(refusedAs(kept.block.id, kept.values.get('text')));

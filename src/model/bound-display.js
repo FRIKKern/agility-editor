@@ -131,13 +131,17 @@ const VALUE = '\u0000value';
  * mode's target (a link's `href`, a text's `text`) is the binding's whether or not a value or fallback fills it yet;
  * the slots a no-value placeholder fills (an action's `label`) are the binding's while it has none. A slot it drops is
  * shown by no surface but stays the block's. An editor locks these, so it never keeps a second table of bound slots.
- * @param {BindingBlock} block @param {string[]} slots @returns {Set<string>}
+ * @param {BindingBlock} block @param {string[]} slots
+ * @param {DocValues | null} [doc] A section patch has no document (null). It writes stored words, never a placeholder.
+ * @returns {Set<string>}
  */
-export function boundSlots(block, slots) {
+export function boundSlots(block, slots, doc = {}) {
   if (!boundField(block)) return new Set();
   const probed = { ...block, ...Object.fromEntries(slots.map((slot) => [slot, PROBE])) };
   const valued = { ...probed, binding: { ...probed.binding, fallback: VALUE } };
-  const shown = /** @type {Record<string, unknown>[]} */ ([displayBlock(probed), displayBlock(valued)]);
+  const shown = /** @type {Record<string, unknown>[]} */ ([displayBlock(valued)]);
+  const link = probed.type === 'action' && (probed.binding.mode ?? 'link') === 'link';
+  if (!link || doc !== null) shown.push(displayBlock(probed, link ? doc : undefined));
   return new Set(slots.filter((slot) => shown.some((each) => typeof each[slot] === 'string' && each[slot] !== PROBE)));
 }
 
