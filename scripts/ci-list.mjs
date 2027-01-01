@@ -13,25 +13,26 @@ const PARTS = 13;
 const CHECKS = 'checks';
 export const JOBS = [
   // Who owns the author's words while the page saves, loads, undoes or changes size: red when a case is wrong that is
-  // not listed in test-support/text-owner-today, or passes and is still listed.
-  {
-    name: 'who owns the words',
-    run: 'AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known',
+  // not listed in test-support/text-owner-today, or passes and is still listed. Every second case in each job.
+  ...[1, 2].map((part) => ({
+    name: `who owns the words ${part} of 2`,
+    run: `AGILITY_EVIDENCE_DIR=evidence node scripts/text-owner.mjs --known --part ${part}/2`,
     minutes: 15,
-    place: 15,
-  },
+    place: 13 + part,
+  })),
   // agility may hold 16 GitHub-hosted jobs at once, main included. So each job has one of sixteen places, and a place
   // runs one job at a time, whichever run it belongs to (the concurrency group in pr.yml and main.yml). plan and gate,
   // some seconds each, have none, and a pull request into a branch with older workflow files runs beside the sixteen.
-  // No two long jobs share a place: not two parts of the tests, `who owns the words` or the Fluid law. The four short
-  // ones, about a minute or less each, have one together. Move a job when a place gets much longer than the others:
-  // when runs wait, the longest place sets the time for all of them.
+  // No two long jobs share a place: not two parts of the tests, the halves of `who owns the words` or the Fluid law.
+  // The four short ones, about a minute or less each, share places with the two halves, which are the shortest of the
+  // long ones. Move a job when a place gets much longer than the others: when runs wait, the longest place sets the
+  // time for all of them.
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run).
   {
     name: CHECKS,
     run: 's=0; node scripts/check.mjs || s=1; npx --no-install tsc -p jsconfig.json || s=1; exit $s',
     minutes: 5,
-    place: 14,
+    place: 15,
   },
   // The test files in thirteen parts of about equal length (scripts/ci-tests.mjs), some 7 minutes each.
   ...Array.from({ length: PARTS }, (_, i) => ({
@@ -40,8 +41,8 @@ export const JOBS = [
     minutes: 15,
     place: i + 1,
   })),
-  { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5, place: 14 },
-  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5, place: 14 },
+  { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5, place: 15 },
+  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5, place: 15 },
   { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15, place: 16 },
   // M4.3: next build and astro build of both starters against a stand-in Barkpark on 127.0.0.1, pages, redirects,
   // the sitemap, a drafts preview and both refusals (scripts/m4-starters-build.mjs). Pure Node, no browser.
