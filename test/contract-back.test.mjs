@@ -20,7 +20,7 @@ async function paragraph(t) {
   await quiet();
   const button = (/** @type {string} */ label) => /** @type {HTMLElement} */ (
     host.querySelector(`ui-button[aria-label="${label}"] [data-slot=button]`));
-  return { host, editor, button,
+  return { app, host, editor, button,
     contract: async (/** @type {string | null} */ now) => {
       if (now === null) editor.removeAttribute('contract');
       else editor.setAttribute('contract', now);
@@ -161,3 +161,68 @@ test('a new field begun for the chosen block keeps its name when the contract co
   await contract('0.2');
   stands();
 });
+
+async function layout(t) {
+  const p = await paragraph(t);
+  p.editor.frame = 'compact';
+  await quiet();
+  p.button('Layout').click();
+  const span = number(p.host, 'colSpan');
+  return { ...p, span, write() {
+    span.focus();
+    span.value = '6';
+    span.dispatchEvent(new view.Event('input', { bubbles: true }));
+  } };
+}
+
+for (const name of ['doc-id', 'dataset']) {
+  const change = editor => {
+    if (name === 'doc-id') editor.docId = 'other';
+    else editor.setAttribute(name, 'other');
+  };
+
+  for (const back of ['0.2', '0.1']) {
+    test(`a span typed after changing ${name} stays for Apply layout under ${back}`, async t => {
+      const { editor, app, span, write, contract, button } = await layout(t);
+      editor.accept = () => ({ rev: '5', field_revs: {} });
+      change(editor);
+      await quiet();
+      write();
+      if (back === '0.1') await contract('9.9');
+      await contract(back);
+      const apply = button('Apply layout');
+      deepEqual([span.value, app.unsaved, apply.hasAttribute('data-disabled')], ['6', true, false]);
+      apply.click();
+      await quiet();
+      deepEqual(editor.section.layout.frames.compact.places.p1.area, [3, 1, 6, 7]);
+    });
+  }
+
+  test(`a field name typed after changing ${name} stays when the contract comes back`, async t => {
+    const { editor, type, contract } = await paragraph(t);
+    change(editor);
+    await quiet();
+    const stands = type('Field name');
+    await contract('9.9');
+    await contract('0.1');
+    stands();
+  });
+}
+
+for (const next of ['doc-id', 'section']) {
+  test(`changing the ${next} leaves the old number and field name behind`, async t => {
+    const { editor, host, type, write, app } = await layout(t);
+    type('Field name');
+    write();
+    ok(app.unsaved);
+    if (next === 'doc-id') editor.docId = 'other';
+    else {
+      editor.section = structuredClone(editor.section);
+      editor.focusBlock('p1');
+    }
+    await quiet();
+    const field = host.querySelector('input[aria-label="Field name"]');
+    deepEqual([number(host, 'colSpan').value, field.value, app.unsaved], ['8', '', false]);
+    deepEqual(editor.section.layout.frames.compact.places.p1.area, [3, 1, 6, 9]);
+  });
+}
