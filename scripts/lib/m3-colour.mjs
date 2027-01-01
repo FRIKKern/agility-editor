@@ -33,10 +33,16 @@ export function ratio(ink, bg, label) {
 }
 
 // Passed to paint as source. Read OKLab at full opacity so the canvas does not quantize faint ink.
-export function paintColours(view, cornerPaint) {
-  const ctx = view.document.createElement('canvas').getContext('2d');
+export function paintColours(view, cornerPaint, remember = false) {
+  const ctx = view.document.createElement('canvas').getContext('2d', { willReadFrequently: remember });
+  const known = new Map(), grounds = new Map();
   const srgb = colour => {
     if (!colour?.startsWith('oklab(')) return colour;
+    if (!remember) return read(colour);
+    if (!known.has(colour)) known.set(colour, read(colour));
+    return known.get(colour);
+  };
+  const read = colour => {
     const [opaque, alpha] = colour.slice(0, -1).split(/\s*\/\s*/);
     ctx.fillStyle = opaque + ')';
     ctx.fillRect(0, 0, 1, 1);
@@ -45,6 +51,11 @@ export function paintColours(view, cornerPaint) {
       : 'rgba(' + [r, g, b, alpha].join(', ') + ')';
   };
   const background = (el) => {
+    if (!remember) return ground(el);
+    if (!grounds.has(el)) grounds.set(el, ground(el));
+    return grounds.get(el);
+  };
+  const ground = (el) => {
     const layers = [];
     let solid = false;
     for (let p = el; p; p = p.parentElement) {

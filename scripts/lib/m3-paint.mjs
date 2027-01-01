@@ -1,6 +1,6 @@
 // All runs on the loaded page, including small print, labels, field values and disabled controls.
 // BarkUI buttons use a fill or a border. A segmented control has an inset selection edge.
-import { ok, rejects } from 'node:assert/strict';
+import { deepEqual, ok, rejects } from 'node:assert/strict';
 import { ring } from './m3-focus.mjs';
 export { ring };
 import { law } from './m3-accessibility.mjs';
@@ -17,13 +17,13 @@ export function cornerPaint(style) {
 }
 
 /** Serialized into the inspected page. @param {Window & typeof globalThis} view */
-function paint(view, selector, cornerPaint, paintColours) {
+function paint(view, selector, cornerPaint, paintColours, remember) {
   const doc = view.document, root = doc.querySelector(selector);
   const css = (el) => view.getComputedStyle(el);
   const clear = 'rgba(0, 0, 0, 0)';
   const visible = (el) => el.getClientRects().length && css(el).visibility === 'visible'
     && el.checkVisibility({ opacityProperty: true });
-  const { background, border, shadow, srgb } = paintColours(view, cornerPaint);
+  const { background, border, shadow, srgb } = paintColours(view, cornerPaint, remember);
   // Words (writing-page.css), and off with no save failed (docs/decisions/0015).
   const PLACE = ':root[data-sheet] :is(.top, .inspector, [data-slot=agility-bar])';
   const IN = '[data-slot=popover-content] *';
@@ -144,13 +144,16 @@ function paint(view, selector, cornerPaint, paintColours) {
   return { text, boundary, inline, historyText, historyEdges };
 }
 
+let turn = false;
 export async function readPaint(tab, selector) {
   // Let the page's own transitions complete before reading the settled state.
   await tab.evaluate(`document.body.offsetHeight;
     Promise.allSettled(document.getAnimations().filter(a => a instanceof CSSTransition)
     .map(a => a.finished)).then(() => true)`);
-  const inspect = `(${paint})(window, ${JSON.stringify(selector)}, ${cornerPaint}, ${paintColours})`;
-  const { text, boundary, inline, historyText, historyEdges } = await tab.evaluate(inspect);
+  const inspect = (remember) => `/*paint ${remember}*/(${paint})(window, ${JSON.stringify(selector)}, ${cornerPaint}, ${paintColours}, ${remember})`;
+  const first = (turn = !turn), one = await tab.evaluate(inspect(first)), other = await tab.evaluate(inspect(!first));
+  deepEqual(one, other, 'the two ways read the same');
+  const { text, boundary, inline, historyText, historyEdges } = one;
   ok(text.length && boundary.length, 'no visible text or boundaries in ' + selector);
   if (selector === 'body') {
     // On a phone the top is Undo and Redo alone while a text is open.

@@ -166,6 +166,22 @@ export function checkPage(key) {
   test('A11Y-1 on the published reader and editor, ' + key, { timeout: 480000 }, t => measure(t, key));
 }
 
+/** Where the time goes, by what Chrome is asked. */
+function timed(tab) {
+  const spent = {}, began = performance.now();
+  const wrap = (name, run) => async (...args) => {
+    const at = performance.now();
+    try { return await run(...args); } finally {
+      const all = (spent[name(args[0])] ??= [0, 0]);
+      all[0]++; all[1] += performance.now() - at;
+    }
+  };
+  return { ...tab, send: wrap(String, tab.send), key: tab.key && wrap(() => 'key', tab.key),
+    evaluate: wrap((what) => 'eval ' + String(what).replace(/\s+/g, ' ').slice(0, 60), tab.evaluate),
+    told: () => 'WHERE ' + Math.round(performance.now() - began) + ' ms: ' + Object.entries(spent)
+      .sort((a, b) => b[1][1] - a[1][1]).slice(0, 16).map(([what, [n, ms]]) => `${n} x ${what} = ${Math.round(ms)}`).join(' | ') };
+}
+
 async function measure(t, key) {
   ok(findChrome(), 'A11Y-1 requires Chrome');
   const sections = corpus();
@@ -193,7 +209,7 @@ async function measure(t, key) {
     record.views.push(view);
     for (const surface of ['reader', 'editor']) {
       const at = [key, width, scheme, surface].join(' ');
-      const tab = { ...await openTab(port), port };
+      const tab = timed({ ...await openTab(port), port });
       try {
         const row = surface === 'reader' ? await reader(tab, live, section.blocks, width, scheme)
           : await editor(tab, server.url, rev, section.blocks, width, scheme);
@@ -212,7 +228,7 @@ async function measure(t, key) {
       } catch (error) {
         console.error(at, error.stack);
         failures.push(at + ': ' + error.message);
-      } finally { await tab.close(); }
+      } finally { t.diagnostic(at + ' ' + tab.told()); await tab.close(); }
     }
   }
   if (record.views.every((v) => v.reader && v.editor)) {
