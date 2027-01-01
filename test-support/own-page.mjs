@@ -37,19 +37,18 @@ const SHEET = { id: 'writing-page', mount({ doc, editor }) { mountWritingPage(do
 /** The row at the top, which takes Undo and Redo out of the bar, before the look as on the page itself. */
 const HEADER = { id: 'header', mount: (/** @type {any} */ ctx) => { mountHeader(ctx); } };
 
-/** @param {any} start @param {object} more @param {() => string} has the version the page on the screen has taken */
-function server(start, more, has) {
+/** @param {any} start @param {object} more */
+function server(start, more) {
+  let written;
   const waiting = /** @type {(() => void)[]} */ ([]);
   const s = { page: /** @type {any} */ ({ section: structuredClone(start), fields: [], values: {}, rev: '1',
     start: true, ...more }), how: /** @type {How} */ (''), hold: false, asked: /** @type {string[]} */ ([]),
-  /** The page as this author last had it on the server, whoever has changed it since. A newer version that was only
-   * read, as after a refused Reset, is not theirs until their page has taken it. */
-  mine: /** @type {any} */ (null),
+  /** Last confirmed write or load. A conflict read can confirm our own write, never adopt theirs. */
+  mine: /** @type {any} */ (null), loadRequest: 0,
   waiting: () => waiting.length,
   /** Lets one answer come: the oldest, or the one with this number. */
   async answer(/** @type {How} */ how = '', at = 0) {
     s.how = how; waiting.splice(at, 1)[0]?.(); await settled(); s.how = '';
-    if (has() === s.page.rev) s.mine = s.page;
   },
   async settle() { await settled(); while (waiting.length) await s.answer(); },
   /** Somebody else stores this in the first block. */ theirs(/** @type {string} */ words) {
@@ -58,7 +57,7 @@ function server(start, more, has) {
     s.page = { ...s.page, section, start: false, fresh: false, rev: String(Number(s.page.rev) + 1) };
   } };
   const answer = async (/** @type {string} */ path, /** @type {any} */ init) => {
-    s.asked.push(`${init?.method ?? 'GET'} ${path}`);
+    const request = s.asked.push(`${init?.method ?? 'GET'} ${path}`);
     if (s.hold) await new Promise((done) => { waiting.push(() => done(undefined)); });
     const { how } = s, sent = init?.body ? JSON.parse(init.body) : undefined;
     if (how === 'before') throw new TypeError('Failed to fetch');
@@ -71,12 +70,13 @@ function server(start, more, has) {
       const rev = String(Number(s.page.rev) + 1);
       s.page = path === '/api/reset' ? { section: structuredClone(start), fields: [], values: {}, rev, start: true }
         : { section: sent.section, fields: sent.fields ?? [], values: sent.values ?? {}, rev };
-      s.mine = s.page;
+      written = s.page;
     }
     if (how === 'twice') return Response.json({ error: 'changed' }, { status: 409 });
     if (how === 'after') throw new TypeError('Failed to fetch');
     if (how === 'reason') return Response.json({ error: 'It went wrong.' }, { status: 500 });
     if (how === 'cut') return new Response('{"section":', { headers: { 'content-type': 'application/json' } });
+    if (!s.mine || request === s.loadRequest || written === s.page) s.mine = s.page;
     return Response.json(s.page);
   };
   return Object.assign(s, { fetch: answer });
@@ -89,7 +89,7 @@ function server(start, more, has) {
  * at the top, where Undo and Redo then are */
 export async function ownPage(t, start = initialPage().sections[0], more = {},
   { again = false, touch = false, sheet = false, header = false } = {}) {
-  const s = server(start, more, () => editor.rev);
+  const s = server(start, more);
   t.mock.method(globalThis, 'fetch', s.fetch);
   view.sessionStorage.clear();
   if (!again) view.localStorage.clear();
@@ -123,7 +123,6 @@ export async function ownPage(t, start = initialPage().sections[0], more = {},
     ...sheet ? [SHEET] : []]));
   mountPage(document, editor);
   await settled();
-  s.mine = s.page;
   s.hold = true;
   const byId = (/** @type {string} */ id) => /** @type {any} */ (document.getElementById(id));
   const at = () => /** @type {any} */ (document.activeElement ?? document.body);

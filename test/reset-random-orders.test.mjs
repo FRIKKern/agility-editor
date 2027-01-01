@@ -152,7 +152,11 @@ async function run(t, seed) {
       if (!await p.press(p.byId('load-newer'))) return;
       // Nothing is asked when nothing is unsaved: the page is then the author's last stored one.
       if (!p.question()) for (const each of inPage()) given.add(each);
-      if (await answer('load')) sent = 'load';
+      if (await answer('load')) {
+        sent = 'load';
+        // This held GET is an explicit Load. A conflict check may also read the newer page.
+        s.loadRequest = s.asked.length;
+      }
     },
     async retry() { await p.press(p.byId('retry-save')); },
     async theirs() { if (roll() < 0.3) s.theirs(`Theirs ${count}`); },
@@ -192,4 +196,8 @@ test(`${RUNS} random orders: every word is accounted for, and the page says only
   let words = 0;
   for (let seed = FROM; seed < FROM + RUNS; seed++) await t.test(`seed ${seed}`, async (t) => { words += await run(t, seed); });
   t.diagnostic(`${words} words`);
+});
+
+test('a lost save answer, another writer and a refused Reset still require a warning', async (t) => {
+  await run(t, 502800);
 });
