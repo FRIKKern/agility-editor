@@ -2,19 +2,21 @@ import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { JSDOM } from 'jsdom';
 import { formatLine } from '../src/canvas/format-line.js';
+import { blockDrawing } from '../src/chrome/block-drawings.js';
 
 function open(t, width = 1024) {
   const { window: w } = new JSDOM('<main><div data-block-id="a"><p tabindex="0"></p></div></main><button></button>');
   t.after(() => w.close());
   w.innerWidth = width;
   const doc = w.document, box = doc.querySelector('p'), calls = [];
-  const selection = [4, 8], state = { bold: false, italic: true, href: '', mixedLink: false };
+  const lines = [], selection = [4, 8], state = { bold: false, italic: true, href: '', mixedLink: false };
   let listener, y = 90, row = 40;
   box.getBoundingClientRect = () => new w.DOMRect(100, y, 600, 100);
   box.parentNode.getBoundingClientRect = box.getBoundingClientRect;
   box.focus();
   const change = why => listener?.(why);
   const stop = formatLine({ doc, box: () => box, range: () => selection, state: () => state,
+    lines: () => lines.map(([left, top, width]) => new w.DOMRect(left, y + top, width, 20)),
     rect: () => selection[0] === selection[1] ? null : new w.DOMRect(170, y + row, 60, 20),
     toggle(kind) { calls.push(kind); state[kind] = !state[kind]; change('mark'); },
     focus() { box.focus(); calls.push([...selection]); },
@@ -33,7 +35,7 @@ function open(t, width = 1024) {
     new w.KeyboardEvent('keydown', { key, cancelable: true, bubbles: true, ...options }));
   const scroll = top => { y = top; doc.dispatchEvent(new w.Event('scroll')); };
   const wrap = top => { row = top; w.dispatchEvent(new w.Event('resize')); };
-  return { w, doc, box, selection, state, line, visible, change, calls, key, scroll, wrap, stop, subscribed: () => !!listener };
+  return { w, doc, box, lines, selection, state, line, visible, change, calls, key, scroll, wrap, stop, subscribed: () => !!listener };
 }
 
 test('the selection settles before the line follows it, and dismissal lasts until a new selection', t => {
@@ -190,6 +192,44 @@ test('two rows may lie over a picture under the text, never over words', t => {
   x.scroll(90);
   equal(x.line().style.width, '150px', 'one row');
   equal(x.line().style.top, '123px');
+});
+
+test('the link sign is the whole chain that stands by Action in + Block', t => {
+  const x = open(t);
+  x.change('select');
+  const drawn = svg => [...svg.querySelectorAll('path')].map(p => [p.getAttribute('d'), p.getAttribute('transform')]);
+  deepEqual(drawn(x.line().querySelector('svg')), drawn(blockDrawing(x.doc, 'action')));
+});
+
+test('the words stay marked while their address is written, outside the text, and no longer', t => {
+  const x = open(t), marks = () => x.doc.querySelector('[data-slot=agility-chosen-words]');
+  const places = () => [marks().style.top, ...[...marks().children].map(({ style }) =>
+    [style.left, style.top, style.width].join(' '))];
+  x.lines.push([170, 0, 530], [100, 20, 60]);
+  x.change('select');
+  equal(marks(), null, 'the browser marks them itself');
+  const gone = [
+    () => x.key('Escape'),
+    () => {
+      x.doc.activeElement.value = 'farm.example';
+      x.doc.activeElement.dispatchEvent(new x.w.Event('input'));
+      x.key('Enter');
+    },
+    () => x.doc.body.dispatchEvent(new x.w.MouseEvent('pointerdown', { bubbles: true })),
+    () => x.change('close'),
+  ];
+  for (const go of gone) {
+    x.change('ask-link');
+    x.scroll(90);
+    equal(x.doc.activeElement.localName, 'input');
+    deepEqual(places(), ['90px', '70px 0px 530px', '0px 20px 60px']);
+    x.scroll(50);
+    equal(places()[0], '50px', 'they follow the page');
+    equal(x.box.contains(marks()) || x.box.parentNode.contains(marks()), false);
+    deepEqual([marks().textContent, marks().getAttribute('aria-hidden')], ['', 'true']);
+    go();
+    equal(marks(), null);
+  }
 });
 
 test('retyping a link never turns Save into Remove, and an empty Add cannot remove mixed links', t => {

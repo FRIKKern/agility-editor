@@ -1,5 +1,7 @@
 import { completeAddress } from '../core/web-address.js';
+import { chosenWords } from './chosen-words.js';
 import { beside, selectedLine } from './format-place.js';
+import { linkSign } from './link-sign.js';
 
 /** @typedef {{ doc: Document, box(): HTMLElement, rect(): DOMRect | null, range(): [number, number],
  * state(): { bold: boolean, italic: boolean, href: string, mixedLink: boolean },
@@ -15,24 +17,6 @@ const TWO_ROWS = { flexDirection: 'column', alignItems: 'stretch', height: '67px
 const PRESS = 'display:grid;place-items:center;height:32px;min-height:32px;min-width:24px;'
   + 'box-sizing:border-box;padding:0;border:0;background:none;color:inherit;cursor:pointer;'
   + 'border-radius:calc(1.5 * var(--ui-spacing));clip-path:none;outline-offset:-3px;font-size:1rem;';
-
-// Action in + Block (chrome/block-drawings.js). The canvas cannot import the chrome layer.
-/** @param {Document} doc */
-function sign(doc) {
-  const ns = 'http://www.w3.org/2000/svg', svg = doc.createElementNS(ns, 'svg'), path = doc.createElementNS(ns, 'path');
-  svg.setAttribute('viewBox', '0 0 16 16');
-  svg.setAttribute('width', '16');
-  svg.setAttribute('height', '16');
-  svg.setAttribute('aria-hidden', 'true');
-  path.setAttribute('d', 'M6.75 5.25H4.75A2.75 2.75 0 0 0 4.75 10.75H6.75M9.25 5.25H11.25'
-    + 'A2.75 2.75 0 0 0 11.25 5.25H9.25M5.5 8H10.5');
-  path.setAttribute('transform', 'rotate(-45 8 8)');
-  path.setAttribute('fill', 'none');
-  path.setAttribute('stroke', 'currentColor');
-  path.setAttribute('stroke-width', '1.5');
-  svg.append(path);
-  return svg;
-}
 
 /** @param {Formats} formats */
 export function formatLine(formats) {
@@ -69,6 +53,7 @@ export function formatLine(formats) {
   reason.hidden = true;
   line.append(bar, row, reason);
 
+  const chosen = chosenWords(doc);
   let asking = false, removing = false, original = '', active = false, dragging = false, offset = 0, released;
   /** The author has just left the address, and the next Escape leaves the buttons. Else it ends the text, as ever. */
   let left = false;
@@ -81,7 +66,7 @@ export function formatLine(formats) {
     const key = 'BIK'[i];
     button.setAttribute('aria-keyshortcuts', 'Control+' + key + ' Meta+' + key);
     button.style.cssText = PRESS + 'width:32px';
-    if (i === 2) button.append(sign(doc));
+    if (i === 2) button.append(linkSign(doc));
     else {
       button.textContent = key;
       if (i) button.style.fontStyle = 'italic';
@@ -109,11 +94,13 @@ export function formatLine(formats) {
 
   function hide() {
     active = asking = false;
+    chosen.clear();
     line.hidden = reason.hidden = true;
   }
 
   function place() {
     if (!active) return;
+    chosen.follow(formats.box());
     const box = formats.box(), middle = box.getBoundingClientRect().top + offset;
     let room = beside(box, middle, 34 + reason.offsetHeight);
     // In a narrow margin the address has the whole width, where the buttons stood, and its own button is under it.
@@ -174,11 +161,13 @@ export function formatLine(formats) {
       if (active) place();
       else show();
     }
-    if (asking) { input.focus(); input.select(); }
+    if (asking) { mark(); input.focus(); input.select(); }
   }
+  function mark() { chosen.mark(formats.box(), formats.lines?.() ?? [formats.rect()]); }
 
   function back() {
     asking = false;
+    chosen.clear();
     reason.hidden = true;
     formats.focus();
     show();
@@ -251,6 +240,7 @@ export function formatLine(formats) {
   function reflow() {
     if (active && !asking && !line.contains(doc.activeElement)) show();
     else place();
+    if (asking) mark();
   }
   view.addEventListener('resize', reflow, opts);
   const resize = view.ResizeObserver && new view.ResizeObserver(reflow);
@@ -274,6 +264,7 @@ export function formatLine(formats) {
   function dispose() {
     if (stop.signal.aborted) return;
     active = false;
+    chosen.clear();
     resize?.disconnect();
     stop.abort();
     off();

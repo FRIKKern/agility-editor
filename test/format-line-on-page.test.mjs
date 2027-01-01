@@ -52,7 +52,11 @@ test('on a real paragraph the line puts on a mark and a link, and the same words
   await me.press('Link');
   equal(document.activeElement, me.field());
   ok(me.box(), 'the text is open while the address is written');
+  const marks = () => document.querySelector('[data-slot=agility-chosen-words]');
+  equal(marks()?.children.length, 1, 'the words are still marked');
+  ok(!me.canvas.contains(marks()));
   await me.address('example.org/book');
+  equal(marks(), null);
   equal(document.activeElement, me.box());
   deepEqual(me.place().slice(1), [45, 53]);
   const words = LONG.slice(45, 53);

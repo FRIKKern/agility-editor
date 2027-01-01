@@ -22,6 +22,7 @@ async function measure(window, long, theme) {
   const last = rows.at(-1), right = box.getBoundingClientRect().right;
   let change = (why) => { throw new Error('No subscription'); };
   const stop = window.mountLine({ doc, box: () => box, rect: () => range.getBoundingClientRect(),
+    lines: () => rows,
     range: () => [0, box.textContent.length], state: () => ({ bold: true, italic: false, mixedLink: false, href: '' }),
     focus: () => box.focus(), onChange(fn) { change = fn; return () => {}; } });
   try {
@@ -54,7 +55,12 @@ async function measure(window, long, theme) {
     const roved = doc.activeElement === buttons[1];
     change('ask-link');
     const input = line.querySelector('input'), field = line.getBoundingClientRect();
-    return { lines: rows.length, margin: innerWidth - right, size, tabs, roved, over: over || hits(),
+    // The chosen words, as they are marked while the address has the focus.
+    const marked = [...doc.querySelectorAll('[data-slot=agility-chosen-words] > div')]
+      .map(each => each.getBoundingClientRect());
+    return { marked: marked.length === rows.length && marked.every((each, i) => Math.abs(each.left - rows[i].left) < 1
+        && Math.abs(each.top - rows[i].top) < 1 && Math.abs(each.width - rows[i].width) < 1),
+      lines: rows.length, margin: innerWidth - right, size, tabs, roved, over: over || hits(),
       field: [field.width, field.height, innerWidth - field.right, input.offsetWidth, doc.activeElement.localName],
       x: bar.left - right, y: bar.top + 17 - (last.top + last.height / 2), height: bar.height,
       // In the narrow margin at 800 px the address has a row of its own, over its button.
@@ -83,7 +89,7 @@ test('the line and its address leave long and short article text clear, light an
         for (const theme of ['light', 'dark']) for (const long of [false, true]) {
           const result = await evaluate(`(${measure})(window, ${long}, '${theme}')`);
           const name = JSON.stringify({ width, open, theme, long, ...result });
-          ok(!result.missing && !result.over && result.address && result.roved, name);
+          ok(!result.missing && !result.over && result.address && result.roved && result.marked, name);
           equal(result.lines > 1, long, name);
           equal(result.height, 34, name);
           ok(Math.abs(result.x - 20) < 1 && Math.abs(result.y) < 1, name);
