@@ -1,8 +1,8 @@
-import { planReplaceAll, searchBlocks } from '../core/doc-search.js';
+import { planReplaceAll } from '../core/doc-search.js';
 import { readAll } from '../core/doc-search-read.js';
 import { OpRefused } from '../ops/place.js';
 import { createChromeButton } from './button.js';
-import { readerBlocks, readerHits, replacesShown } from './find-words.js';
+import { readerBlocks, readerHits, shownReplacement } from './find-words.js';
 
 const MARKUP = `
 <section data-slot="agility-find-replace" aria-label="Find and replace">
@@ -31,30 +31,32 @@ const MARKUP = `
 /** @param {SearchDoc} source @param {string} query @param {string} value
  * @param {ReturnType<typeof readerHits>} hits */
 function planLocalReplace(source, query, value, hits) {
-  const matches = searchBlocks(source, query);
   const doc = 'section' in source ? source : { section: source, doc: {}, schema: { type: 'section', fields: [] } };
   const original = new Map();
   for (const field of doc.schema.fields) {
     if (!original.has(field.name)) original.set(field.name, field);
   }
   const fields = doc.schema.fields.map((field) => ({ ...field, readonly: true }));
-  // A string field keeps the same search and fallback rules as a missing schema field.
-  for (const name of new Set(matches.map(({ fieldKey }) => fieldKey))) {
-    if (!original.has(name)) fields.push({ name, type: 'string', title: name, readonly: true });
+  // Only matching blocks can receive patches. Their nested blocks have no separate destination.
+  const blocks = Array.from(hits.values(), ({ block: { blocks, ...local } }) => local);
+  for (const name of new Set(blocks.map(block => block.binding?.field))) {
+    if (name !== undefined && !original.has(name)) fields.push({ name, type: 'string', title: name, readonly: true });
   }
-  const view = { ...doc, schema: { ...doc.schema, fields } };
+  const view = { ...doc, section: { blocks }, schema: { ...doc.schema, fields } };
   const plan = planReplaceAll(view, query, value);
   const isReadonly = ({ fieldKey }) => {
     const field = original.get(fieldKey);
     return field?.readonly === true || field?.readOnly === true;
   };
-  const skipped = plan.skippedReadonly.filter(hit => hits.has(hit.blockId));
-  const counts = new Map();
-  for (const { blockId } of matches) counts.set(blockId, (counts.get(blockId) ?? 0) + 1);
   const local = plan.ok ? plan.batch.ops.filter(op => op.op === 'patch-block') : [];
-  const patches = local.filter(op => counts.get(op.id) === hits.get(op.id)?.spans.length
-    && replacesShown(source, op, hits, value));
-  const covered = new Set(patches.map(op => op.id));
+  const patches = [], covered = new Set();
+  for (const op of local) {
+    const result = shownReplacement(source, op, hits.get(op.id), value);
+    if (result) patches.push(result.op);
+    if (result?.complete) covered.add(op.id);
+  }
+  const skipped = plan.skippedReadonly.filter(hit => !covered.has(hit.blockId)
+    && hits.get(hit.blockId)?.spans.some(span => span.match !== value));
   for (const hit of skipped) covered.add(hit.blockId);
   return {
     patches,

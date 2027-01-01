@@ -149,7 +149,7 @@ test('finds and selects blocks in read-only mode', () => {
   const ui = mount();
   const section = { blocks: [
     { id: 'title', type: 'heading', heading: 'Trail trail', label: ' <Map> ' },
-    { id: 'group', type: 'group', blocks: [{ id: 'nested', type: 'figure', src: '/a', caption: 'Trail marker' }] },
+    { id: 'group', type: 'group', blocks: [{ id: 'nested', type: 'figure', alt: 'Trail marker' }] },
   ] };
   ui.sync({ section, readOnly: true, selectedIds: ['title'] });
   ui.edit('find', 'TRAIL');

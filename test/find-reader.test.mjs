@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { renderPageShape } from '../src/canvas/page-render.js';
 import { createFindReplacePanel } from '../src/chrome/find-replace.js';
+import { createController } from '../src/element/controller.js';
 import { createM1Page } from '../src/model/m1-page.js';
 import { TYPE_CONTRACTS } from '../src/model/type-contracts.js';
 
@@ -138,4 +139,97 @@ test('a hidden stored match cannot stand in for a visible cell with the same wor
   ui.panel.querySelector('[data-slot=button]').click();
   assert.deepEqual(ui.writes, []);
   assert.match(ui.panel.querySelector('[aria-live]').textContent, /cannot be replaced/);
+});
+
+test('Find selects picture descriptions and one Undo restores both', t => {
+  const blocks = ['image', 'figure'].map(type => ({ id: type, type, src: '/a.jpg', alt: 'Rose' }));
+  const section = { ...createM1Page(), blocks };
+  for (const frame of Object.values(section.layout.frames)) frame.places = {};
+  const idle = () => {};
+  const editor = createController({ getFrame: () => 'wide', isReadOnly: () => false, onRender: idle,
+    onSyncChrome: idle, onSyncSelection: idle, onFocusSelected: idle, onEmit: idle });
+  editor.setSection(section);
+  const ui = open(t, { section });
+  assert.deepEqual(ui.find('Rose'), ['2 matches', 'image', 'figure']);
+  ui.edit('replace', 'Fern');
+  ui.panel.querySelector('[data-slot=button]').click();
+  assert.equal(editor.apply(ui.writes[0], 'Replace all'), true);
+  assert.deepEqual(editor.section.blocks, blocks.map(b => ({ ...b, alt: 'Fern' })));
+  editor.undo();
+  assert.deepEqual(editor.section.blocks, blocks);
+});
+
+test('nested descriptions count once, including a refused picture, without exposing the source', t => {
+  const alt = 'Rose & "<bud>"';
+  const blocks = ['columns', 'steps', 'tabs'].map(type => ({ id: type, type, [type]: [{ title: 'Day',
+    label: 'Day', blocks: [{ type: 'figure', src: '/secret.jpg', alt },
+      { type: 'image', src: 'javascript:secret', alt }] }] }));
+  const ui = open(t, { section: { blocks } });
+  assert.deepEqual(ui.find(alt), ['6 matches', 'columns', 'steps', 'tabs']);
+  assert.deepEqual(ui.find('secret'), ['No matches']);
+});
+
+test('Find includes the name read before an address without counting the address twice', t => {
+  const href = 'https://garden.example';
+  const ui = open(t, { section: { blocks: [{ id: 'go', type: 'action', text: href, href, label: 'Rose' }] } });
+  assert.deepEqual(ui.find('Rose'), ['1 match', 'go']);
+  assert.deepEqual(ui.find('garden'), ['1 match', 'go']);
+});
+
+test('Find includes a table name read aloud, but leaves out a missing picture on a page', t => {
+  const tail = ' Summer'.repeat(10) + ' Fares';
+  const ui = open(t, { section: { ...createM1Page(), blocks: [
+    { id: 't', type: 'table', caption: 'Fares' + tail, rows: [['Coins']] },
+    { id: 'p', type: 'image', alt: 'Fares' },
+  ] } });
+  assert.deepEqual(ui.find('Fares'), ['1 match', 't']);
+  ui.edit('replace', 'Tolls');
+  ui.panel.querySelector('[data-slot=button]').click();
+  assert.equal(ui.writes[0][0].patch.caption, 'Tolls' + tail);
+});
+
+for (const readonly of [true, false]) test('a matching bound address leaves its label editable, readonly=' + readonly, t => {
+  const action = { id: 'go', type: 'action', label: 'Rose', binding: { field: 'url', mode: 'link' } };
+  const ui = open(t, { doc: { section: { blocks: [action] }, doc: { url: '/rose' },
+    schema: { fields: [{ name: 'url', type: 'url', readonly }] } } });
+  ui.edit('replace', 'Fern');
+  assert.deepEqual(ui.find('Rose'), ['1 match', 'go']);
+  ui.panel.querySelector('[data-slot=button]').click();
+  assert.deepEqual(ui.writes, [[{ op: 'patch-block', id: 'go', patch: { label: 'Fern' } }]]);
+  assert.equal(ui.panel.querySelector('[aria-live]').textContent, '1 match.');
+});
+
+test('Replace all writes the visible words and leaves matching labels alone, even inside an item', t => {
+  const ui = open(t, { section: { blocks: [
+    { id: 'p', type: 'paragraph', text: 'Rose garden', label: 'Rose' },
+    { id: 'l', type: 'list', items: [{ text: 'Rose', label: 'Rose' }] },
+  ] } });
+  ui.edit('replace', 'Fern');
+  assert.deepEqual(ui.find('Rose'), ['2 matches', 'p', 'l']);
+  ui.panel.querySelector('[data-slot=button]').click();
+  assert.deepEqual(ui.writes, [[
+    { op: 'patch-block', id: 'p', patch: { text: 'Fern garden' } },
+    { op: 'patch-block', id: 'l', patch: { items: [{ text: 'Fern', label: 'Rose' }] } },
+  ]]);
+});
+
+test('a card title can still change when the same words in its action cannot', t => {
+  const action = { href: '/garden', label: 'Rose' };
+  const ui = open(t, { section: { blocks: [
+    { id: 'c', type: 'card', slots: { title: 'ROSE', action } },
+  ] } });
+  ui.edit('replace', 'Fern');
+  assert.deepEqual(ui.find('Rose'), ['2 matches', 'c']);
+  ui.panel.querySelector('[data-slot=button]').click();
+  assert.deepEqual(ui.writes, [[{ op: 'patch-block', id: 'c', patch: { slots: { title: 'Fern', action } } }]]);
+  assert.equal(ui.panel.querySelector('[aria-live]').textContent, '2 matches. Some matches cannot be replaced.');
+});
+
+test('removing a word still works when the list trims the space after it', t => {
+  const ui = open(t, { section: { blocks: [
+    { id: 'l', type: 'list', items: ['Rose bed', 'Rose bush'] },
+  ] } });
+  assert.deepEqual(ui.find('Rose'), ['2 matches', 'l']);
+  ui.panel.querySelector('[data-slot=button]').click();
+  assert.deepEqual(ui.writes, [[{ op: 'patch-block', id: 'l', patch: { items: [' bed', ' bush'] } }]]);
 });
