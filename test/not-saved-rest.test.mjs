@@ -3,7 +3,6 @@
 // who looks at the page sees it each time, and the line that says so is true.
 import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { portableParagraph } from '@agility/editor';
 import { putSaid } from '../src/chrome/said-place.js';
 import { initialPage } from '../test-support/field-flow-service.mjs';
 import { later, quiet, slow, view } from '../test-support/slow-app.mjs';
@@ -225,7 +224,9 @@ for (const first of [true, false]) {
       await me.type('!');
     }
     equal(me.line(), first ? SAID : '');
-    const content = portableParagraph([{ text: 'Theirs', italic: true }]);
+    // Code: italic can be written here since decision 0018.
+    const content = { blocks: [{ type: 'paragraph',
+      content: [{ type: 'text', text: 'Theirs', marks: [{ type: 'code' }] }] }] };
     // An app that is asked can't take `paragraph-content` (field-step.js).
     ok(me.editor.apply([{ op: 'remove-block', id: 'p1' },
       { op: 'insert-after', afterId: 'h1', block: { id: 'p1', type: 'paragraph', content } }], 'Changed'));

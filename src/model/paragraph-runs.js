@@ -33,7 +33,7 @@ export function paragraphRuns(value, reading) {
   const content = ownList(block.content);
   if (block.type !== 'paragraph' || content.length !== content.items.length) return;
   // If the plain reader takes other words first, keep that fallback when a mark is skipped.
-  let other = block.heading != null || block.text != null || isList(block.blocks), skipped = false;
+  let other = block.heading != null || block.text != null || isList(block.blocks), skipped = false, heavy = false;
   /** @type {Run[]} */ const runs = [];
   for (let i = 0; i < content.length; i++) {
     const item = ownRecord(content.items[i]);
@@ -43,7 +43,10 @@ export function paragraphRuns(value, reading) {
     /** @type {Run} */ const run = { text };
     for (let j = 0; j < marks.length; j++) {
       const { type, href, ...link } = ownRecord(marks.items[j]);
-      if (type === 'bold' || type === 'strong') run.bold = type;
+      if (type === 'bold' || type === 'strong') {
+        run.bold = type;
+        heavy = true;
+      }
       else if (type === 'italic') run.italic = true;
       else if (type === 'link' && safeActionUrl(href)) {
         run.href = safeActionUrl(href);
@@ -53,7 +56,9 @@ export function paragraphRuns(value, reading) {
     }
     runs.push(run);
   }
-  if (skipped) {
+  // A reader took no bold before, and all that held for such a paragraph still does.
+  if (heavy && other) return;
+  if (skipped || (heavy && reading?.readOnly)) {
     if (other || !runs.some(isMarked)) return;
     // Before the join below: words over a reader's limit are refused, not joined.
     reading.checkPlain?.();
