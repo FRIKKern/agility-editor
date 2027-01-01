@@ -6,6 +6,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { JOBS } from './ci-list.mjs';
+import { get } from './ci-places.mjs';
 
 const DAY = 24 * 3600_000;
 // A change to how CI runs is always run on main too, or by the next commit's run when its own was skipped (below).
@@ -60,14 +61,8 @@ export async function lean({ repo, commit, parent, before, tree, changed, get, n
 }
 
 if (process.argv[1]?.endsWith('ci-lean.mjs')) {
-  const { GITHUB_REPOSITORY: repo, GITHUB_SHA: commit, GITHUB_API_URL: api, GITHUB_OUTPUT, BEFORE } = process.env;
+  const { GITHUB_REPOSITORY: repo, GITHUB_SHA: commit, GITHUB_OUTPUT, BEFORE } = process.env;
   const git = (/** @type {string[]} */ ...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
-  const get = async (/** @type {string} */ path) => {
-    const answer = await fetch(`${api}/repos/${repo}/${path}`, { signal: AbortSignal.timeout(20_000),
-      headers: { authorization: `Bearer ${process.env.GH_TOKEN}`, accept: 'application/vnd.github+json' } });
-    if (!answer.ok) throw new Error(`${path} answered ${answer.status}`);
-    return answer.json();
-  };
   let found;
   try {
     found = await lean({ repo, commit, before: BEFORE, get, parent: git('rev-parse', 'HEAD^1'),
