@@ -10,7 +10,7 @@ import { storedWords } from '../model/word-keys.js';
 import { boxText, slice } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
 import { sayCancelled, sayForm } from './fields-said.js';
-import { formBoxes, formButtonKeys } from './paragraph-boxes.js';
+import { formBoxes, formUndoKeys } from './paragraph-boxes.js';
 import { locked, LOCKED } from './save-lock.js';
 
 export { composing } from './paragraph-boxes.js';
@@ -173,6 +173,7 @@ export function formParts(editor, label) {
   const doc = editor.ownerDocument, form = doc.createElement('div');
   form.setAttribute('role', 'group');
   form.setAttribute('aria-label', 'Edit paragraph');
+  formUndoKeys(editor, form);
   form.style.cssText = 'display:grid;gap:.35rem;min-width:0;position:relative;z-index:1';
   const { input, link } = formBoxes(doc, label);
   form.append(/** @type {HTMLElement} */ (input.parentElement));
@@ -182,7 +183,6 @@ export function formParts(editor, label) {
   const button = (/** @type {string} */ name, /** @type {() => void} */ action) => {
     const item = createChromeButton(doc, name, action, true);
     item.setDisabled(false);
-    formButtonKeys(editor, item.host);
     return item.host;
   };
   return { form, input, link, note, button };

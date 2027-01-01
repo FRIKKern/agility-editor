@@ -3,10 +3,11 @@ import { COMPOSING, markComposing } from '../canvas/composing.js';
 import { barPress } from './lent-undo.js';
 import { mountUndoKeys } from './undo-keys.js';
 
-/** Only on the buttons. Both boxes keep their own Undo and Redo.
- * @param {Element} editor @param {HTMLElement} button */
-export function formButtonKeys(editor, button) {
-  mountUndoKeys(button, () => barPress(editor)?.('undo', true), () => barPress(editor)?.('redo', true));
+/** Undo and Redo on the form's buttons, as the bar takes them. Both boxes keep their own. Without a bar the keys are
+ * left to the app. @param {Element} editor @param {HTMLElement} form */
+export function formUndoKeys(editor, form) {
+  mountUndoKeys(form, () => barPress(editor)?.('undo', true), () => barPress(editor)?.('redo', true),
+    () => Boolean(barPress(editor)));
 }
 
 const MARKUP = '<ui-textarea aria-label="Paragraph text"><textarea data-slot="textarea"></textarea></ui-textarea>'
