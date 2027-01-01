@@ -23,9 +23,10 @@ export const JOBS = [
   // agility may hold 16 GitHub-hosted jobs at once, main included. So each job has one of sixteen places, and a place
   // runs one job at a time, whichever run it belongs to (the concurrency group in pr.yml and main.yml). plan and gate,
   // some seconds each, have none, and a pull request into a branch with older workflow files runs beside the sixteen.
-  // No two long jobs share a place: not two parts of the tests, `who owns the words` or the Fluid law. The four short
-  // ones, about a minute or less each, are with the Fluid law, the shortest of the long. Move a job when a place gets
-  // much longer than the others.
+  // No two long jobs share a place: not two parts of the tests, `who owns the words` or the Fluid law. Of the four
+  // short ones, about a minute or less each, two are with the Fluid law and two with the parts of the tests that were
+  // shortest in four runs on 1 January. Move a job when a place gets much longer than the others: when runs wait, the
+  // longest place sets the time for all of them.
   // Under that cap fewer, longer jobs finish sooner, so checks and typecheck share one job (both always run).
   {
     name: CHECKS,
@@ -41,7 +42,7 @@ export const JOBS = [
     place: i + 1,
   })),
   { name: 'M2.1 trace replay', run: 'node --test scripts/m2-traces.mjs', minutes: 5, place: 16 },
-  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5, place: 16 },
+  { name: 'M2.3 standalone captures', run: 'node --test scripts/m2-captures.mjs', minutes: 5, place: 11 },
   { name: 'Fluid section box law', run: 'node --test scripts/dev-m2-fluid.mjs', minutes: 15, place: 16 },
   // M4.3: next build and astro build of both starters against a stand-in Barkpark on 127.0.0.1, pages, redirects,
   // the sitemap, a drafts preview and both refusals (scripts/m4-starters-build.mjs). Pure Node, no browser.
@@ -51,7 +52,7 @@ export const JOBS = [
       + ' && npm --prefix starters/astro ci --ignore-scripts --no-audit --no-fund'
       + ' && node scripts/m4-starters-build.mjs',
     minutes: 10,
-    place: 16,
+    place: 5,
   },
 ];
 // Paths whose change needs the browser judge on a PR (the judge arrives in a later PR; until then nothing runs it).
