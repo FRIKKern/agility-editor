@@ -144,6 +144,17 @@ test('search finds the field words in an inner list, and Replace leaves them', (
   equal(plain(page(list())).includes('Stored'), false);
 });
 
+test('search passes over a list in Columns that show another field', () => {
+  const schema = { type: 'document', fields: ['food', 'place'].map(name => (
+    { ...fields[0], name, type: /** @type {const} */ ('string') })) };
+  const doc = { food: 'Peach', place: 'Garden' };
+  const shown = { section: page(column(list('Pear'))), schema, doc };
+  deepEqual(searchBlocks(shown, 'Peach').map(hit => hit.fieldKey), ['food']);
+  const section = page({ ...column(list('Pear')), binding: { field: 'place', mode: 'text' } });
+  doesNotMatch(web(section, doc), /Peach/);
+  for (const word of ['Peach', 'Pear', 'Stored']) deepEqual(searchBlocks({ section, schema, doc }, word), []);
+});
+
 test('an outer edit, undo, redo and copy keep the inner list as it was', t => {
   const section = page(inside(list('Pear'))), saved = structuredClone(section);
   const view = inspector(t);
