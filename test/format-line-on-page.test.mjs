@@ -145,6 +145,20 @@ test('the page is drawn again while an address is written under the text: it sta
   deepEqual(me.drawn(), [`a:${LONG.slice(45, 53)}`]);
 });
 
+for (const name of ['Bold', 'Italic', 'Link']) {
+  test(`plain words that get their first mark, ${name}, keep what the page knows of their frame`, async (t) => {
+    const me = await beside(t, LONG);
+    await me.open(45, 53);
+    // Opened by a press: no frame (writing-page.js). The page can't tell that of a box a key in the line brought.
+    me.box().dataset.by = 'press';
+    await me.press(name);
+    if (name === 'Link') await me.address('example.org/book');
+    equal(me.box().localName, 'div');
+    equal(me.box().dataset.by, 'press');
+    deepEqual(me.place().slice(1), [45, 53]);
+  });
+}
+
 test('others’ steps while an address is written: the line and the marked words go along', async (t) => {
   const me = await beside(t, LONG);
   await me.open(45, 53);

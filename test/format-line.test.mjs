@@ -108,7 +108,7 @@ test('the address replaces the buttons, keeps refusals as text and saves or remo
   const action = () => x.line().querySelector('[data-slot=button]');
   const edit = text => { field().value = text; field().dispatchEvent(new x.w.Event('input', { bubbles: true })); };
   equal(field(), x.doc.activeElement);
-  equal(field().placeholder, 'Paste or type a link');
+  equal(field().placeholder, 'Paste a link', 'it is whole at 800 px too');
   ok(field().getAttribute('aria-label'));
   equal(action().textContent, 'Add');
   equal(x.line().style.left, '720px');
@@ -134,6 +134,24 @@ test('the address replaces the buttons, keeps refusals as text and saves or remo
   action().click();
   deepEqual(x.calls.slice(-2), ['', [4, 8]]);
   equal(x.doc.activeElement, x.box);
+});
+
+test('the address is one box, framed as a whole while it is written, and a button in it by itself', t => {
+  for (const [width, air] of [[1024, '0px 12px'], [870, '0px 8px']]) {
+    const x = open(t, width);
+    x.change('ask-link');
+    const input = x.doc.activeElement, row = input.closest('[data-slot=agility-format-line] > div');
+    const save = row.querySelector('[data-slot=button]');
+    equal(row.style.outline, '2px solid var(--ui-ring-border)');
+    deepEqual([input.style.boxShadow, input.style.outline, input.style.clipPath], ['none', 'none', 'none']);
+    deepEqual([input.style.padding, save.style.padding], [air, air]);
+    ok(row.contains(save));
+    save.focus();
+    equal(row.style.outline, 'none');
+    deepEqual([save.style.boxShadow, save.style.outline], ['', ''], 'BarkUI frames the button');
+    input.focus();
+    equal(row.style.outline, '2px solid var(--ui-ring-border)');
+  }
 });
 
 test('Escape cancels an address, then dismisses the buttons, without ending the text', t => {

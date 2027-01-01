@@ -103,6 +103,34 @@ test('the words stand in the same place open and closed, also when a mark turns 
   deepEqual((await me.place()).slice(1), [4, 9]);
 });
 
+test('plain words that get their first mark by key from the line have no frame, as before', OPTIONS, async (t) => {
+  const me = await open(t);
+  const frame = () => me.evaluate(`(() => { const box = document.querySelector('[data-slot=agility-text]');
+    const { outlineColor, outlineStyle, boxShadow } = getComputedStyle(box);
+    return [document.activeElement === box, outlineColor, outlineStyle, boxShadow]; })()`);
+  const enter = () => me.press('Enter', 'Enter', 0, '\r');
+  await me.on('plain', 6);
+  await me.select(4, 9);
+  const was = await frame();
+  deepEqual([was[0], was[3]], [true, 'none']);
+  await me.mod('k');
+  await me.type('example.org/book');
+  await enter();
+  equal(await me.kind(), 'div');
+  deepEqual(await me.drawn(), ['a:water']);
+  deepEqual(await frame(), was);
+  await me.type('X');
+  deepEqual(await me.place(), ['The X comes from the harbour and is warmed by the old engine.', 5, 5]);
+  await me.press('Escape', 'Escape');
+  await until(me.kind, (kind) => kind === '');
+  await me.on('last', 6);
+  await me.select(4, 9);
+  await me.press('F10', 'F10', 1);
+  await enter();
+  deepEqual([await me.kind(), await me.drawn()], ['div', ['strong:doors']]);
+  deepEqual(await frame(), was);
+});
+
 test('Cmd/Ctrl+B and I, Undo and Redo one at a time, close and open again', OPTIONS, async (t) => {
   const me = await open(t);
   await me.on('plain', 0);

@@ -1,4 +1,4 @@
-import { equal, ok } from 'node:assert/strict';
+import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { pressWhenStill } from '../test-support/chrome-env.mjs';
 import { journeyTab } from '../test-support/journey-tab.mjs';
@@ -33,6 +33,7 @@ async function measure(window, long, theme) {
     const bar = line.getBoundingClientRect();
     const buttons = [...line.querySelectorAll('[data-slot=toolbar-button]')];
     const tabs = buttons.map(b => b.tabIndex);
+    const edge = Number(/\d+/.exec(window.getComputedStyle(line.querySelector('[role=toolbar]')).borderTopColor)[0]);
     const hits = () => {
       const r = line.getBoundingClientRect();
       return [...doc.querySelectorAll('[data-block-id]')].some(block => {
@@ -58,7 +59,14 @@ async function measure(window, long, theme) {
     // The chosen words, as they are marked while the address has the focus.
     const marked = [...doc.querySelectorAll('[data-slot=agility-chosen-words] > div')]
       .map(each => each.getBoundingClientRect());
-    return { marked: marked.length === rows.length && marked.every((each, i) => Math.abs(each.left - rows[i].left) < 1
+    // One frame round the whole address, none inside it, and room for the help in the field.
+    const style = window.getComputedStyle(input), pen = doc.createElement('canvas').getContext('2d');
+    const row = window.getComputedStyle(input.closest('[data-slot=agility-format-line] > div'));
+    const air = parseFloat(style.paddingLeft);
+    pen.font = style.font;
+    const spare = input.clientWidth - 2 * air - pen.measureText(input.placeholder).width;
+    return { edge, frame: [row.outlineStyle, row.outlineWidth, style.boxShadow, style.outlineStyle].join(' '), air, spare,
+      marked: marked.length === rows.length && marked.every((each, i) => Math.abs(each.left - rows[i].left) < 1
         && Math.abs(each.top - rows[i].top) < 1 && Math.abs(each.width - rows[i].width) < 1),
       lines: rows.length, margin: innerWidth - right, size, tabs, roved, over: over || hits(),
       field: [field.width, field.height, innerWidth - field.right, input.offsetWidth, doc.activeElement.localName],
@@ -92,6 +100,9 @@ test('the line and its address leave long and short article text clear, light an
           ok(!result.missing && !result.over && result.address && result.roved && result.marked, name);
           equal(result.lines > 1, long, name);
           equal(result.height, 34, name);
+          ok(theme === 'dark' ? result.edge >= 45 && result.edge <= 50 : result.edge === 224, name);
+          equal(result.frame, 'solid 2px none none', name);
+          ok(result.air === (width > 800 ? 12 : 8) && result.spare >= 0, name);
           ok(Math.abs(result.x - 20) < 1 && Math.abs(result.y) < 1, name);
           ok(result.tabs.join() === '0,-1,-1' && Math.min(...result.size) >= 24, name);
           if (long && theme === 'light') t.diagnostic(`${width}, details ${open}, margin ${result.margin}px`);
@@ -100,6 +111,34 @@ test('the line and its address leave long and short article text clear, light an
       }
     }
   });
+
+test('at 800 px a link that is there shows its start, and Remove its own frame', { skip: !findChrome() }, async t => {
+  const { send, evaluate, server } = await journeyTab(t, { mouse: true });
+  await send('Emulation.setDeviceMetricsOverride', { width: 800, height: 1050, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url: server.url });
+  await waiter(evaluate)(`document.readyState === 'complete' && document.querySelector('[data-block-id=p1] p')
+    && document.querySelector('bp-agility')?.readOnly === false`);
+  const seen = await evaluate(`import('/src/canvas/format-line.js').then(async ({ formatLine }) => {
+    const box = document.querySelector('[data-block-id=p1] p'), href = 'https://farm.example/diary/of/a/long/winter';
+    let change;
+    box.tabIndex = 0;
+    box.focus();
+    formatLine({ doc: document, box: () => box, rect: () => box.getBoundingClientRect(), range: () => [0, 5],
+      state: () => ({ bold: false, italic: false, mixedLink: false, href }), focus: () => box.focus(),
+      onChange(fn) { change = fn; return () => {}; } });
+    change('ask-link');
+    await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const input = document.activeElement, row = input.closest('[data-slot=agility-format-line] > div');
+    const at = [input.scrollWidth > input.clientWidth, input.scrollLeft, input.selectionStart, input.selectionEnd];
+    const remove = row.querySelector('[data-slot=button]');
+    remove.focus();
+    return { at, long: href.length, row: getComputedStyle(row).outlineStyle, words: remove.textContent,
+      button: getComputedStyle(remove).boxShadow };
+  })`);
+  deepEqual(seen.at, [true, 0, 0, seen.long]);
+  deepEqual([seen.words, seen.row], ['Remove', 'none']);
+  ok(seen.button.includes('inset'), seen.button);
+});
 
 test('on a phone Add belongs to the link field, not the block underneath', { skip: !findChrome() }, async t => {
   const tab = await journeyTab(t, { mouse: true });
