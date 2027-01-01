@@ -12,15 +12,16 @@ export const locked = (el) => el.readOnly
 /** @param {string | null} contract the host's; without one it is 0.1 */
 export const supports = (contract) => [null, '0.1', '0.2'].includes(contract);
 
-/** Follows the host's lock and its contract.
- * @param {HTMLElement & { readOnly: boolean }} el @param {() => void} lock @param {() => void} open */
-export function watchLock(el, lock, open) {
+/** Follows the host's lock, contract and choice of document.
+ * @param {HTMLElement & { readOnly: boolean }} el @param {() => void} lock @param {() => void} sync */
+export function watchLock(el, lock, sync) {
   const Observer = el.ownerDocument.defaultView?.MutationObserver;
   const watch = Observer && new Observer((changes) => {
-    if (locked(el)) lock();
-    else if (changes.some(({ attributeName, oldValue }) => attributeName === 'readonly' || !supports(oldValue))) open();
+    if (changes.some(({ attributeName }) => attributeName === 'doc-id' || attributeName === 'dataset')) sync();
+    else if (locked(el)) lock();
+    else if (changes.some(({ attributeName, oldValue }) => attributeName === 'readonly' || !supports(oldValue))) sync();
   });
-  watch?.observe(el, { attributeOldValue: true, attributeFilter: ['readonly', 'contract'] });
+  watch?.observe(el, { attributeOldValue: true, attributeFilter: ['readonly', 'contract', 'doc-id', 'dataset'] });
   return watch;
 }
 

@@ -211,7 +211,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   editor.addEventListener('bp-agility:select', sync);
   editor.addEventListener('bp-agility:ops', sync);
   const Observer = doc.defaultView?.MutationObserver;
-  const attributeFilter = ['frame', 'readonly', 'draft-saving', 'contract'];
+  const attributeFilter = ['frame', 'readonly', 'draft-saving', 'contract', 'doc-id', 'dataset'];
   if (Observer) new Observer(sync).observe(editor, { attributes: true, attributeFilter });
   sync();
   return Object.assign(sync, {
