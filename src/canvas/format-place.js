@@ -44,8 +44,21 @@ export function selectedLine(box, rect, release, drawn) {
   return rect;
 }
 
-/** @param {HTMLElement} box @param {number} middle @param {number} height */
-export function beside(box, middle, height) {
+/** Where the words in `el` stand. @param {Element} el @returns {DOMRect[]} */
+function wordsIn(el) {
+  const doc = el.ownerDocument, texts = doc.createTreeWalker(el, 4), range = doc.createRange();
+  /** @type {DOMRect[]} */ const rects = [];
+  while (texts.nextNode()) {
+    range.selectNodeContents(texts.currentNode);
+    rects.push(...range.getClientRects?.() ?? []);
+  }
+  return rects;
+}
+
+/** The room in the margin, clear of every other block, or with `over` only of their words: an address is there for a
+ * moment, and a picture under the text can be wider than it.
+ * @param {HTMLElement} box @param {number} middle @param {number} height @param {boolean} [over] */
+export function beside(box, middle, height, over = false) {
   const doc = box.ownerDocument, view = doc.defaultView;
   const block = box.closest('[data-block-id]') ?? box;
   const column = box.getBoundingClientRect(), top = middle - 17, bottom = top + height;
@@ -56,8 +69,9 @@ export function beside(box, middle, height) {
   if (canvas) right = Math.min(right, canvas.getBoundingClientRect().right);
   for (const el of doc.querySelectorAll('[data-block-id], .inspector, .top, [data-slot=agility-bar]')) {
     if (el === block || el.contains(box)) continue;
-    const r = el.getBoundingClientRect();
-    if (r.right > left && r.top < bottom && r.bottom > top) right = Math.min(right, r.left);
+    for (const r of over && el.matches('[data-block-id]') ? wordsIn(el) : [el.getBoundingClientRect()]) {
+      if (r.right > left && r.top < bottom && r.bottom > top) right = Math.min(right, r.left);
+    }
   }
   if (right - left >= 98) return { left, top, room: right - left };
 }

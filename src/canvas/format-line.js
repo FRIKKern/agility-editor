@@ -117,14 +117,16 @@ export function formatLine(formats) {
     const box = formats.box(), middle = box.getBoundingClientRect().top + offset;
     let room = beside(box, middle, 34 + reason.offsetHeight);
     // In a narrow margin the address has the whole width, where the buttons stood, and its own button is under it.
-    const rows = asking && room?.room < 240 ? beside(box, middle, 67 + reason.offsetHeight) : undefined;
+    const rows = asking && room?.room < 240 ? beside(box, middle, 67 + reason.offsetHeight, true) : undefined;
+    const across = room?.room;
     room = rows ?? room;
     if (!room && !asking) { line.hidden = true; return; }
     const home = room ? box.closest('bp-agility') ?? doc.body
       : box.closest('[data-block-id]') ?? box.parentElement;
     const focused = doc.activeElement === input;
     if (home !== line.parentElement) home.append(line);
-    const width = rows ? Math.max(98, rows.room - 12) : room && asking ? Math.min(240, room.room) : 98;
+    const width = rows ? Math.max(98, Math.min(rows.room, across) - 12)
+      : room && asking ? Math.min(240, room.room) : 98;
     line.style.cssText = room
       ? `position:fixed;z-index:2;left:${room.left}px;top:${room.top}px;width:${width}px`
       : 'position:relative;width:min(240px,100%);margin-top:8px;z-index:2';

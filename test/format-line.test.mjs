@@ -177,6 +177,21 @@ test('an adjacent block, a panel or a narrow margin leaves only the requested ad
   equal(x.doc.activeElement, x.box);
 });
 
+test('two rows may lie over a picture under the text, never over words', t => {
+  const x = open(t, 870), below = x.doc.querySelector('main').appendChild(x.doc.createElement('div'));
+  below.dataset.blockId = 'below';
+  below.textContent = 'Words';
+  below.getBoundingClientRect = () => new x.w.DOMRect(50, 160, 760, 200);
+  let words = [];
+  x.w.Range.prototype.getClientRects = () => words;
+  x.change('ask-link');
+  equal(x.line().style.width, '138px');
+  words = [new x.w.DOMRect(100, 165, 700, 20)];
+  x.scroll(90);
+  equal(x.line().style.width, '150px', 'one row');
+  equal(x.line().style.top, '123px');
+});
+
 test('retyping a link never turns Save into Remove, and an empty Add cannot remove mixed links', t => {
   const x = open(t);
   x.state.href = '/park';

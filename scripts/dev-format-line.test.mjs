@@ -55,6 +55,7 @@ async function measure(window, long, theme) {
     change('ask-link');
     const input = line.querySelector('input'), field = line.getBoundingClientRect();
     return { lines: rows.length, margin: innerWidth - right, size, tabs, roved, over: over || hits(),
+      field: [field.width, field.height, innerWidth - field.right, input.offsetWidth, doc.activeElement.localName],
       x: bar.left - right, y: bar.top + 17 - (last.top + last.height / 2), height: bar.height,
       // In the narrow margin at 800 px the address has a row of its own, over its button.
       address: doc.activeElement === input && field.left === bar.left && field.top === bar.top
