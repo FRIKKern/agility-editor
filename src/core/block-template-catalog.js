@@ -14,10 +14,17 @@ const { add: setAdd, delete: setDelete, has: setHas } = Set.prototype;
 const PLAIN = 'expected acyclic JSON data', DENSE = 'expected a dense list';
 
 export const FORM_PROMPT = 'Your response';
+// Alt-drag adds -copy, -copy-2, ... to the block id each time and keeps the question ids.
+const FORM_ID = /^(form-group-form-[1-9]\d*)(?:-copy(?:-[2-9]|-[1-9]\d+)?)*$/;
 /** Only a Form group's own minted response, on a snapshot. @param {Record<string, unknown>} form */
-export const starterQuestion = (form) => apply(find, formQuestions(form), [({ question: q }) =>
-  typeof form.id === 'string' && q.type === 'text' && q.prompt === FORM_PROMPT && typeof q.id === 'string'
-  && apply(exec, /^(form-group-form-[1-9]\d*)-response-[1-9]\d*$/, [q.id])?.[1] === form.id]);
+export function starterQuestion(form) {
+  const origin = typeof form.id === 'string' && apply(exec, FORM_ID, [form.id])?.[1];
+  if (!origin) return;
+  return apply(find, formQuestions(form), [({ question: q }) =>
+    q.type === 'text' && q.prompt === FORM_PROMPT && typeof q.id === 'string'
+    && apply(exec, /^(.+)-response-[1-9]\d*$/, [q.id])?.[1] === origin]);
+}
+
 /** The ids in use, built-ins first; a third-party composition may not take one. @type {string[]} */
 const IDS = [];
 /** The same ids, asked through Set methods taken at load. */
