@@ -125,3 +125,57 @@ test('a new use of an address by the app has no offer from a previous visit', as
   deepEqual(shown(), []);
   await p.settle();
 });
+
+for (const name of ['alt', 'caption']) test(`a checkpoint with another block at the same id keeps a pending ${name}`,
+  async t => {
+    const paragraph = { id: first.id, type: 'paragraph', text: 'Walk' };
+    const p = await story(t, paragraph, { contract: '0.1' });
+    const back = p.editor.checkpoint();
+    ok(p.editor.apply([{ op: 'remove-block', id: first.id },
+      { op: 'insert-after', afterId: 'p1', block: { ...first, alt: '', caption: '' } }]));
+    await quiet();
+    await write(p, 'src', middle.src);
+    await p.settle();
+    await p.write(name, 'Mine');
+    const picture = p.editor.checkpoint();
+    for (const restore of [back, picture]) {
+      ok(restore());
+      await quiet();
+      deepEqual([field(name).value, p.warns()], ['Mine', true]);
+    }
+    equal(p.now()[name], '');
+  });
+
+test('restoring a rich caption leaves unapplied words in the field', async t => {
+  const rich = [{ type: 'text', text: 'Spring' }];
+  const p = await story(t, { ...first, caption: rich }, { contract: '0.1' });
+  const back = p.editor.checkpoint();
+  ok(p.editor.apply({ op: 'patch-block', id: first.id, set: { caption: '' } }));
+  await quiet();
+  await write(p, 'src', middle.src);
+  await p.settle();
+  await p.write('caption', 'Mine');
+  ok(back());
+  await quiet();
+  deepEqual(p.now().caption, rich);
+  deepEqual([field('caption').value, p.warns(), shown()], ['Mine', true, []]);
+});
+
+for (const pending of [false, true]) test('restoring a description removes the offer at the same address'
+  + (pending ? ' with a pending caption' : ''), async t => {
+    const p = await story(t, first, { contract: '0.1' });
+    await write(p, 'src', middle.src);
+    await write(p, 'alt', 'A path');
+    await p.settle();
+    const back = p.editor.checkpoint();
+    p.undo();
+    await quiet();
+    if (pending) await p.write('caption', 'Mine');
+    deepEqual(shown(), pending ? [use] : offers);
+    ok(back());
+    await quiet();
+    equal(p.now().alt, 'A path');
+    deepEqual(shown(), pending ? [] : caption);
+    if (pending) equal(field('caption').value, 'Mine');
+    await p.settle();
+  });
