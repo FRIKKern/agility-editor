@@ -165,7 +165,10 @@ export function localHits(block, values, find, hidden, liveAlt, spend) {
     }
     return true;
   }
-  if (own(block, 'type') === 'columns') leaves(own(block, 'columns'), [], [], spend, nested);
+  // Columns with a field of their own show only that field.
+  if (own(block, 'type') === 'columns' && !own(own(block, 'binding'), 'field')) {
+    leaves(own(block, 'columns'), [], [], spend, nested);
+  }
   for (let k = 0; k < keys.length; k++) {
     const key = keys[k];
     if (key === 'blocks' || has(hidden, key) || (liveAlt && key === 'alt')) continue;
