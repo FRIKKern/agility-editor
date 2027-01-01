@@ -8,6 +8,7 @@ import { textField } from '../canvas/text-host.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { writesOn } from '../model/article.js';
 import { askApp } from './app-undo.js';
+import { rightBelow } from './right-below.js';
 import { noText } from './say-letters.js';
 import { storedWords } from '../model/word-keys.js';
 import { endAt } from '../ops/paragraph-edit.js';
@@ -20,12 +21,6 @@ import { endAt } from '../ops/paragraph-edit.js';
  *   pageNo: number, added?: string }} Place `pageNo` changes only on page replacement */
 
 const blockOf = (/** @type {Page} */ page, /** @type {string} */ id) => page?.blocks.find((block) => block.id === id);
-/** Whether `id` stood below `above` in `page` with nothing between them but what is gone in `now` too.
- * @param {Page} page @param {Page} now @param {string} above @param {string} id */
-function rightBelow(page, now, above, id) {
-  const ids = page?.blocks.map((block) => block.id) ?? [], from = ids.indexOf(above), to = ids.indexOf(id);
-  return from >= 0 && from < to && !ids.slice(from + 1, to).some((between) => blockOf(now, between));
-}
 const textIn = (/** @type {HTMLElement} */ canvas) => /** @type {HTMLTextAreaElement | null} */ (
   deepActiveElement(canvas)?.closest('[data-slot="agility-text"]') ?? null);
 
