@@ -1,9 +1,9 @@
 // One click with the mouse in a heading, a paragraph, a quote or the words of a picture's caption opens it, with the
 // caret where the button went down. On the picture itself it chooses the block.
-// The place is noted then, by block and letter, for things move: the text that was open is finished,
+// The place is noted by block and letter: the text that was open is finished,
 // the page is drawn again, and then the new text opens, all before the next key. An app that approves each step
-// (`accept`) takes longer. What is typed in the meantime is kept, and goes into the text when it opens; if it can't,
-// the author is told which words. If they have left the page, or are in another open text, they keep the focus, and the
+// (`accept`) takes longer. What is typed meanwhile is kept, and goes into the text when it opens; if it can't,
+// the author is told which words. If they have left, or are in another text, they keep the focus, and the
 // letters are stored all the same (clicks-left.js). A text opened with Enter, F2 or a double click meanwhile waits its
 // turn too. Fingers and pens choose the block, as other blocks do.
 import { letterInBox, placeKept } from '../canvas/caret-at.js';
