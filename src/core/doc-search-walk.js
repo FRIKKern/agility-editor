@@ -2,6 +2,7 @@
 // text leaves, its bound field and a query's matcher. Every value is read as an own data slot, never through a
 // prototype, and every built-in is taken at load; loops are indexed, so no iterator or array method decides anything.
 
+import { fieldItems } from '../model/nested-fields.js';
 import { put } from './doc-search-read.js';
 
 const GLOBAL = globalThis, REFLECT = GLOBAL.Reflect, ObjectCtor = GLOBAL.Object, ArrayCtor = GLOBAL.Array;
@@ -130,20 +131,53 @@ export function localKeys(value) {
   return keys;
 }
 
-/** Every text leaf under `value`, in order; each value met costs a step, so a value shared on many paths is paid
- * for on each. @param {unknown} value @param {Path} path @param {Leaf[]} out @param {Spend} spend */
-export function leaves(value, path, out, spend) {
+/** Every text leaf under `value`, in order. A nested field belongs to the document, never to the local patch.
+ * @param {unknown} value @param {Path} path @param {Leaf[]} out @param {Spend} spend
+ * @param {(binding: unknown) => boolean} [nested] */
+export function leaves(value, path, out, spend, nested) {
   spend(1);
   if (typeof value === 'string') {
     add(out, { __proto__: null, path, text: value });
   } else if (listed(value)) {
     const list = /** @type {unknown[]} */ (value);
-    for (let i = 0; i < list.length; i++) leaves(own(list, i), extend(path, i), out, spend);
+    for (let i = 0; i < list.length; i++) leaves(own(list, i), extend(path, i), out, spend, nested);
   } else if (value !== null && typeof value === 'object') {
+    if (own(value, 'type') === 'list' && nested?.(own(value, 'binding'))) return out;
     const keys = localKeys(value);
-    for (let i = 0; i < keys.length; i++) leaves(own(value, keys[i]), extend(path, keys[i]), out, spend);
+    for (let i = 0; i < keys.length; i++) leaves(own(value, keys[i]), extend(path, keys[i]), out, spend, nested);
   }
   return out;
+}
+
+/** A patch can change an outer item's words. Show inner fields in search and leave them to the field editor.
+ * @param {Rec} block @param {Rec} values @param {Find} find @param {string[]} hidden
+ * @param {boolean} liveAlt @param {Spend} spend */
+export function localHits(block, values, find, hidden, liveAlt, spend) {
+  const id = own(block, 'id'), keys = localKeys(block), hits = [], fields = [];
+  /** @param {unknown} binding */
+  function nested(binding) {
+    if (!binding) return false;
+    const words = fieldItems(binding, values), key = /** @type {string} */ (own(binding, 'field'));
+    if (!words) return false;
+    if (words.length && (find.fieldKey === undefined || find.fieldKey === key)) {
+      const text = words[0], spans = find.spans(id, key, text, 0);
+      if (spans.length) add(fields, { __proto__: null, path: [], text, spans, offset: 0 });
+    }
+    return true;
+  }
+  if (own(block, 'type') === 'columns') leaves(own(block, 'columns'), [], [], spend, nested);
+  for (let k = 0; k < keys.length; k++) {
+    const key = keys[k];
+    if (key === 'blocks' || has(hidden, key) || (liveAlt && key === 'alt')) continue;
+    if (key === 'items' && own(block, 'type') === 'list' && own(own(block, 'binding'), 'field')) continue;
+    if (find.fieldKey !== undefined && key !== 'items') continue;
+    const found = leaves(own(block, key), [key], [], spend, nested);
+    for (let i = 0; find.fieldKey === undefined && i < found.length; i++) {
+      const { path, text } = found[i], spans = find.spans(id, joined(path), text, 0);
+      if (spans.length) add(hits, { __proto__: null, path, text, spans, offset: 0 });
+    }
+  }
+  return { hits, fields };
 }
 
 /** The text leaves of a bound value, by its field's type.

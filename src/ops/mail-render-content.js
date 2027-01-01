@@ -92,7 +92,7 @@ export function renderContent(node, value, row, pageUrl) {
     case 'counter':
     case 'field-bound':
       return paragraph(value ?? content.text ?? content.content);
-    case 'list': return mailList(content) ?? paragraph(value ?? content.text ?? content.content);
+    case 'list': return mailList(content, node.boundFields) ?? paragraph(value ?? content.text ?? content.content);
     case 'quote': {
       const by = plain(content.attribution);
       return paragraph(value ?? content.text ?? content.content, DESCRIPTION_STYLE, true)

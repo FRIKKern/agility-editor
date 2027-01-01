@@ -174,7 +174,7 @@ export function createBlockInspector(doc, {
     empty.hidden = Boolean(active || collection);
     apply.host.hidden = !empty.hidden;
     actions.hidden = apply.host.hidden && !(remove && block);
-    collection?.sync(block, locked, fields);
+    collection?.sync(block, locked, fields, values);
     remove?.sync(block, { readOnly, onlyBlock });
     const keys = active?.fields.map(({ key }) => slotKey(block, key)) ?? [];
     const { field, bound, shown } = inspectorBinding(block, keys, fields, values);
@@ -183,7 +183,7 @@ export function createBlockInspector(doc, {
       group.node.hidden = !visible;
       for (const draft of group.fields) {
         const wasViewOnly = !editable(draft), words = draft.input.value;
-        // Words survive another edit. Applied, they replace it.
+        // Keep unapplied words.
         const writes = visible && !changed && !wasViewOnly && !submitting?.includes(draft)
           && inputWords(draft.key, words) !== draft.baseline;
         const boundSource = draft.key === 'src' && Boolean(field);

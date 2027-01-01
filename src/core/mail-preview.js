@@ -51,8 +51,8 @@ function cardBody(content) {
 }
 
 /** A block's prose as a reader sees it, or '' for a heading, a link, an image, a metric or no words.
- * @param {MailNode} node */
-function proseText(node) {
+ * @param {MailNode} node @param {BindingContext} [context] */
+function proseText(node, context) {
   const content = record(own(node, 'content')), sourceType = own(node, 'sourceType');
   const value = boundTextValue(node), text = own(content, 'text'), words = text ?? own(content, 'content');
   switch (sourceType) {
@@ -68,7 +68,7 @@ function proseText(node) {
       return '';
     }
     case 'list': {
-      const list = listOf({ ...content, type: 'list' });
+      const list = listOf({ ...content, type: 'list' }, own(context, 'doc'));
       if (!list) return readableText(value ?? text);
       const lines = listLines(list), texts = [];
       for (let i = 0; i < lines.length; i += 1) push(texts, own(lines[i], 'text'));
@@ -124,7 +124,7 @@ function extractPreheader(mail, nodes, context) {
   const explicit = readableText(raw);
   if (explicit) return { text: explicit, source: 'explicit', hiddenPadding };
   for (let i = 0; i < nodes.length; i += 1) {
-    const text = proseText(nodes[i]);
+    const text = proseText(nodes[i], context);
     if (text && !startsAsTemplate(nodes[i], context)) {
       return { text: cutPreview(text), source: 'body', blockId: own(nodes[i], 'id'), hiddenPadding };
     }

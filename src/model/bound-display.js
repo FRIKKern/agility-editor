@@ -4,6 +4,7 @@ import { actionWords } from './block-words.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
 import { imageName, isImageBlock } from './image-name.js';
 import { fieldGone, GONE, goneText, goneWords } from './missing-field.js';
+import { displayChildren, readerBlocks } from './nested-fields.js';
 import { ownRecord } from './own-data.js';
 import { actionUrlIssue } from './page-url.js';
 import { shortLabel } from './short-label.js';
@@ -36,6 +37,9 @@ export function noValueText(field, fields) {
   return `[${shortFieldTitle(field, fields)}: no value yet]`;
 }
 
+/** @param {string} field @param {FieldTitles} [fields] */
+export const emptyField = (field, fields) => fieldGone(field, fields) ? goneText(field) : noValueText(field, fields);
+
 /** The field a block is bound to, or '' when it is not bound to a safe field path. @param {unknown} block */
 export function boundField(block) {
   const field = ownRecord(ownRecord(block).binding).field;
@@ -43,16 +47,23 @@ export function boundField(block) {
 }
 
 /**
- * Unbound blocks pass through. Readers get the field value (including digits as text) or its fallback.
- * With neither, show a placeholder instead of the words, picture or link. Keep the figure's caption.
+ * Project a block and its list or column children. Only the editor supplies missing words.
  * @template {BindingBlock} B @param {B} block @param {DocValues} [doc] @param {FieldTitles} [fields] @returns {B}
  */
-export function displayBlock(block, doc = {}, fields) {
+export function displayBlock(block, doc = {}, fields, reader = false) {
   const field = boundField(block);
-  if (!field) return block;
+  const empty = name => emptyField(name, fields);
+  if (!field) return displayChildren(block, doc, reader ? undefined : empty, child =>
+    reader && readerGap(child, doc, fields).message ? undefined : displayBlock(child, doc, fields, reader));
   const projected = projectBlock(block, doc, true);
-  if (projected !== block) return /** @type {B} */ (projected);
-  const words = fieldGone(field, fields) ? goneText(field) : noValueText(field, fields);
+  if (projected !== block) {
+    if (block.type === 'list') {
+      delete projected.items;
+      projected.text = projected.content;
+    }
+    return /** @type {B} */ (projected);
+  }
+  const words = empty(field);
   if (block.type === 'figure' || block.type === 'image') {
     // A figure binds only in media mode: the field owns its picture and alt, the caption stays the figure's. No
     // surface shows the stored picture; the alt carries the words in the empty frame (`frameWords`).
@@ -61,6 +72,7 @@ export function displayBlock(block, doc = {}, fields) {
     return next;
   }
   const next = { ...block, text: words };
+  if (block.type === 'list') delete next.items;
   if (block.type === 'heading' || typeof block.heading === 'string') next.heading = words;
   // Action copy fills both the drawn text and the label used by Email and the canvas group name.
   if (block.type === 'action' || block.type === 'link' || block.type === 'button') {
@@ -127,10 +139,8 @@ const PROBE = '\u0000probe';
 const VALUE = '\u0000value';
 
 /**
- * Which of `slots` a binding owns: those `displayBlock` fills with words of its own, whatever the block stores. The
- * mode's target (a link's `href`, a text's `text`) is the binding's whether or not a value or fallback fills it yet;
- * the slots a no-value placeholder fills (an action's `label`) are the binding's while it has none. A slot it drops is
- * shown by no surface but stays the block's. An editor locks these, so it never keeps a second table of bound slots.
+ * The editor locks the slots filled by a field or its placeholder. Probe both so even an empty field
+ * owns its destination. A dropped slot still belongs to the block.
  * @param {BindingBlock} block @param {string[]} slots @returns {Set<string>}
  */
 export function boundSlots(block, slots) {
@@ -198,9 +208,7 @@ export function readerGap(block, doc = {}, fields) {
 /** @typedef {ReturnType<typeof readerGap> & { blockId: string, block: BindingBlock }} ReaderGap */
 
 /**
- * What a reader surface (Email, Terminal) draws for a saved section: `displayState` of the section without the blocks
- * readers miss (`readerGap`), which are listed in `gaps` so the previews and checks can name them. The canvas keeps
- * them and their placeholders. The schema names the fields of every bound block, kept or not.
+ * Email and Terminal omit gaps. The previews and checks can name them.
  * @template {{ blocks?: unknown }} S @param {S} section @param {FieldTitles} [fields]
  * @returns {ReturnType<typeof displayState<S>> & { gaps: ReaderGap[] }}
  */
@@ -214,5 +222,6 @@ export function readerState(section, fields, doc = {}) {
   });
   // The schema still names every bound field, so a preview names a left-out block by its field's title.
   const context = { doc, schema: displaySchema(section, fields) };
-  return { section: displaySection({ ...section, blocks }, doc, fields), context, gaps };
+  const shown = readerBlocks(blocks, b => isRecord(b) ? displayBlock(b, doc, fields, true) : b);
+  return { section: { ...section, blocks: shown }, context, gaps };
 }

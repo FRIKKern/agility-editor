@@ -1,7 +1,8 @@
 import { itemDraft, writeItem } from '../core/block-content.js';
 import { cleanWords, paragraphWords } from '../model/block-words.js';
-import { boundField, displayBlock } from '../model/bound-display.js';
+import { boundField, displayBlock, emptyField } from '../model/bound-display.js';
 import { listLines, listOf } from '../model/list-items.js';
+import { displayItem } from '../model/nested-fields.js';
 import { createChromeButton } from './button.js';
 import { COLUMNS, inspectorField, inspectorGroup } from './inspector-field.js';
 import { check, checked, listCheckbox } from './list-checkbox.js';
@@ -32,7 +33,6 @@ export function createListInspector(doc, options) {
   const add = createChromeButton(doc, 'Add item', () => addAfter(rows.length - 1));
   add.slot.dataset.variant = 'outline';
   add.slot.style.justifySelf = 'start';
-  // Blank items never block Apply: the note says which are left out, then how many were dropped.
   const note = doc.createElement('p');
   note.dataset.slot = 'agility-list-note';
   note.setAttribute('aria-live', 'polite');
@@ -49,10 +49,8 @@ export function createListInspector(doc, options) {
   let source = '', shape = '', bound = '', locked = true, notAList = false;
   let storedJson = '', pendingJson = '';
   /** What the author has written, by name: '' for what was emptied. @type {[string, string][]} */ let written = [];
-  /** What the rows are compared with, to see whether the author has changed them: what they were made from, or what is
-   * stored, once the author has written the same and gone on. What somebody else has done is another
-   * thing (theirs-since.js). @type {unknown[]} */ let from = [];
-  /** What the author has changed here, and isn't in the page. It stays when the block is changed in another way. */
+  /** The items these rows started from or have since matched. @type {unknown[]} */ let from = [];
+  // Unapplied changes survive other edits.
   let mine = { items: false, ordered: false, start: false };
   const frameOf = (/** @type {Block | null} */ block, shown = '') =>
     JSON.stringify([block?.id, boundField(block), shown, block?.task]);
@@ -67,8 +65,7 @@ export function createListInspector(doc, options) {
     return { text, empty: blank(draft, text) };
   }
 
-  // Two rows can say the same words. Prefer the item's own row while it still matches. If it is gone or changed,
-  // try the words in the panel, then the words the rows started with.
+  // Prefer the item's own row when words repeat.
   itemBoxes.set(node, (place) => {
     const item = stored[place], { text } = itemDraft(item);
     const row = text && (rows.all.find((each) => each.draft.stored === item && words(each).text === text)
@@ -88,14 +85,6 @@ export function createListInspector(doc, options) {
     if (done) check(done, draft.checked);
     node.append(box.field);
     if (done) node.append(done);
-    for (const nested of draft.lists) {
-      for (const { indent, marker, text } of listLines(nested, 1)) {
-        const line = doc.createElement('p');
-        line.style.cssText = `margin:0;padding-inline-start:${indent}em`;
-        line.textContent = `${marker} ${text}`;
-        node.append(line);
-      }
-    }
     /** @type {ItemRow} */
     const row = { draft, node, box, done, added, label: '' };
     rows.actions(row);
@@ -107,6 +96,25 @@ export function createListInspector(doc, options) {
     }
     rows.onEnter(row, input);
     return row;
+  }
+
+  function nestedLines(values, fields) {
+    // Update only the lines below the box. Keep the author's typing and the original draft for Apply.
+    for (const { draft, node } of rows.all) {
+      if (!draft.lists.length && !draft.unseen) continue;
+      const item = displayItem(draft.stored, values, name => emptyField(name, fields));
+      const lines = itemDraft(item).lists.flatMap(list => listLines(list, 1));
+      const old = /** @type {NodeListOf<HTMLElement>} */ (node.querySelectorAll('p[data-nested]'));
+      lines.forEach(({ indent, marker, text }, i) => {
+        const line = old[i] ?? node.insertBefore(doc.createElement('p'), node.lastChild);
+        if (!old[i]) line.setAttribute('data-nested', '');
+        const words = `${marker} ${text}`;
+        if (line.textContent !== words) line.textContent = words;
+        if (line.style.paddingInlineStart !== indent + 'em')
+          line.style.cssText = `margin:0;padding-inline-start:${indent}em`;
+      });
+      for (let i = lines.length; i < old.length; i++) old[i].remove();
+    }
   }
 
   function controls() {
@@ -122,9 +130,8 @@ export function createListInspector(doc, options) {
     }
   }
 
-  /** Whether somebody else has changed the items since. */
   const older = () => JSON.stringify(from) !== storedJson;
-  /** They have, and the author has taken their own change back. */
+  // The author has taken their change back while somebody else changed the items.
   const behind = () => !mine.items && older();
   /** The rows say what is stored now. */ let level = false;
   let again = () => {};
@@ -137,13 +144,12 @@ export function createListInspector(doc, options) {
   }
 
   /** @param {Block | null} block @param {boolean} readOnly @param {FieldTitles} fields */
-  function sync(block, readOnly, fields) {
-    again = () => sync(block, readOnly, fields);
+  function sync(block, readOnly, fields, values = {}) {
+    again = () => sync(block, readOnly, fields, values);
     locked = readOnly;
     bound = boundField(block);
-    const shown = bound ? paragraphWords({ ...displayBlock(block, {}, fields), type: 'paragraph' }) ?? '' : '';
+    const shown = bound ? paragraphWords({ ...displayBlock(block, values, fields), type: 'paragraph' }) ?? '' : '';
     list = listOf(block);
-    // As stored now: it can come in while the author writes. A bound list shows its field, and has no Add item.
     notAList = Boolean(list) && !Array.isArray(block?.items ?? []);
     const now = JSON.stringify([block?.id, bound, shown, block?.items, block?.ordered, block?.start, block?.task]);
     if (now !== source || (behind() && !node.contains(doc.activeElement))) {
@@ -167,6 +173,7 @@ export function createListInspector(doc, options) {
       const first = list?.start ?? 1;
       if (other || !mine.start || Number(start.input.value) === first) start.input.value = String(first);
     }
+    nestedLines(values, fields);
     rows.landed();
     binding.lock(true, bound, fields);
     controls();

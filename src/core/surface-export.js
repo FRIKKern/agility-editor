@@ -14,7 +14,7 @@ import { buildWebSnapshot } from './web-snapshot.js';
 import { planMailPreview } from './mail-preview.js';
 import { exportReader } from './surface-export-read.js';
 import { add, each, emailMessage, failure, has, holds, keep, keyed, listed, lookup, newMap, newSet, own, paneLabel,
-  parityBlock, push, refuse, renderArt, textReader } from './surface-export-parts.js';
+  fieldBlocks, parityBlock, push, refuse, renderArt, textReader } from './surface-export-parts.js';
 
 /** @import { Section, Finding } from '../model/types.js' */
 /** @import { BindingContext } from '../ops/mail-transform.js' */
@@ -79,6 +79,8 @@ export function buildSurfaceExport(input, options = {}) {
   /** @type {Map<unknown, unknown>} */ const refs = newMap(), mailRefs = newMap();
   const wide = web.snapshot.frames.wide.blocks;
   for (let i = 0; i < wide.length; i++) keyed(refs, wide[i].id, own(wide[i], 'boundFieldRefs'));
+  // Keep the Web layout intact. Email and Terminal read a field-filled column in block order.
+  section = { ...section, blocks: fieldBlocks(section.blocks, doc) };
   const source = { blocks: each(section.blocks, parityBlock) };
 
   try {
@@ -131,7 +133,8 @@ export function buildSurfaceExport(input, options = {}) {
       /** @param {Block} block */
       const playable = (block) => own(block, 'type') !== 'video';
       const kept = keep(section.blocks, playable), shown = keep(source.blocks, playable);
-      const ir = transformWebToTui(projectSectionWithDoc({ ...section, blocks: kept }, doc), terminal);
+      const blocks = fieldBlocks(kept, doc, true);
+      const ir = transformWebToTui(projectSectionWithDoc({ ...section, blocks }, doc), terminal);
       tui.findings = verifyTuiSurfaceIntegrity(ir);
       const panes = each(ir.nodes, (node, index) => {
         const fallback = /** @type {typeof node.fallback} */ (own(node, 'fallback')), seen = newSet();

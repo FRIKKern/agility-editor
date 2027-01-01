@@ -1,12 +1,13 @@
 // A list block's items as every surface reads them, in one place so Web, the live page, Email and Terminal cannot
 // drift: the PortableDoc `list` (spec/blocks.schema.json): `ordered`, `start`, `task`, and `items`, each a string or
 // number, inline runs, or `{ text | content, checked, children }` whose child lists nest below it. An item with no
-// words and no nested list is left out everywhere, so numbering agrees on every surface. A bound list is not read as
-// a list: it shows its field's value, or the no-value placeholder (`displayBlock`), as one paragraph.
+// words and no nested list is left out everywhere. A list from a field is one paragraph at the top and one
+// item inside another list.
 // Everything is read as own data, each key once: no getter or Array/Set.prototype member runs, a prototype supplies
 // nothing, a hole is no item, a length must be one, and a hostile proxy is no data. Non-finite numbers are no words.
 import { hasText } from './block-words.js';
 import { boundField } from './bound-display.js';
+import { fieldItems, LIST_DEPTH as MAX_LEVELS } from './nested-fields.js';
 import { isList, ownRecord } from './own-data.js';
 import { runValue } from './run-value.js';
 import { fold, trimSpace } from './short-label.js';
@@ -16,8 +17,6 @@ import { fold, trimSpace } from './short-label.js';
 /** @typedef {{ indent: number, marker: string, text: string }} ListLine */
 /** @typedef {{ node: unknown, leave: boolean, blocks: boolean }} Frame */
 
-// Lists nest at most this many levels below the block; deeper lists are left out, never drawn off the page.
-const MAX_LEVELS = 6;
 // Unordered markers by nesting level, as browsers draw disc, circle and square.
 const BULLETS = Object.freeze(['•', '◦', '▪']);
 const TASK = Object.freeze({ done: '☑', open: '☐' });
@@ -130,7 +129,7 @@ export const listItemKey = (item) => itemWords(ownRecord(item)).key;
 
 /** Read one item without skipping its position in the stored array. @param {unknown} item @param {number} level
  * @returns {ListItem} */
-export function listItem(item, level = 0) {
+export function listItem(item, level = 0, doc = {}) {
   const record = item !== null && typeof item === 'object' && !isList(item);
   const entry = record ? ownRecord(item) : ownRecord({ text: item });
   const nest = isSafe(level) && level >= 0 && level < MAX_LEVELS;
@@ -138,18 +137,20 @@ export function listItem(item, level = 0) {
   /** @type {List[]} */ const lists = [];
   for (let i = 0; i < children.length; i += 1) {
     const child = ownRecord(children[i][1]);
-    const nested = child.type === 'list' ? read(child, level + 1) : null;
+    const nested = child.type === 'list' ? read(child, level + 1, doc) : null;
     if (nested && nested.items.length > 0) put(lists, lists.length, nested);
   }
   return { text: itemWords(entry).text, checked: entry.checked === true, lists };
 }
 
-/** @param {Record<string, unknown>} list own data @param {number} level @returns {List} */
-function read(list, level) {
-  const stored = ownEntries(list.items);
+/** @param {Record<string, unknown>} list own data @param {number} level
+ * @param {import('./binding.js').DocValues} doc @returns {List} */
+function read(list, level, doc) {
+  const bound = level ? fieldItems(list.binding, doc) : undefined;
+  const stored = ownEntries(bound ?? list.items);
   /** @type {ListItem[]} */ const items = [];
   for (let i = 0; i < stored.length; i += 1) {
-    const item = listItem(stored[i][1], level);
+    const item = listItem(stored[i][1], level, doc);
     if (item.text || item.lists.length > 0) put(items, items.length, item);
   }
   const start = typeof list.start === 'number' && isSafe(list.start) ? list.start : 1;
@@ -159,9 +160,9 @@ function read(list, level) {
 }
 
 /** The list a block draws, or null for any other block and for a bound list. @param {unknown} block */
-export function listOf(block) {
+export function listOf(block, doc = {}) {
   const data = ownRecord(block);
-  return data.type === 'list' && !boundField(data) ? read(data, 0) : null;
+  return data.type === 'list' && !boundField(data) ? read(data, 0, doc) : null;
 }
 
 /** The own data value at `key`, enumerable unless `hidden`. @param {unknown} value @param {PropertyKey} key

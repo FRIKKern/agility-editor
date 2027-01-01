@@ -131,7 +131,7 @@ export const emptyReaderBlock = (block) => emptyIn(block, scope());
 function liveIn(block, fields, reads, doc = {}) {
   const read = copy(block, reads), b = record(read);
   if (!read || b.type === 'video' || own(readerGap(b, doc, fields), reads).message) return;
-  const shown = displayBlock(b, doc, fields);
+  const shown = displayBlock(b, doc, fields, true);
   if (!emptyIn(shown, reads)) return shown;
 }
 

@@ -5,6 +5,7 @@ import { boundField, displayBlock } from '../model/bound-display.js';
  * @template {import('../model/binding.js').BindingBlock} B @param {readonly B[]} blocks @param {object} [values]
  * @param {import('../model/bound-display.js').FieldTitles} [fields] @returns {B[]} */
 export const asShown = (blocks, values = {}, fields = undefined) => blocks.map((block) => {
-  if (!boundField(block)) return block;
-  return { ...displayBlock(block, /** @type {any} */ (values), fields), binding: undefined };
+  const shown = displayBlock(block, /** @type {any} */ (values), fields);
+  if (!boundField(block)) return shown;
+  return { ...shown, binding: undefined };
 });

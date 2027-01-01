@@ -1,9 +1,8 @@
-// The helpers behind surface-export.js, beside page code that may replace an Array, String, Number, RegExp, Map, Set
-// or Error member: every built-in is taken here at load and called through the saved Reflect.apply. Loops are indexed
-// with the length checked first, nothing is spread from a list or iterated, and an optional field is read only as own
-// data, so a planted Object.prototype member never supplies one.
+// Export reads only own data, by index and with built-ins taken at load.
 
 import { IntentError, isDataRecord } from '../model/intent.js';
+import { displayBlock } from '../model/bound-display.js';
+import { readerBlocks } from '../model/nested-fields.js';
 import { MailTransformError } from '../ops/mail-transform.js';
 import { NIGHT_FILL, NIGHT_INK, NIGHT_MUTED } from '../ops/mail-metric.js';
 import { luminance } from './proof-findings.js';
@@ -24,6 +23,13 @@ const mapGet = SavedMap.prototype.get, mapSet = SavedMap.prototype.set;
 const setHas = SavedSet.prototype.has, setAdd = SavedSet.prototype.add;
 
 /** @import { Finding } from '../model/types.js' */
+
+/** Columns become rows for both exports. Email reads other lists from its own checkpoint.
+ * @param {import('../model/types.js').Block[]} blocks @param {Record<string, unknown>} doc */
+export function fieldBlocks(blocks, doc, lists = false) {
+  return readerBlocks(blocks, block => own(block, 'type') === (lists ? 'list' : 'columns') && !own(block, 'binding')
+    ? displayBlock(block, doc, undefined, true) : block);
+}
 
 /** Appends `value` as plain data: no Array.prototype setter runs. @param {unknown[]} list @param {unknown} value */
 export function push(list, value) {

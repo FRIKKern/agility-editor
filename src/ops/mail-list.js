@@ -1,11 +1,8 @@
-// How Email draws a list block: a real `<ol start>` or `<ul>` a screen reader announces, nested lists inside their
-// item (mail-list-style.js), a task item's box in its words ("☐"). Items, words, numbering and nesting are read as
-// list-items.js reads them for Web and Terminal. A bound list is drawn by the caller, as its field's words.
-// Content is read as own enumerable data, each (object, key) described once per call, with built-ins taken at load:
-// no getter, setter or prototype member runs or supplies a value, and a hostile or revoked proxy is no data. A list
-// is read by index below its own length (0 to 65,535); runs past 64 levels are left out. Reading past 1,000,000
-// steps and characters, or markup past 1,000,000 characters, draws the empty list.
+// Email draws a real list with nested lists inside their item. The caller draws a bound top-level list.
+// Read each own data property once with built-ins taken at load. Lists stop at 65,535, runs at depth 64.
+// Past 1,000,000 read steps and characters or 1,000,000 markup characters, draw the empty list.
 import { fieldPath } from '../model/binding.js';
+import { fieldItems, LIST_DEPTH as MAX_LEVELS } from '../model/nested-fields.js';
 import { runValue } from '../model/run-value.js';
 import { LIST_ITEM, listBox } from './mail-list-style.js';
 
@@ -19,10 +16,7 @@ const hasOwn = Object.hasOwn, isArray = Array.isArray, freeze = Object.freeze, i
 const isFinite = Number.isFinite, SavedMap = Map, mapGet = Map.prototype.get, mapSet = Map.prototype.set;
 const mapHas = Map.prototype.has, mapDelete = Map.prototype.delete, exec = RegExp.prototype.exec;
 const toWellFormed = String.prototype.toWellFormed;
-// Lists nest at most this many levels below the block, as list-items.js reads them.
-const MAX_LEVELS = 6;
 const MAX_LENGTH = 65535, MAX_DEPTH = 64, MAX_SIZE = 1_000_000;
-// What an unbound list with no items draws, so its row keeps its place.
 const EMPTY = '<p></p>';
 // Thrown when reading or markup passes MAX_SIZE; never leaves the module.
 const TOO_BIG = freeze({ __proto__: null });
@@ -48,8 +42,8 @@ function put(target, key, value) {
     ({ __proto__: null, value, writable: true, enumerable: true, configurable: true }));
 }
 
-/** One call's reading: each (object, key) described once, and every step counted. */
-function reading() {
+/** @param {unknown} fields */
+function reading(fields) {
   const known = new SavedMap();
   let size = 0;
   /** @param {number} steps */
@@ -117,7 +111,12 @@ function reading() {
     }
     return (seen.items = items);
   };
-  return { spend, isList, own, field, places };
+  const values = { __proto__: null }, refs = places(fields);
+  for (let i = 0; i < refs.length; i++) {
+    const ref = refs[i][1], name = field(field(ref, 'field'), 'name');
+    if (typeof name === 'string' && !field(ref, 'placeholder')) values[name] = field(ref, 'value');
+  }
+  return { spend, isList, own, field, places, values };
 }
 
 /** @typedef {ReturnType<typeof reading>} Reading */
@@ -195,7 +194,10 @@ function readItem(at, item, level) {
 
 /** A list, as list-items.js reads it. @param {Reading} at @param {Get} get @param {number} level @returns {List} */
 function readList(at, get, level) {
-  const stored = at.places(get('items'));
+  const binding = get('binding'), field = at.field(binding, 'field');
+  const words = typeof field === 'string' && fieldItems({ field,
+    fallback: at.values[field] ?? at.field(binding, 'fallback') });
+  const stored = at.places(words || get('items'));
   /** @type {Item[]} */ const items = [];
   for (let i = 0; i < stored.length; i += 1) {
     at.spend(1);
@@ -234,12 +236,10 @@ function draw(list, level) {
   return grow(out, `</${tag}>`);
 }
 
-/** The list, or undefined for a bound list; no items, or content refused as too big, draw EMPTY.
- * @param {Record<string, unknown>} content the mail node's content, the block without its id and type
- * @returns {string | undefined} */
-export function mailList(content) {
+/** @param {Record<string, unknown>} content @param {unknown} [fields] @returns {string | undefined} */
+export function mailList(content, fields) {
   try {
-    const at = reading();
+    const at = reading(fields);
     const bound = at.field(at.own(content, 'binding'), 'field');
     if (typeof bound === 'string' && fieldPath(bound)) return;
     const list = readList(at, (key) => at.own(content, key), 0);

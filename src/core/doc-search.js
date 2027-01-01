@@ -6,7 +6,7 @@ import { resolveBlockValue } from '../model/binding.js';
 import { applyBindingOp } from '../ops/binding.js';
 import { put, readAll, refused } from './doc-search-read.js';
 import { changes, freshSet, replaceInTree, spansOf, spliceHits, write } from './doc-search-edit.js';
-import { add, bound, boundLeaves, fieldOf, has, holds, isReadonly, joined, leaves, localKeys,
+import { add, bound, boundLeaves, fieldOf, has, holds, isReadonly, localHits, localKeys,
   matcher, own, PRIMARY, TEXT_TYPES, treeOf, typeError, walk } from './doc-search-walk.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock & { blocks?: SearchBlock[] }} SearchBlock */
@@ -35,7 +35,8 @@ const mapHas = SavedMap.prototype.has;
 
 /** @typedef {Record<string, unknown>} Rec */
 /** @typedef {Leaf & { spans: Match[], offset: number }} Hit */
-/** @typedef {{ __proto__?: null, block: Rec, hits: Hit[], boundKey: unknown, value: unknown }} Group */
+/** @typedef {{ __proto__?: null, block: Rec, hits: Hit[], boundKey: unknown, value: unknown,
+ *   nested?: boolean }} Group */
 
 /** @param {unknown} doc @param {unknown} query @param {(steps: number) => void} spend @returns {Group[]} */
 function groups(doc, query, spend) {
@@ -60,20 +61,12 @@ function groups(doc, query, spend) {
       }
       if (hits.length) add(out, { __proto__: null, block, hits, boundKey, value });
     }
-    if (find.fieldKey !== undefined) continue;
     const hidden = boundKey === undefined ? [] : !field || has(TEXT_TYPES, type) ? PRIMARY : ['content'];
     const liveAlt = type === 'image' && typeof own(value, 'alt') === 'string';
-    const keys = localKeys(block), hits = [];
-    for (let k = 0; k < keys.length; k++) {
-      const key = keys[k];
-      if (key === 'blocks' || has(hidden, key) || (liveAlt && key === 'alt')) continue;
-      const found = leaves(own(block, key), [key], [], spend);
-      for (let i = 0; i < found.length; i++) {
-        const { path, text } = found[i], spans = find.spans(id, joined(path), text, 0);
-        if (spans.length) add(hits, { __proto__: null, path, text, spans, offset: 0 });
-      }
-    }
+    const { hits, fields } = localHits(block, /** @type {Rec} */ (values), find, hidden, liveAlt, spend);
     if (hits.length) add(out, { __proto__: null, block, hits, boundKey: undefined, value: block });
+    if (fields.length) add(out, { __proto__: null, block, hits: fields, boundKey: undefined,
+      value: block, nested: true });
   }
   return out;
 }
@@ -102,7 +95,7 @@ export function planReplaceAll(doc, query, replacement, opts) {
   if (options === null) throw typeError('The options must be a record');
   const failClosed = flag === undefined ? false : flag;
   const matches = groups(source, values[1], spend);
-  const readonly = (/** @type {Group} */ group) => isReadonly(fieldOf(source, group.boundKey));
+  const readonly = (/** @type {Group} */ group) => group.nested || isReadonly(fieldOf(source, group.boundKey));
   /** @type {Group[]} */ const locked = [];
   for (let i = 0; i < matches.length; i++) if (readonly(matches[i])) add(locked, matches[i]);
   const skippedReadonly = /** @type {Match[]} */ (spansOf(locked));

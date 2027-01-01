@@ -150,8 +150,9 @@ export function createPageInspector(editor, options) {
     if (!node && last?.isConnected && last.getAttribute('data-block-id') === block.id) return holdPicture();
     if (node !== visible?.node) clear();
     if (!node || node.getAttribute('data-block-id') !== block.id) return clear();
-    const shown = block.binding ? displayBlock(block, editor.values, editor.fields) : block;
-    const part = picture(node, shown, set);
+    const part = block.type === 'list'
+      ? picture(node, displayBlock({ ...block, ...set }, editor.values, editor.fields), {})
+      : picture(node, displayBlock(block, editor.values, editor.fields), set);
     if (!part) return clear();
     if (!visible && block.type === 'list') size = followList(node, panel);
     visible ??= drawing(node);

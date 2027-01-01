@@ -3,6 +3,7 @@
 import { acceptsFieldValue, resolveBlockValue } from '../model/binding.js';
 import { isDataRecord } from '../model/intent.js';
 import { listItem, listItemKey, listMarker } from '../model/list-items.js';
+import { fieldItems, LIST_DEPTH as LEVELS } from '../model/nested-fields.js';
 import { fold, trimSpace } from '../model/short-label.js';
 import { relativeMailUrl } from './mail-markup.js';
 import { append, blank, charge, cut, holds, isList, keys, lines, matches, put, repeat, setOf, startsWith, trimmed,
@@ -12,8 +13,7 @@ import { append, blank, charge, cut, holds, isList, keys, lines, matches, put, r
 
 export const CONTROL = /[\x00-\x1f\x7f-\x9f\u2028\u2029]/u;
 const SPACE_OR_SLASH = /[\s\\]/u, SCHEME = /^[^/?#]*:/;
-/** Lists nest at most this many levels below the block (list-items.js). */
-const LEVELS = 6, { apply } = Reflect, safeInteger = Number.isSafeInteger;
+const { apply } = Reflect, safeInteger = Number.isSafeInteger;
 /** @param {unknown} value @returns {value is number} */
 const isSafe = (value) => apply(safeInteger, undefined, [value]);
 export const LINK = setOf(['action', 'button', 'link']);
@@ -90,12 +90,13 @@ export function addressOf(node, type, spent, line) {
  * further in, the walk charged. A typed item's words keep their addresses. As in the HTML, an item's own `blocks` are
  * not read, so an item with nothing else is left out.
  * @param {Data} node @param {Budget} spent @param {(words: unknown) => string} slot what a rich slot says */
-export function listText(node, spent, slot) {
+export function listText(node, spent, slot, fields = {}) {
   charge(spent, weightOf(node), 0);
   /** @param {Data} list @param {number} level @returns {string} */
   const read = (list, level) => {
     /** @type {{ text: string, nested: string, checked: boolean }[]} */ const items = [];
-    const from = isList(list.items) ? list.items : [], pad = repeat('  ', level);
+    const source = fieldItems(list.binding, fields) ?? list.items;
+    const from = isList(source) ? source : [], pad = repeat('  ', level);
     charge(spent, from.length, level);
     for (let i = 0; i < from.length; i++) {
       const item = record(from[i]), type = typeof item.type === 'string' ? item.type : '';

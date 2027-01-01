@@ -63,7 +63,9 @@ function projected(data, c) {
     const block = create(null), keys = keysOf(own.data);
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
-      if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
+      // List items have their own nesting limit and field projection.
+      if (key === 'items' && own.data.type === 'list') put(block, key, own.data[key]);
+      else if (key !== 'binding') put(block, key, visit(own.data[key], key, depth + 1));
     }
     let output = block;
     if (depth && (block.type || own.data.binding)) {
@@ -74,6 +76,7 @@ function projected(data, c) {
       if (!shown) return;
       if (own.data.binding) {
         output = copy(c.read(shown).data);
+        if (block.type === 'list') put(output, 'type', 'paragraph');
         delete output.binding;
       }
     }
