@@ -10,7 +10,7 @@ import { files } from './lib/files.mjs';
 // Seconds of test time, and the most in one job: some seven minutes, as three files run at once. So two jobs at most.
 const BUDGET = 2400, JOB = 1250;
 const CODE = /\.(m?js|cjs|html|css|json)$/;
-// Files no test need name; any other changed file that no test reaches makes the draft run everything.
+// Files no test need name.
 const PROSE = /\.(md|txt|svg|png|woff2)$|(^|\/)(LICENSE|NOTICE|\.gitignore)$/;
 // What every test stands on: the packages, the workflows and the choice itself.
 const UNDER_ALL = /(^|\/)package(-lock)?\.json$|^\.github\/|^scripts\/ci-/;
@@ -60,7 +60,9 @@ export function near(changed, { all, tests, times, read, jobs, budget = BUDGET }
     const reached = [...steps([file], namedBy).keys()], tested = reached.some((name) => isTest.has(name));
     const names = tested ? [file] : reached;
     const mine = jobs.filter(({ run }) => run.split(' ').some((word) => names.includes(word)));
-    if (!tested && !mine.length && !PROSE.test(file)) return { everything: `no test reaches ${file}` };
+    // Every draft runs scripts/check.mjs, which reads the .mjs files directly in scripts/checks.
+    const checked = /^scripts\/checks\/[^/]*\.mjs$/.test(file) && all.includes(file);
+    if (!tested && !mine.length && !checked && !PROSE.test(file)) return { everything: `no test reaches ${file}` };
     for (const { name } of mine) own.add(name);
   }
   const far = steps(changed, namedBy);
