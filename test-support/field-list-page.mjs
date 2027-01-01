@@ -10,6 +10,8 @@ import { transformWebToMail } from '../src/ops/mail-transform.js';
 import { renderTuiFrame } from '../src/ops/tui-render.js';
 import { transformWebToTui } from '../src/ops/tui-transform.js';
 import { createBlockInspector } from '../src/chrome/block-inspector.js';
+import { unsavedWords } from '../src/chrome/unsaved-words.js';
+import { applyBlockBinding } from '../src/ops/block-binding.js';
 
 export const { JSDOM } = createRequire(import.meta.url)('jsdom');
 export const fields = [{ name: 'food', title: 'Food' }];
@@ -18,6 +20,15 @@ export function page(child) {
   const section = createM1Page();
   section.blocks = [section.blocks[0], { id: 'p1', ...child }];
   return section;
+}
+
+export function fromFood(child, fallback = undefined) {
+  return applyBlockBinding(page(child), { op: 'set-block-binding', id: 'p1', field: 'food', fallback }).section;
+}
+
+export function copyEdit(section, values) {
+  const saved = { section: page({ type: 'paragraph', text: 'Before' }), rev: '1', values };
+  return unsavedWords({ section, values }, saved).text;
 }
 
 export function web(section, values) {

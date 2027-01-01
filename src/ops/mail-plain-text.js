@@ -129,6 +129,7 @@ export function plainText(source, givenFields, givenTitles) {
     const type = typeof node.type === 'string' ? node.type : '', words = node.text ?? content;
     if (type === 'section') return blocks(node.blocks);
     if (type === 'columns') {
+      if (field) return slot(bound);
       const shown = displayBlock(/** @type {any} */ (node), fields, undefined, true);
       if (shown !== node) return blocks(columnBlocks(shown));
     }

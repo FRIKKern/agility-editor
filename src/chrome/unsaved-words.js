@@ -1,7 +1,7 @@
 // The words Copy my edit takes (standalone-conflict.js): what the author has changed and no save has stored, as plain
 // text that can be pasted anywhere. One walk over what is stored takes every string it meets, in nested blocks too, but
 // for the settings in LEAVE. So a field nobody has thought of is copied, not lost.
-import { boundField, displayBlock, noValueText } from '../model/bound-display.js';
+import { boundField, filledBlock, noValueText } from '../model/bound-display.js';
 import { goneText } from '../model/missing-field.js';
 import { withoutPictures } from './without-pictures.js';
 
@@ -93,7 +93,7 @@ function reader({ fields, values }) {
   }
   /** @param {any} stored @returns {string[]} */
   function record(stored) {
-    const field = boundField(stored), node = { ...field ? displayBlock(stored, values, fields) : stored };
+    const field = boundField(stored), node = { ...field ? filledBlock(stored, field, values, fields) : stored };
     if (field) {
       // Words that say a value is missing are nobody's.
       const none = [noValueText(field, fields), goneText(field)];

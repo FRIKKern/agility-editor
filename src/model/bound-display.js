@@ -55,15 +55,21 @@ export function displayBlock(block, doc = {}, fields, reader = false) {
   const empty = name => emptyField(name, fields);
   if (!field) return displayChildren(block, doc, reader ? undefined : empty, child =>
     reader && readerGap(child, doc, fields).message ? undefined : displayBlock(child, doc, fields, reader));
-  const projected = projectBlock(block, doc, true);
-  if (projected !== block) {
-    if (block.type === 'list') {
-      delete projected.items;
-      projected.text = projected.content;
-    }
-    return /** @type {B} */ (projected);
+  const shown = filledBlock(block, field, doc, fields);
+  if (block.type === 'list' || block.type === 'columns') {
+    delete shown[block.type === 'list' ? 'items' : 'columns'];
+    if (Object.hasOwn(shown, 'content')) shown.text = shown.content;
   }
-  const words = empty(field);
+  return /** @type {B} */ (shown);
+}
+
+/** Fill one block. Copy my edit also takes the author's items and columns.
+ * @param {BindingBlock} block @param {string} field @param {DocValues} doc @param {FieldTitles} [fields]
+ * @returns {BindingBlock} */
+export function filledBlock(block, field, doc, fields) {
+  const projected = projectBlock(block, doc, true);
+  if (projected !== block) return projected;
+  const words = emptyField(field, fields);
   if (block.type === 'figure' || block.type === 'image') {
     // A figure binds only in media mode: the field owns its picture and alt, the caption stays the figure's. No
     // surface shows the stored picture; the alt carries the words in the empty frame (`frameWords`).
@@ -72,7 +78,6 @@ export function displayBlock(block, doc = {}, fields, reader = false) {
     return next;
   }
   const next = { ...block, text: words };
-  if (block.type === 'list') delete next.items;
   if (block.type === 'heading' || typeof block.heading === 'string') next.heading = words;
   // Action copy fills both the drawn text and the label used by Email and the canvas group name.
   if (block.type === 'action' || block.type === 'link' || block.type === 'button') {

@@ -60,6 +60,11 @@ function contents(column, col = ownRecord(column)) {
   return isList(column) ? column : col.blocks ?? col.children;
 }
 
+/** A field fills the whole container with one paragraph. @param {Block} shown */
+function paragraph(shown) {
+  return { id: shown.id, type: 'paragraph', text: shown.content ?? shown.text };
+}
+
 /** @template {Block} B @param {B} block @param {Values} doc @param {Placeholder | undefined} placeholder
  * @param {(block: Block) => Block | undefined} show @param {number} [depth] @returns {B} */
 export function displayChildren(block, doc, placeholder, show, depth = 0) {
@@ -77,7 +82,7 @@ export function displayChildren(block, doc, placeholder, show, depth = 0) {
       // Resolve once, before the catalog names the column or asks a child renderer to draw it.
       const shown = show(b);
       if (!shown) return null;
-      if (b.type === 'list') return { id: b.id, type: 'paragraph', text: shown.content ?? shown.text };
+      if (b.type === 'list' || b.type === 'columns') return paragraph(shown);
       const output = { ...shown };
       delete output.binding;
       return output;
@@ -93,7 +98,10 @@ export function displayChildren(block, doc, placeholder, show, depth = 0) {
 export function columnBlocks(block, depth = 0) {
   /** @type {Block[]} */ const out = [];
   if (depth >= COLUMN_DEPTH) return out;
-  const columns = ownList(ownRecord(block).columns).items;
+  const data = ownRecord(block);
+  if (fieldPath(ownRecord(data.binding).field)) return [paragraph(data)];
+  if (typeof data.title === 'string' && data.title) push(out, { id: data.id, type: 'paragraph', text: data.title });
+  const columns = ownList(data.columns).items;
   for (let i = 0; i < columns.length; i++) {
     const blocks = ownList(contents(columns[i])).items;
     for (let j = 0; j < blocks.length; j++) {

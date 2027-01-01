@@ -9,7 +9,7 @@ import { displayBlock } from '../model/bound-display.js';
 import { listItem } from '../model/list-items.js';
 import { mailList } from '../ops/mail-list.js';
 import { applyBlockPatch, applySectionOp } from '../ops/patch-block.js';
-import { canvas, checkpoint, email, fields, inspector, JSDOM, page, plain, terminal, web }
+import { canvas, checkpoint, copyEdit, email, fields, fromFood, inspector, JSDOM, page, plain, terminal, web }
   from '../../test-support/field-list-page.mjs';
 
 const surfaces = { web, canvas, email, plain, terminal };
@@ -39,6 +39,44 @@ for (const [where, wrap] of Object.entries({ 'inside a list': inside, 'in a colu
     });
   }
 }
+
+for (const place of ['alone', 'inside another list']) {
+  test(`Copy my edit keeps the field words and the typed items of a list ${place}`, () => {
+    const typed = { type: 'list', items: ['Typed one', 'Typed two'] };
+    for (const fallback of ['Pear', undefined]) {
+      const bound = fromFood(typed, fallback);
+      const section = place === 'alone' ? bound : page(inside(bound.blocks[1]));
+      for (const values of [{ food: 'Peach' }, {}]) {
+        const lines = [values.food ?? fallback, ...typed.items].filter(Boolean).join('\n');
+        equal(copyEdit(section, values), place === 'alone' ? lines : 'Menu\n' + lines);
+      }
+    }
+  });
+}
+
+for (const place of ['alone', 'inside another column']) {
+  for (const [name, draw] of Object.entries(surfaces)) {
+    test(`${name} shows the field of a Columns block ${place}`, () => {
+      const child = { type: 'columns', columns: [[{ type: 'paragraph', text: 'Old left' }]] };
+      for (const fallback of ['Pear', undefined]) {
+        const bound = fromFood(child, fallback);
+        const section = place === 'alone' ? bound : page(column({ ...bound.blocks[1], id: 'inner' }));
+        for (const values of [{ food: 'Peach' }, {}, { food: '' }]) {
+          const output = draw(section, values);
+          const expected = values.food ?? fallback ?? (draw === canvas ? missing : '');
+          doesNotMatch(output, /Old left/);
+          for (const word of ['Peach', 'Pear', missing]) equal(output.includes(word), word === expected, word);
+          if (place !== 'alone') match(output, /After/);
+        }
+      }
+    });
+  }
+}
+
+test('Terminal keeps the Columns title before a list from a field', () => {
+  const section = page({ ...column(list()), title: 'Lunch choices' });
+  match(terminal(section, { food: 'Peach' }), /Lunch choices[\s\S]*Peach[\s\S]*After/);
+});
 
 test('the list panel updates the lines below an item while the author edits it', t => {
   const view = inspector(t);
