@@ -158,7 +158,12 @@ export function editText(node, edit, draft, more, from) {
   edit.late = () => !!late?.touched();
   edit.send = () => finish(false);
   textKeys(box, edit, { late: () => late, open: () => open, typed: () => typed, finish, cancelDraft, sayEmpty });
-  box.addEventListener('input', () => { typed = true; edit.lines = linesNow(edit.lines, box); });
+  box.addEventListener('input', () => {
+    typed = true;
+    edit.lines = linesNow(edit.lines, box);
+    // Refused words with another mark are something else to send.
+    if (formatted && box.value === edit.refused) edit.refused = undefined;
+  });
   // A blur can come from a render that is clearing the canvas: commit after it, never inside it. A blur from
   // leaving the window keeps the box; one from a press on the canvas commits once the press ends, so its
   // drag isn't cut short.

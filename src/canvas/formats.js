@@ -5,7 +5,7 @@ import { formatRuns, linkAt, slice } from '../ops/paragraph-edit.js';
 import { deepActiveElement } from './canvas-focus.js';
 import { formatLine } from './format-line.js';
 import { formatted } from './formatted-box.js';
-import { putPasted } from './formatted-input.js';
+import { formattedInput, putPasted } from './formatted-input.js';
 
 /** @typedef {import('./format-line.js').Formats} Formats */
 /** @typedef {import('./format-line.js').Why} Why */
@@ -14,8 +14,9 @@ import { putPasted } from './formatted-input.js';
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
 /** @typedef {{ formats: Formats, toggle: (kind: 'bold' | 'italic') => void, close: () => void,
  *   open: (box: HTMLTextAreaElement, turn: () => HTMLTextAreaElement | null, steps: Steps) => void,
+ *   paste: (data: Pick<DataTransfer, 'getData'> & { files?: FileList } | null) => boolean,
  *   renew: (words: string, runs: Run[] | undefined, from: number, to: number) => void }} Marks
- * `renew`: others' words come in the place of these, and can have marks */
+ * `paste`: whether plain words took in what is pasted, with its marks. `renew`: others' words come in the place of these, and can have marks */
 
 const LINE = '[data-slot="agility-format-line"]';
 const inLine = (/** @type {any} */ node) => !!node?.closest?.(LINE);
@@ -171,28 +172,29 @@ export function marksFor(edit, doc) {
     if (link) box.setSelectionRange(...link);
     tell('ask-link');
   }
-  /** Marks that are pasted in plain words come along. @param {ClipboardEvent} ev */
-  function paste(ev) {
-    const html = ev.clipboardData?.getData('text/html');
-    if (!html || ev.defaultPrevented || formatted(box) || wrong()) return;
-    if (!/<(a|b|i|em|strong)\b|font-(weight|style)/i.test(html)) return;
+  /** Marks that are pasted in plain words come along. @type {Marks['paste']} */
+  function paste(data) {
+    const html = data?.getData('text/html');
+    if (!data || !html || wrong()) return false;
+    if (!/<(a|b|i|em|strong)\b|font-(weight|style)/i.test(html)) return false;
     const now = words(), [from, to] = range();
-    if (now && ev.clipboardData && putPasted(now, ev.clipboardData, doc, from, to)) ev.preventDefault();
+    return !!now && putPasted(now, data, doc, from, to);
   }
 
   return {
-    formats, toggle,
+    formats, toggle, paste,
     /** The text stands in `next` now, which `make` turns into the other kind. */
     open(next, make, taken) {
       stop();
-      const first = !box;
+      const first = !box, now = formatted(next);
       [box, turn, steps] = [next, make, taken];
+      if (now) formattedInput(next, now, toggle);
       let dragging = false, last = range().join();
       const moved = () => {
-        formatted(next)?.moved();
-        const now = range().join();
-        if (dragging || now === last) return;
-        last = now;
+        now?.moved();
+        const place = range().join();
+        if (dragging || place === last) return;
+        last = place;
         tell('select');
       };
       const typed = () => {
@@ -201,10 +203,13 @@ export function marksFor(edit, doc) {
       };
       const down = () => { dragging = true; };
       const up = () => { if (dragging) { dragging = false; setTimeout(moved); } };
+      const pasted = (/** @type {ClipboardEvent} */ ev) => {
+        if (!ev.defaultPrevented && paste(ev.clipboardData)) ev.preventDefault();
+      };
       const quietly = () => { last = range().join(); };
       /** @type {[EventTarget, string, (ev: any) => void][]} */
       const all = [[doc, 'selectionchange', moved], [doc, 'pointerup', up], [doc, 'pointercancel', up],
-        [next, 'pointerdown', down], [next, 'keyup', moved], [next, 'keydown', key], [next, 'paste', paste],
+        [next, 'pointerdown', down], [next, 'keyup', moved], [next, 'keydown', key], [next, 'paste', pasted],
         [next, 'input', (ev) => (/^(format|insertLink)/.test(ev.inputType ?? '') ? quietly() : typed())]];
       for (const [on, type, run] of all) on.addEventListener?.(type, run);
       stop = () => { for (const [on, type, run] of all) on.removeEventListener?.(type, run); };

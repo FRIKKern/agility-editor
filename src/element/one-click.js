@@ -12,7 +12,7 @@ import { textField } from '../canvas/text-host.js';
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { afterPress, isAway, moveOn, mustWait, putLeft, settle, textGone, textOf, toTell } from './clicks-left.js';
 import { afterBack } from './back-to-text.js';
-import { keepLetters, letGo } from './kept-letters.js';
+import { keepLetters, letGo, putLetters } from './kept-letters.js';
 import { sayKey } from './key-note.js';
 import { whyShut } from './others-words.js';
 import { CLOSED, notWritten, WRITE_AGAIN, writtenLast } from './one-click-said.js';
@@ -195,10 +195,8 @@ export function oneClick(canvas, ctrl, open, release) {
     if (!letters) return;
     const { selectionStart: from, selectionEnd: to } = box;
     press.box = kept || undefined;
-    box.setRangeText(letters, from, to, 'end');
     moveOn(waiting, press, value, from, to, lines);
-    const { InputEvent } = /** @type {Window & typeof globalThis} */ (doc.defaultView);
-    box.dispatchEvent(new InputEvent('input', { bubbles: true, data: letters, inputType: 'insertText' }));
+    putLetters(box, press, !waiting.length);
   }
 
   keepLetters(canvas, ctrl, () => ({ waiting, passing }));

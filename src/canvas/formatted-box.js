@@ -44,6 +44,12 @@ export function formattedBox(doc, steps) {
       words.select(from, to, how === 'backward') },
     select: { value: () => words.select(0, words.value.length) },
     setRangeText: { value: words.setRangeText },
+    // A browser puts the caret first in it, a textarea's stays where it was. It can do so after it has told of the focus.
+    focus: { value: (/** @type {FocusOptions} */ how) => {
+      const [from, to, back] = words.place();
+      Object.getPrototypeOf(box).focus.call(box, how);
+      words.select(from, to, back);
+    } },
     placeholder: { get: () => placeholder, set(text) { placeholder = text; words.draw(); } },
     rows: { value: 2, writable: true },
     readOnly: { get: () => box.hasAttribute('aria-readonly'),

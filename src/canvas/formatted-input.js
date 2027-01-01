@@ -14,7 +14,8 @@ const escape = (/** @type {string} */ text) =>
 const whole = (text, at, step) =>
   /[\ud800-\udbff]/.test(text[at - 1] ?? '') && /[\udc00-\udfff]/.test(text[at] ?? '') ? at + step : at;
 
-/** What is pasted or dropped, in place of what is selected. @param {Words} words @param {DataTransfer} data
+/** What is pasted or dropped, in place of what is selected. @param {Words} words
+ * @param {Pick<DataTransfer, 'getData'> & { files?: FileList }} data
  * @param {Document} doc @param {number} start @param {number} end @param {string} type
  * @returns {boolean} whether there was anything for a text */
 export function putPasted(words, data, doc, start, end, type = 'insertFromPaste') {

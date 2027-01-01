@@ -10,9 +10,10 @@ export const TEXT = '[data-slot="agility-text"]';
  * it was pressed itself, and the browser put the caret in it; `draft`: it was a new paragraph's, without a block yet.
  * `slow`: a letter was being composed in the open text, which ends in a turn of its own. `gone`: a letter was composed
  * while the text waited, and can't be kept: only a text can compose one. `last`: it wasn't clicked at a place, so the
- * letters go last, whatever the words are by then.
+ * letters go last, whatever the words are by then. `copied`: the paste they came in, with its marks.
  * @typedef {{ id: string, x: number, y: number, page: number, at?: number, words?: string, box?: HTMLTextAreaElement,
- *   own: boolean, draft: boolean, slow: boolean, letters: string, gone?: boolean, last?: boolean }} Press */
+ *   own: boolean, draft: boolean, slow: boolean, letters: string, gone?: boolean, last?: boolean,
+ *   copied?: Pick<DataTransfer, 'getData'> }} Press */
 
 /** Whether a click can write in `block`. @param {import('../model/types.js').Block | undefined} block */
 export function takesWords(block) {
