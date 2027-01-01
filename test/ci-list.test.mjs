@@ -1,5 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { plan, JOBS, CAP, PLACES } from '../scripts/ci-list.mjs';
 
 test('every job fits the cap and has a command', () => {
@@ -38,6 +42,32 @@ test('a draft runs checks and the tests near its change, under names that no ful
   assert.deepEqual(names(['Fluid section box law']), ['checks', 'Fluid section box law'],
     'and a job of the list');
   assert.deepEqual(plan(['src/a.js'], null).matrix.include, JOBS, 'and the whole list where the tests can not be told');
+});
+
+test('drafts after one another take the fourteen places of the parts in turn', () => {
+  const two = [['a.test.mjs'], ['b.test.mjs']];
+  const places = (/** @type {number} */ run, parts = two) => plan([], { parts, own: [] }, run).matrix.include
+    .filter(({ name }) => name.startsWith('draft tests ')).map((j) => j.place);
+  const ofParts = JOBS.filter(({ name }) => name.startsWith('tests ')).map((j) => j.place);
+  assert.equal(ofParts.length, 14);
+  for (const first of [0, 1, 4321]) {
+    const taken = Array.from({ length: 7 }, (_, i) => places(first + i)).flat();
+    assert.deepEqual(taken.sort((a, b) => a - b), ofParts, `seven drafts from run ${first}`);
+  }
+  assert.deepEqual([places(13, [['a.test.mjs']]), places(14, [['a.test.mjs']])], [[14], [1]], 'and around again');
+});
+
+test('the plan command places a draft by the number that GitHub gives the run', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ci-list-')), changed = join(dir, 'changed');
+  try {
+    writeFileSync(changed, 'test/ci-list.test.mjs');
+    const env = { ...process.env, DRAFT: 'true', GITHUB_RUN_NUMBER: '4', GITHUB_OUTPUT: '' };
+    const said = execFileSync(process.execPath, ['scripts/ci-list.mjs', 'plan', changed], { env, encoding: 'utf8' });
+    const { include } = JSON.parse(said.split('\n')[0].replace('matrix=', ''));
+    const places = include.filter((j) => j.name.startsWith('draft tests ')).map((j) => j.place);
+    assert.ok(places.length > 0, 'the changed test is run');
+    assert.deepEqual(places, places.map((_, i) => 4 * places.length + i + 1));
+  } finally { rmSync(dir, { recursive: true }); }
 });
 
 test('a draft has no gate, and marking it ready starts a run', async () => {

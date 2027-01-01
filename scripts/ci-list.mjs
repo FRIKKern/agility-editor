@@ -3,7 +3,7 @@
 //   node scripts/ci-list.mjs plan [<changed-files>]   writes matrix=<json> and judge=true|false to $GITHUB_OUTPUT
 //                                                     (or prints them); no file list means main: everything is planned
 // A draft (DRAFT=true) gets `checks` and the tests near its change, under names of their own; where those can't be
-// told, it gets the whole list (scripts/ci-near.mjs).
+// told, it gets the whole list (scripts/ci-near.mjs). Its tests take the places after those of the run before.
 import { appendFileSync, readFileSync } from 'node:fs';
 import { nearParts } from './ci-near.mjs';
 
@@ -58,8 +58,9 @@ export const JOBS = [
 export const JUDGE_PATHS = [/^src\//, /^feel\//, /^judge\//];
 
 /** @param {string[] | null} changed
- * @param {{ parts: string[][], own: string[] } | null} [near] a draft's test files in parts, and its listed jobs */
-export function plan(changed, near = null) {
+ * @param {{ parts: string[][], own: string[] } | null} [near] a draft's test files in parts, and its listed jobs
+ * @param {number} [run] the number of this run, so that drafts don't all wait in the lines of places 1 and 2 */
+export function plan(changed, near = null, run = 0) {
   const over = JOBS.filter((j) => !(j.minutes > 0 && j.minutes <= CAP));
   if (over.length) throw new Error(`over the ${CAP}-minute cap, shard them: ${over.map((j) => j.name).join(', ')}`);
   const lost = JOBS.filter((j) => !PLACES.includes(j.place));
@@ -72,7 +73,7 @@ export function plan(changed, near = null) {
     name: `draft tests ${i + 1} of ${near.parts.length}`,
     run: `node scripts/ci-tests.mjs files ${files.join(' ')}`,
     minutes: 12,
-    place: i + 1,
+    place: (run * near.parts.length + i) % PARTS + 1,
   }));
   return { matrix: { include: [...JOBS.filter((j) => [CHECKS, ...near.own].includes(j.name)), ...tests] }, judge };
 }
@@ -82,7 +83,8 @@ if (process.argv[1] && process.argv[1].endsWith('ci-list.mjs') && process.argv[2
   const data = file ? readFileSync(file, 'utf8') : null;
   const changed = data === null ? null : data.split(data.includes('\0') ? '\0' : '\n').filter(Boolean);
   const draft = process.env.DRAFT === 'true' && changed;
-  const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null);
+  const { matrix, judge } = plan(changed, draft ? nearParts(draft, JOBS) : null,
+    Number(process.env.GITHUB_RUN_NUMBER ?? 0));
   const out = `matrix=${JSON.stringify(matrix)}\njudge=${judge}\n`;
   if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, out);
   else process.stdout.write(out);
