@@ -188,10 +188,11 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
       return /^data:/i.test(String(set.src)) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP;
     },
     onShowBinding: () => focusBinding(doc),
-    linkPage: () => ({ sectionId: editor.section?.id, blocks: editor.section?.blocks ?? [], getDraft }),
+    linkPage: (s = editor.section) => ({ editor, getDraft, sync: () => sync(),
+      sectionId: s?.id, blocks: s?.blocks ?? [] }),
   });
   const { panel } = inspector;
-  // The heading names the region once.
+  // One name for the region.
   const title = doc.createElement('h2');
   title.id = 'block-inspector-label';
   title.textContent = panel.getAttribute('aria-label');
@@ -204,13 +205,13 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
   mountEmptyPage(doc, editor, panel);
 
   const look = wordsGone(editor, panel, inspector);
-  const sync = followChoice(editor, inspector, (selectionChanged = false) => {
+  const sync = followChoice(editor, inspector, (chosen = false) => {
     const [id, other] = editor.selected;
     const blocks = editor.section?.blocks ?? [];
     const block = !other && blocks.find((block) => block.id === id) || null;
     const state = { block, readOnly: locked(editor), onlyBlock: blocks.length === 1, fields: editor.fields,
       values: editor.values };
-    return inspector.sync(state, new Set(blocks.map(({ id }) => id)), selectionChanged);
+    return inspector.sync(state, new Set(blocks.map(({ id }) => id)), chosen);
   });
   wireInspectorKeyboard(editor, panel, inspector.escape);
   const clear = keepSelectedClear(doc, editor, /** @type {HTMLElement} */ (aside));
