@@ -1,6 +1,6 @@
 import { canvasLabel } from '../model/block-name.js';
 import { BLOCK_ROLE, blockSaid } from '../model/block-said.js';
-import { displayBlock } from '../model/bound-display.js';
+import { boundHero, displayBlock } from '../model/bound-display.js';
 import { appendActionHint, buildBlockContent, contentSummary } from './block-content.js';
 import { figureHtml, REFUSED_SLOT, unshownFrame } from './figure.js';
 import { formHtml } from './form.js';
@@ -148,8 +148,8 @@ export function renderCanvas(canvas, rawSection, frameName, state, open = null) 
     node.dataset.slot = 'agility-block';
     node.dataset.blockId = id;
     node.setAttribute('role', 'group');
-    const shown = displayBlock(block, values, fields), label = canvasLabel(shown);
-    // Said "<Type>: <words>, block" (block-said.js). Roving.js describes its place and selection.
+    const shown = boundHero(block, values) ?? displayBlock(block, values, fields), label = canvasLabel(shown);
+    // Roving adds the place and selection.
     node.setAttribute('aria-roledescription', BLOCK_ROLE);
     node.setAttribute('aria-label', blockSaid(shown));
     node.setAttribute('tabindex', '-1');

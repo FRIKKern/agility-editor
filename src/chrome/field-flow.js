@@ -99,7 +99,9 @@ export function fieldFlow(editor, fields) {
    * @param {string} [label] */
   function stop(id, label) {
     const block = target(id), { doc } = state();
-    const hero = block?.type === 'hero' && typeof block.heading === 'string';
+    // Without a mode the field fills content, leaving an existing text slot alone.
+    const hero = block?.type === 'hero' && (typeof block.heading === 'string'
+      || (block.binding?.mode === undefined && typeof block.text === 'string'));
     const set = block && !hero && drawsField(block, doc, fields) ? keptValue(block, doc) : null;
     const clear = { op: 'clear-block-binding', id };
     return editor.apply(set ? [clear, { op: 'keep-value', id, set }] : clear, label);

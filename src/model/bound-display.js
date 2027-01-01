@@ -1,6 +1,6 @@
 // Shared field projection, placeholders and omissions for Web, Email and Terminal.
 import { bindingFinding, fieldPath, isRecord, projectBlock } from './binding.js';
-import { actionWords } from './block-words.js';
+import { actionWords, hasText } from './block-words.js';
 import { BLOCK_CONTRACTS } from './contracts.js';
 import { imageName, isImageBlock } from './image-name.js';
 import { fieldGone, GONE, goneText, goneWords } from './missing-field.js';
@@ -40,6 +40,17 @@ export function noValueText(field, fields) {
 export function boundField(block) {
   const field = ownRecord(ownRecord(block).binding).field;
   return typeof field === 'string' && fieldPath(field) ? field : '';
+}
+
+/** On Web only the introduction is bound. Keep the heading even without a value.
+ * @param {BindingBlock} block @param {DocValues} doc */
+export function boundHero(block, doc) {
+  if (block.type !== 'hero' || !boundField(block) || (block.binding.mode ?? 'text') !== 'text') return;
+  const { heading = block.title } = block;
+  if (!hasText(heading)) return;
+  const shown = projectBlock(block, doc);
+  const text = shown === block ? '' : shown.content;
+  return { ...block, heading, text, content: text };
 }
 
 /**
@@ -127,10 +138,7 @@ const PROBE = '\u0000probe';
 const VALUE = '\u0000value';
 
 /**
- * Which of `slots` a binding owns: those `displayBlock` fills with words of its own, whatever the block stores. The
- * mode's target (a link's `href`, a text's `text`) is the binding's whether or not a value or fallback fills it yet;
- * the slots a no-value placeholder fills (an action's `label`) are the binding's while it has none. A slot it drops is
- * shown by no surface but stays the block's. An editor locks these, so it never keeps a second table of bound slots.
+ * Which slots the editor locks: those filled by the field or its placeholder. A dropped slot stays the block's.
  * @param {BindingBlock} block @param {string[]} slots @returns {Set<string>}
  */
 export function boundSlots(block, slots) {

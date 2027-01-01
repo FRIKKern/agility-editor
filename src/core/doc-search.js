@@ -7,7 +7,7 @@ import { applyBindingOp } from '../ops/binding.js';
 import { put, readAll, refused } from './doc-search-read.js';
 import { changes, freshSet, replaceInTree, spansOf, spliceHits, write } from './doc-search-edit.js';
 import { add, bound, boundLeaves, fieldOf, has, holds, isReadonly, joined, leaves, localKeys,
-  matcher, own, PRIMARY, TEXT_TYPES, treeOf, typeError, walk } from './doc-search-walk.js';
+  matcher, own, pairHeroEdit, PRIMARY, TEXT_TYPES, treeOf, typeError, walk } from './doc-search-walk.js';
 
 /** @typedef {import('../model/binding.js').BindingBlock & { blocks?: SearchBlock[] }} SearchBlock */
 /** @typedef {{ blocks: SearchBlock[], id?: string, _rev?: string }} BlockTree */
@@ -63,7 +63,7 @@ function groups(doc, query, spend) {
     if (find.fieldKey !== undefined) continue;
     const hidden = boundKey === undefined ? [] : !field || has(TEXT_TYPES, type) ? PRIMARY : ['content'];
     const liveAlt = type === 'image' && typeof own(value, 'alt') === 'string';
-    const keys = localKeys(block), hits = [];
+    const keys = localKeys(block, 'search'), hits = [];
     for (let k = 0; k < keys.length; k++) {
       const key = keys[k];
       if (key === 'blocks' || has(hidden, key) || (liveAlt && key === 'alt')) continue;
@@ -139,6 +139,7 @@ export function planReplaceAll(doc, query, replacement, opts) {
       for (let i = 0; i < changed.length; i++) if (!has(keys, changed[i].path[0])) add(keys, changed[i].path[0]);
       /** @type {Rec} */ const patch = {};
       for (let i = 0; i < keys.length; i++) put(patch, keys[i], clone(own(next, keys[i])));
+      pairHeroEdit(block, patch);
       add(ops, { op: /** @type {const} */ ('patch-block'), id, patch });
     }
   }
@@ -192,12 +193,14 @@ export function applyReplaceOp(doc, op) {
       inverse: /** @type {BindingInverse} */ (/** @type {unknown} */ (inverse)) });
   }
   if (kind !== 'patch-block') throw refused('op', 'Expected a replacement op');
-  const patch = own(change, 'patch'), keys = objectKeys(patch), slots = localKeys(block);
+  const patch = /** @type {Rec} */ (clone(own(change, 'patch')));
+  pairHeroEdit(block, patch);
+  const keys = objectKeys(patch), slots = localKeys(block, 'patch');
   for (let i = 0; i < keys.length; i++) {
     if (!holds(block, keys[i]) || !has(slots, keys[i]) || keys[i] === 'blocks')
       throw refused('patch', 'A replacement patch must update existing content slots');
   }
-  const next = replaceInTree(treeOf(source), path, 0, { ...block, .../** @type {object} */ (clone(patch)) }, spend);
+  const next = replaceInTree(treeOf(source), path, 0, { ...block, ...patch }, spend);
   /** @type {Rec} */ const undo = {};
   for (let i = 0; i < keys.length; i++) put(undo, keys[i], clone(own(block, keys[i])));
   return restore({

@@ -26,6 +26,7 @@ function check(t, words, expected, values = {}) {
   deepEqual(page, before);
   for (const root of [site, canvas, document]) {
     const block = root.querySelector('[data-slot=agility-block]');
+    equal(block?.dataset.slot, 'agility-block');
     deepEqual([...block.querySelectorAll('h1,h2,h3,h4,h5,h6,p')].map(n => [n.localName, n.textContent]), expected);
     equal(block.textContent, expected.map(line => line[1]).join(''));
     equal(block.querySelector('em'), null);
@@ -51,4 +52,17 @@ test('one line stays one line, including an old copy on an ordinary heading', t 
     check(t, { heading, ...saved }, [['h2', heading]]);
   }
   check(t, { text }, [['p', text]]);
+});
+
+test('a field fills the introduction below a Hero title', t => {
+  const hero = { title: heading, level: 3, text: 'Old', binding: { field: 'day', mode: 'text', fallback: text } };
+  check(t, hero, [['h3', heading], ['p', 'Friday']], { day: 'Friday' });
+  check(t, hero, [['h3', heading], ['p', text]]);
+  check(t, hero, [['h3', heading]], { day: heading });
+});
+
+for (const key of ['heading', 'title']) test(`an unfilled introduction leaves the Hero ${key}`, t => {
+  const hero = { [key]: heading, content: 'Old', binding: { field: 'day', mode: 'text' } };
+  check(t, hero, [['h2', heading]]);
+  check(t, hero, [['h2', heading]], { day: '' });
 });
