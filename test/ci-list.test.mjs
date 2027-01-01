@@ -44,17 +44,18 @@ test('a draft runs checks and the tests near its change, under names that no ful
   assert.deepEqual(plan(['src/a.js'], null).matrix.include, JOBS, 'and the whole list where the tests can not be told');
 });
 
-test('drafts after one another take the fourteen places of the parts in turn', () => {
+test('drafts after one another take the thirteen places of the parts in turn', () => {
   const two = [['a.test.mjs'], ['b.test.mjs']];
   const places = (/** @type {number} */ run, parts = two) => plan([], { parts, own: [] }, run).matrix.include
     .filter(({ name }) => name.startsWith('draft tests ')).map((j) => j.place);
   const ofParts = JOBS.filter(({ name }) => name.startsWith('tests ')).map((j) => j.place);
-  assert.equal(ofParts.length, 14);
+  assert.equal(ofParts.length, 13);
   for (const first of [0, 1, 4321]) {
-    const taken = Array.from({ length: 7 }, (_, i) => places(first + i)).flat();
-    assert.deepEqual(taken.sort((a, b) => a - b), ofParts, `seven drafts from run ${first}`);
+    const taken = Array.from({ length: 13 }, (_, i) => places(first + i)).flat();
+    assert.deepEqual(taken.sort((a, b) => a - b), ofParts.flatMap((place) => [place, place]),
+      `each twice, in thirteen drafts of two parts from run ${first}`);
   }
-  assert.deepEqual([places(13, [['a.test.mjs']]), places(14, [['a.test.mjs']])], [[14], [1]], 'and around again');
+  assert.deepEqual([places(12, [['a.test.mjs']]), places(13, [['a.test.mjs']])], [[13], [1]], 'and around again');
 });
 
 test('the plan command places a draft by the number that GitHub gives the run', () => {
