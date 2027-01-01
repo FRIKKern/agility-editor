@@ -174,6 +174,7 @@ export function formatLine(formats) {
       if (asking) { back(); left = true; }
       else { formats.focus(); hide(); }
     } else if (e.key === 'Enter' && e.target === input) submit();
+    else if (e.key === 'Tab' && e.shiftKey && !asking) formats.focus();
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -191,6 +192,8 @@ export function formatLine(formats) {
 
   doc.addEventListener('keydown', e => {
     if (!active || asking || !formats.box().contains(/** @type {Node} */ (e.target))) return;
+    // Tab leaves the text for what comes after it, as where no words are selected. Alt+F10 goes to the buttons.
+    if (e.key === 'Tab' && !e.isComposing && !e.altKey && !e.ctrlKey && !e.metaKey) return hide();
     if (e.altKey && e.key === 'F10' && !line.hidden) buttons.find(b => b.tabIndex === 0)?.focus();
     else if (e.key === 'Escape' && !line.hidden && left) hide();
     else return;
