@@ -1,5 +1,5 @@
 // What the author works with, a finger or keys, for every sentence that says how to go on. One place decides it.
-import { isTextInput } from './canvas-focus.js';
+import { deepActiveElement, isTextInput } from './canvas-focus.js';
 import { NEVER, NOT_HERE } from './refused-text.js';
 
 /** Whether each page was last used by touch. @type {WeakMap<Document, boolean>} */
@@ -45,8 +45,15 @@ export function toRetry(doc, value, { empty, field, lines }, why) {
 }
 /** Says that `words` weren't taken, why, and how to send them again. `box` is where they stand.
  * @param {HTMLTextAreaElement} box @param {import('./text-edit-types.js').TextEdit} edit @param {string} value as they
- * were sent @param {string} words @param {string} why */
-export function sayRefused(box, edit, value, words, why) {
+ * were sent @param {string} words @param {string} why @param {'above' | 'below' | '' | false} [join] they were to be
+ * joined with another text. They stand as before that, and are sent when the author leaves them */
+export function sayRefused(box, edit, value, words, why, join) {
+  if (join) {
+    edit.refused = undefined;
+    edit.notJoined?.(join, why);
+    if (deepActiveElement(box) !== box) edit.send?.();
+    return;
+  }
   const how = toRetry(box.ownerDocument, value, edit, why);
   box.title = `${edit.label} not saved: ${why}`;
   edit.say(`${box.title}. The words stay in the box. ${how}`);

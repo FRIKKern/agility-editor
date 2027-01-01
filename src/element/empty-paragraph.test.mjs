@@ -93,7 +93,8 @@ for (const action of ['Backspace', 'Enter', 'blur']) {
     key('Enter');
     const split = el.section, tail = split.blocks[2];
     assert.equal(box().value, tail.text);
-    assert.equal(key('Backspace'), false, 'native Backspace at the start of real words');
+    // Pressed once it joins the tail to the words above (test/join-texts.test.mjs).
+    assert.equal(key('Backspace', { repeat: true }), false, 'held, it does nothing at the start of real words');
     type(box(), action === 'Enter' ? ' \n ' : '');
     if (action === 'blur') outside.focus();
     else assert.ok(key(action));

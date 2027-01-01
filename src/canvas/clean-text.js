@@ -60,6 +60,23 @@ export function splitsLine(lines, { value, selectionStart: at, selectionEnd }) {
     && value.slice(0, at).trimStart().includes('\n');
 }
 
+/** Which text a key joins with this one: Backspace before its first letter the one above, and Delete after its last the
+ * one below. Held down it would run on through the page, so a repeat joins nothing.
+ * @param {KeyboardEvent} ev @param {Lines | undefined} lines @param {HTMLTextAreaElement} box
+ * @returns {'above' | 'below' | ''} */
+export function joinsWith(ev, lines, { value, selectionStart: at, selectionEnd }) {
+  if (at !== selectionEnd || ev.repeat || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey || lines?.on) return '';
+  return ev.key === 'Backspace' && !at ? 'above' : ev.key === 'Delete' && at === value.length ? 'below' : '';
+}
+
+/** Where Enter splits a text of several lines: 0 when it goes on below, and -1 when the browser puts in a line break.
+ * @param {KeyboardEvent} ev @param {{ paragraph?: boolean, empty?: string }} edit @param {HTMLTextAreaElement} box */
+export function splitPlace(ev, { paragraph, empty }, { value, selectionStart: at, selectionEnd }) {
+  if (!paragraph || ev.shiftKey || at !== selectionEnd) return -1;
+  if (at === value.length || (empty === 'commit' && !value.trim())) return 0;
+  return value.slice(0, at).trim() && value.slice(at).trim() ? at : -1;
+}
+
 /** The paragraphs a text box holds: one, but for a heading that was refused with lines written below it (`lines`). Then
  * each is sent as it stands, and on Enter (`advance`) writing goes on in a new one below the last. The first line that
  * has words is the heading, which can't be sent without any. So it is for the article's title and a caption, though

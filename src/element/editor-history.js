@@ -14,6 +14,8 @@ import { withShownWords } from './words-back.js';
 /** `own`: the author did it on the canvas, with a key or a move button, or took it back or again. A step through the
  * editor's `apply`, from a panel or an app, isn't, nor is one from the server.
  * @typedef {(before: Section, after: Section, own: boolean) => void} Taken */
+/** Where the caret goes on Undo and on Redo: at letter `place` of block `id`, with all marked from letter `from`.
+ * @typedef {Record<'undo' | 'redo', { id: string, place: number, from?: number }>} Carets */
 /** Who hears of each step, before the page is drawn with it. They stay when the page is replaced.
  * @type {WeakMap<object, Taken[]>} */ const followers = new WeakMap();
 
@@ -38,6 +40,7 @@ export function editorHistory(request) {
     ? applyFieldStep(section, op, request.local(), replay) : op.op === 'move-block' && canReorder()
     ? applyMoveBlock(section, op) : edit(section, op, replay);
   const stack = createStack({ apply }), { gesture } = stack;
+  /** Where the caret stood round a step, by what marks it. @type {Map<symbol, Carets>} */ const carets = new Map();
   /** @type {{ of: symbol, id: string } | null} who makes the next step in the words of `id` */ let maker = null;
   /** @type {[ReadonlySet<unknown>, unknown] | undefined} the last that `joinForm` joined */ let last;
   const madeBy = (/** @type {any[]} */ [op]) => op.id === maker?.id && WORDS.includes(op.op) ? maker?.of : undefined;
@@ -85,16 +88,28 @@ export function editorHistory(request) {
       const step = stack.snapshot(1).redo[0];
       return step?.of === ADDED_TEXT ? step.after?.ids[0] : undefined;
     },
+    /** Where the caret goes after the Undo or Redo just taken, if that is known. @param {'undo' | 'redo'} side */
+    caretAfter: (side) => carets.get(stack.snapshot(1)[side === 'undo' ? 'redo' : 'undo'][0]?.of)?.[side],
     /** Whether an app has yet to answer a step. Until then no other is taken. */
     busy: request.busy,
     follow(/** @type {Taken} */ run) { followers.set(request, [...followers.get(request) ?? [], run]); },
     /** @param {Section} base @param {string} label @param {any[]} plan @param {any} how */
     gesture(base, label, plan, { own = false, ...how } = {}) {
+      const { typed, caret } = own || {};
+      // What the author had written before that is a step of its own, though it is sent with it.
+      if (typed) {
+        const at = how.before && { ...how.before, ids: [typed.id] };
+        const first = plan.slice(0, typed.count), before = { ...how, own: true, after: at };
+        const { section } = this.gesture(base, typed.label, first, before);
+        return this.gesture(section, label, plan.slice(typed.count), { ...how, before: at, own: { caret } });
+      }
       const first = plan[0];
       // Only the palette's single text block. A split or a copy can also insert and select a paragraph.
       const added = own?.palette && first.op === 'insert-after'
         && first.block.id === own.after[0] && plan.slice(1).every(op => op.op === 'place');
-      const of = added ? ADDED_TEXT : madeBy(plan), result = gesture(base, label, plan, { ...how, of });
+      const of = caret ? Symbol('caret') : added ? ADDED_TEXT : madeBy(plan);
+      if (caret) carets.set(of, caret);
+      const result = gesture(base, label, plan, { ...how, of });
       tell(base, result.section, !!own);
       return result;
     },
