@@ -65,7 +65,8 @@ async function measure(window, long, theme) {
     const air = parseFloat(style.paddingLeft);
     pen.font = style.font;
     const spare = input.clientWidth - 2 * air - pen.measureText(input.placeholder).width;
-    return { edge, frame: [row.outlineStyle, row.outlineWidth, style.boxShadow, style.outlineStyle].join(' '),
+    return { focus: doc.hasFocus(), edge,
+      frame: [row.outlineStyle, row.outlineWidth, style.boxShadow, style.outlineStyle].join(' '),
       air, spare,
       marked: marked.length === rows.length && marked.every((each, i) => Math.abs(each.left - rows[i].left) < 1
         && Math.abs(each.top - rows[i].top) < 1 && Math.abs(each.width - rows[i].width) < 1),
@@ -80,9 +81,15 @@ async function measure(window, long, theme) {
   } finally { stop(); }
 }
 
+/** A headless page nobody has pressed in has no window focus: `focus()` makes an element the active one there, but
+ * tells of no focus, and nothing is framed. An author who writes an address is in the window.
+ * @param {(method: string, params: object) => Promise<any>} send */
+const inWindow = (send) => send('Emulation.setFocusEmulationEnabled', { enabled: true });
+
 test('the line and its address leave long and short article text clear, light and dark',
   { skip: !findChrome(), timeout: 60000 }, async t => {
     const { send, evaluate, server } = await journeyTab(t, { mouse: true });
+    await inWindow(send);
     await send('Page.navigate', { url: server.url });
     await waiter(evaluate)(`document.readyState === 'complete'
       && document.querySelector('bp-agility')?.readOnly === false
@@ -102,6 +109,7 @@ test('the line and its address leave long and short article text clear, light an
           equal(result.lines > 1, long, name);
           equal(result.height, 34, name);
           ok(theme === 'dark' ? result.edge >= 45 && result.edge <= 50 : result.edge === 224, name);
+          equal(result.focus, true, name);
           equal(result.frame, 'solid 2px none none', name);
           ok(result.air === (width > 800 ? 12 : 8) && result.spare >= 0, name);
           ok(Math.abs(result.x - 20) < 1 && Math.abs(result.y) < 1, name);
@@ -115,6 +123,7 @@ test('the line and its address leave long and short article text clear, light an
 
 test('at 800 px a link that is there shows its start, and Remove its own frame', { skip: !findChrome() }, async t => {
   const { send, evaluate, server } = await journeyTab(t, { mouse: true });
+  await inWindow(send);
   await send('Emulation.setDeviceMetricsOverride', { width: 800, height: 1050, deviceScaleFactor: 1, mobile: false });
   await send('Page.navigate', { url: server.url });
   await waiter(evaluate)(`document.readyState === 'complete' && document.querySelector('[data-block-id=p1] p')
@@ -131,13 +140,15 @@ test('at 800 px a link that is there shows its start, and Remove its own frame',
     await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
     const input = document.activeElement, row = input.closest('[data-slot=agility-format-line] > div');
     const at = [input.scrollWidth > input.clientWidth, input.scrollLeft, input.selectionStart, input.selectionEnd];
-    const remove = row.querySelector('[data-slot=button]');
+    const remove = row.querySelector('[data-slot=button]'), frame = () => getComputedStyle(row).outlineStyle;
+    const written = frame();
     remove.focus();
-    return { at, long: href.length, row: getComputedStyle(row).outlineStyle, words: remove.textContent,
+    return { focus: document.hasFocus(), at, long: href.length, rows: [written, frame()], words: remove.textContent,
       button: getComputedStyle(remove).boxShadow };
   })`);
+  equal(seen.focus, true);
   deepEqual(seen.at, [true, 0, 0, seen.long]);
-  deepEqual([seen.words, seen.row], ['Remove', 'none']);
+  deepEqual([seen.words, seen.rows], ['Remove', ['solid', 'none']]);
   ok(seen.button.includes('inset'), seen.button);
 });
 
