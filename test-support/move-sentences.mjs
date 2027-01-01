@@ -4,7 +4,7 @@ import { wouldCover } from '../src/canvas/covered.js';
 import { LOCKED, NO } from '../src/canvas/refused-text.js';
 import { stepName } from '../src/model/block-said.js';
 import { dropWords } from '../src/element/drop-words.js';
-import { notJoined, WHY } from '../src/element/join-plan.js';
+import { notDone, WHY } from '../src/element/join-plan.js';
 import { landingSaid, moveSaid, moveShort, refusedSaid } from '../src/element/move-said.js';
 
 const WORDS = 'Warm water from the harbour and the old engine that drove the pump until last winter';
@@ -23,10 +23,11 @@ function page(places, article = false) {
 
 /** @param {(text: string, keeps: RegExp, how?: import('../src/chrome/said-fit.js').Fewer) => void} add */
 export function moveSentences(add) {
-  // Two texts that aren't joined.
-  for (const why of [...Object.keys(WHY), NO, LOCKED]) for (const side of /** @type {const} */ (['above', 'below'])) {
-    const [text, short] = notJoined(why, side);
-    add(text, /^Not joined: .+\.$/, { short, beside: true });
+  // Two texts that aren't joined, and lines that aren't pasted.
+  for (const why of [...Object.keys(WHY), NO, LOCKED]) for (const side of /** @type {const} */ (['above', 'below',
+    'pasted'])) {
+    const [text, short] = notDone(why, side, 'Warm water\nfrom the harbour');
+    add(text, /^Not (joined|pasted): .+\.$/, { short, beside: true });
   }
   const heading = stepName(/** @type {any} */ (BLOCKS.find(({ id }) => id === 'm')));
   const AT = [12, 12, 13, 24], clear = page({ m: [22, 12, 23, 24] }), alone = page({ m: AT });

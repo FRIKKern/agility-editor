@@ -193,6 +193,19 @@ for (const [name, above, why] of /** @type {[string, Any, RegExp][]} */ ([
   });
 }
 
+test('a new paragraph with words in it, below a picture or a button, is not joined, and keeps its words', async (t) => {
+  for (const above of [picture, { id: 'go', type: 'action', label: 'Go', href: '#' }]) {
+    const me = await page(t, [p('a', A), above, p('c', C)]);
+    await me.open(above.id);
+    await me.key('Enter');
+    await me.type('New');
+    me.at(0);
+    await stays(me, /^Not joined: the block above isn’t a text/);
+    await me.key('Escape');
+    deepEqual(words(me).map(([, text]) => text), [A, above === picture ? 'The pier' : 'Go', 'New', C]);
+  }
+});
+
 test('Delete over a text that carries more than words changes nothing', async (t) => {
   for (const [below, why] of /** @type {[Any, RegExp][]} */ ([[h('b', B, { anchor: 'here' }), /more than its words/],
     [p('b', B, { binding: { field: 'summary' } }), /text below is filled from a field/],

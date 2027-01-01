@@ -15,7 +15,7 @@ import { withShownWords } from './words-back.js';
  * editor's `apply`, from a panel or an app, isn't, nor is one from the server.
  * @typedef {(before: Section, after: Section, own: boolean) => void} Taken */
 /** Where the caret goes on Undo and on Redo: at letter `place` of block `id`, with all marked from letter `from`.
- * @typedef {Record<'undo' | 'redo', { id: string, place: number, from?: number }>} Carets */
+ * @typedef {Record<'undo' | 'redo', { id: string, place: number, from?: number, mode?: 'draft' }>} Carets */
 /** Who hears of each step, before the page is drawn with it. They stay when the page is replaced.
  * @type {WeakMap<object, Taken[]>} */ const followers = new WeakMap();
 

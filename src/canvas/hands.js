@@ -45,12 +45,13 @@ export function toRetry(doc, value, { empty, field, lines }, why) {
 }
 /** Says that `words` weren't taken, why, and how to send them again. `box` is where they stand.
  * @param {HTMLTextAreaElement} box @param {import('./text-edit-types.js').TextEdit} edit @param {string} value as they
- * were sent @param {string} words @param {string} why @param {'above' | 'below' | '' | false} [join] they were to be
- * joined with another text. They stand as before that, and are sent when the author leaves them */
-export function sayRefused(box, edit, value, words, why, join) {
-  if (join) {
+ * were sent @param {string} words @param {string} why @param {import('./text-edit-types.js').Advance} [advance]
+ * they were to be joined with another text, or lines were pasted in them. They stand as before that, and are sent when
+ * the author leaves them */
+export function sayRefused(box, edit, value, words, why, advance) {
+  if (advance === 'above' || advance === 'below' || (advance === 'pasted' && words === edit.pasted?.raw)) {
     edit.refused = undefined;
-    edit.notJoined?.(join, why);
+    edit.notDone?.(advance, why, edit.pasted?.words);
     if (deepActiveElement(box) !== box) edit.send?.();
     return;
   }

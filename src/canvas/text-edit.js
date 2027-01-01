@@ -125,7 +125,7 @@ export function editText(node, edit, draft, more) {
       }
       if (retry) {
         if ((!open || draft !== undefined) && stay.takesCaret(retry)) retry.focus({ preventScroll: true });
-        sayRefused(retry, edit, value, words, why, join && advance);
+        sayRefused(retry, edit, value, words, why, advance);
         return;
       }
       say(`${label} not saved: ${why}. Dropped: ${cleanText(words, multiline)}`);

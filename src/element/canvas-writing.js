@@ -96,7 +96,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
      * @returns {string | Promise<string>} */
     const commit = (value, advance = false, tail = []) => {
       goesOn(id, 'end');
-      const side = (advance === 'above' || advance === 'below') && advance, remove = !side && !value && removable;
+      const side = typeof advance === 'string' && advance !== 'under' && advance;
+      const remove = !side && !value && removable;
       if (!value && !side && !remove && !sample && field !== 'caption') return '';
       const changed = value !== cleanText(edit.words, multiline);
       if (!changed && !advance && !remove && !tail.length) return '';
@@ -110,7 +111,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       if (ctrl.isReadOnly()) return LOCKED;
       if (ctrl.busy()) return BUSY;
       if (side) return joins.join(side, value, edit, { goesOn: (to) => goesOn(to, 'end'), current, notDrawn,
-        open: (node) => open(node, '', 'end', true) });
+        open: (node) => open(node, '', 'end', true) }, tail);
       if (remove) {
         // Letters written meanwhile have no text to go on in, and are named. So is each one after them.
         edit.goOn = () => {

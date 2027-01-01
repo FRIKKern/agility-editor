@@ -6,7 +6,7 @@ import { byTouch } from '../canvas/hands.js';
 import { deepActiveElement, isTextInput, liveBlock, selectionFocusTarget } from '../canvas/grid.js';
 import { oneClick } from './one-click.js';
 import { keepForBlock } from './kept-letters.js';
-import { pasteWords } from './paste-words.js';
+import { pasteLines, pasteWords } from './paste-words.js';
 import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
 import { sayLetters } from './say-letters.js';
 
@@ -114,15 +114,21 @@ export function openSamples(canvas, ctrl, open, release) {
     if ((ev.key !== ' ' && [...ev.key].length === 1) || ev.key === 'Dead' || ev.keyCode === 229) open(node);
   });
   canvas.addEventListener('paste', (ev) => {
+    if (isTextInput(ev) && !ev.defaultPrevented) {
+      const box = /** @type {HTMLTextAreaElement} */ (ev.target);
+      if (pasteLines(box, pasteWords(ev))) ev.preventDefault();
+      return;
+    }
     const node = waits(ev);
     if (!node) return;
     const words = pasteWords(ev);
     if (!words || !open(node)) return;
     const box = /** @type {HTMLTextAreaElement} */ (deepActiveElement(canvas));
+    ev.preventDefault();
+    if (pasteLines(box, words)) return;
     const win = /** @type {Window & typeof globalThis} */ (canvas.ownerDocument.defaultView);
     box.setRangeText(words, 0, 0, 'end');
     box.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: words, inputType: 'insertFromPaste' }));
-    ev.preventDefault();
   });
   sayLetters(canvas, ctrl);
   return { write, hold, keep: (trigger, id, answer, no) => keepForBlock(canvas, ctrl, open, trigger, id, answer, no) };

@@ -9,35 +9,46 @@ import { blockEditLabel, patchSet, replacesUnseen, storedWords } from '../core/b
 import { canJoinRight } from '../core/doc-flow.js';
 import { sampleOf, titleOf } from '../model/new-page.js';
 import { frameAt } from '../model/place.js';
+import { startAt } from '../ops/paragraph-edit.js';
 import { NO } from '../canvas/refused-text.js';
 import { insertParagraphs } from './new-paragraphs.js';
 import { applyEditorOp } from './proof.js';
 
 /** @import { Area, Block, Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
-/** @typedef {'above' | 'below'} Side */
+/** @typedef {import('../canvas/text-edit-types.js').Change} Change */
+/** @typedef {Exclude<Change, 'pasted'>} Side */
 /** The open text: `words` is what it opened on, and a `continuation` is a new paragraph below block `id`.
  * @typedef {{ id: string, field: string, words: string, multiline: boolean, continuation: boolean }} Open */
 /** `front` and `rest`: the words of the other text, before and after those of this one. `at`: where they meet in block
  * `to`, and `other` is the block of that text. `typed`: the first ops, which store what the author had
- * written. They are a step of their own.
- * @typedef {{ ops: EditorOp[], to: string, other?: string, at: number, front: string, rest: string,
+ * written. They are a step of their own. `ids`: the block of each paragraph, if there are more.
+ * @typedef {{ ops: EditorOp[], to: string, other?: string, at: number, front: string, rest: string, ids?: string[],
  *   typed?: { count: number, label: string, id: string }, caret: import('./editor-history.js').Carets }} Join */
 
-/** Why two texts aren't joined, and in fewer words. @type {Record<string, (side: Side) => [string, string]>} */
+/** Why two texts aren't joined, or lines pasted, and in fewer words.
+ * @type {Record<string, (side: string) => [string, string]>} */
 export const WHY = {
   other: (side) => [`the block ${side} isn’t a text that can be written in here`, 'that is no text'],
   filled: (side) => [`the text ${side} is filled from a field. See Details`, 'filled from a field'],
   marked: (side) => [`the text ${side} has formatting or links`, 'it has formatting or links'],
   more: () => ['the lower text has more than its words, and that would be lost', 'more than words would be lost'],
-  hidden: () => ['the upper text has words or formatting that the page doesn’t show', 'hidden words would be lost'],
+  hidden: (side) => [`${side === 'pasted' ? 'this' : 'the upper'} text has words or formatting that the page doesn’t `
+    + 'show', 'hidden words would be lost'],
   column: () => ['the two texts don’t stand in one column', 'not in one column'],
   unsaved: (side) => [`the text ${side} has words that aren’t saved yet`, 'the other text isn’t saved yet'],
   rule: () => ['the lower text is used by a layout rule', 'a layout rule uses it'],
 };
-/** @param {string} why a key of `WHY`, or the reason itself @param {Side} side @returns {[string, string]} */
-export const notJoined = (why, side) => /** @type {[string, string]} */ (
-  (WHY[why]?.(side) ?? [why, why.split(',')[0]]).map((reason) => `Not joined: ${reason}.`));
+/** So many pasted letters are named. They can be a whole page. */ const MOST = 300;
+/** @param {string} why a key of `WHY`, or the reason itself @param {Change} side
+ * @param {string} [words] what was pasted @returns {[string, string]} */
+export function notDone(why, side, words = '') {
+  const [reason, short] = WHY[why]?.(side) ?? [why, why.split(',')[0]];
+  if (side !== 'pasted') return [`Not joined: ${reason}.`, `Not joined: ${short}.`];
+  const name = words.trim().replace(/\s+/g, ' ').replace(/“/g, '‘').replace(/”/g, '’');
+  const what = `Not pasted: “${name.length > MOST ? `${name.slice(0, startAt(name, MOST))}…` : name}”.`;
+  return [`${what} ${reason[0].toUpperCase()}${reason.slice(1)}.`, what];
+}
 
 /** @param {Area} a @param {Area} b */
 const sameColumns = (a, b) => a[1] < b[3] && b[1] < a[3];
@@ -88,27 +99,35 @@ function takeRows(section, next, upper, lower) {
   });
 }
 
+/** What the author has written in the open text is stored first, as a step of its own, so that Undo of what follows
+ * leaves it. @param {Section} section @param {Open} open @param {string} raw the words in its box */
+export function written(section, { id, field, words, multiline, continuation }, raw) {
+  const own = cleanText(raw, multiline), block = section.blocks.find((each) => each.id === id);
+  /** @type {EditorOp[]} */ const ops = [];
+  let me = id, label = 'Added paragraph', hidden = false;
+  if (own && continuation) me = insertParagraphs(section, id, [own], ops);
+  else if (block && own && own !== cleanText(words, multiline)) {
+    const set = patchSet(block, field, own);
+    hidden = replacesUnseen(block, set, words);
+    label = blockEditLabel(block, set);
+    ops.push({ op: 'patch-block', id, set });
+  }
+  return { own, me, hidden, ops, page: after(section, ops),
+    typed: ops.length ? { count: ops.length, label, id: me } : undefined };
+}
+
+/** The page once `ops` are taken. @param {Section} section @param {EditorOp[]} ops */
+export const after = (section, ops) =>
+  ops.reduce((page, op) => /** @type {Section} */ (applyEditorOp(page, op, true).section), section);
+
 /** @param {Section} section @param {string} frame @param {Open} open @param {string} raw the words in its box
  * @param {Side} side
  * @returns {Join | string | null} why it can't be: a key of `WHY`. null: there is nothing to join it with */
-export function joinPlan(section, frame, { id, field, words, multiline, continuation }, raw, side) {
-  const own = cleanText(raw, multiline), up = side === 'above';
-  const typed = own && (continuation || own !== cleanText(words, multiline));
-  /** @type {EditorOp[]} */ const ops = [];
-  let me = id, label = 'Added paragraph', page = section;
-  const run = (/** @type {EditorOp[]} */ more) => {
-    for (const op of more) page = /** @type {Section} */ (applyEditorOp(page, op, true).section);
-  };
+export function joinPlan(section, frame, open, raw, side) {
+  const { words, multiline, continuation } = open, up = side === 'above';
+  const { own, me, hidden, ops, page, typed } = written(section, open, raw);
   const block = (/** @type {string} */ of) => /** @type {Block} */ (page.blocks.find((each) => each.id === of));
-  if (typed && continuation) me = insertParagraphs(section, id, [own], ops);
-  else if (typed) {
-    const set = patchSet(block(id), field, own);
-    if (replacesUnseen(block(id), set, words)) return up ? 'more' : 'hidden';
-    label = blockEditLabel(block(id), set);
-    ops.push({ op: 'patch-block', id, set });
-  }
-  run(ops);
-  const first = ops.length ? { count: ops.length, label, id: me } : undefined;
+  if (hidden) return up ? 'more' : 'hidden';
   const near = nextTo(page, frame, me, side);
   if (!near) return null;
   const upper = block(up ? near.id : me), lower = block(up ? me : near.id), other = block(near.id);
@@ -131,14 +150,13 @@ export function joinPlan(section, frame, { id, field, words, multiline, continua
   const top = up ? theirs : mine, heading = textField(upper) === 'heading';
   const low = heading ? (up ? mine : theirs).replace(/\s*\n\s*/g, ' ') : up ? mine : theirs;
   const undo = { id: me, place: up ? 0 : own.length };
-  const from = page;
   try {
     // An empty line goes, and the text below it stays as it is.
     if (!top.trim() && upper.type === 'paragraph' && low && (lower.type !== 'paragraph' || !onlyWords(lower))) {
       if (!onlyWords(upper)) return 'hidden';
       const gone = /** @type {EditorOp} */ ({ op: 'remove-block', id: upper.id });
-      run([gone]);
-      return { ops: [...ops, gone], typed: first, to: lower.id, other: near.id, at: 0, front: '',
+      after(page, [gone]);
+      return { ops: [...ops, gone], typed, to: lower.id, other: near.id, at: 0, front: '',
         rest: up ? '' : low, caret: { undo, redo: { id: lower.id, place: 0 } } };
     }
     if (!onlyWords(lower)) return 'more';
@@ -146,9 +164,8 @@ export function joinPlan(section, frame, { id, field, words, multiline, continua
     if (low && replacesUnseen(upper, set, top)) return 'hidden';
     /** @type {EditorOp[]} */ const join = low ? [{ op: 'patch-block', id: upper.id, set }] : [];
     join.push({ op: 'remove-block', id: lower.id });
-    run(join);
-    join.push(...takeRows(from, page, upper.id, lower.id));
-    return { ops: [...ops, ...join], typed: first, to: upper.id, other: near.id, at: top.length,
+    join.push(...takeRows(page, after(page, join), upper.id, lower.id));
+    return { ops: [...ops, ...join], typed, to: upper.id, other: near.id, at: top.length,
       front: up ? top : '', rest: up ? '' : low, caret: { undo, redo: { id: upper.id, place: top.length } } };
   } catch (error) {
     return /** @type {any} */ (error).code === 'invalid' ? 'rule' : NO;
