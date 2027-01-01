@@ -2,6 +2,7 @@ import { NEVER, NO } from '../canvas/refused-text.js';
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 import { lateAnswers, OWN_BOX } from './late-answer.js';
 import { refusedSaid, unansweredSaid } from './move-said.js';
+import { reopenedSaid } from './reopened-said.js';
 
 /** `section`: the one that advice in `text` was worked out from, when it holds for that layout only.
  * @typedef {(text: string, how?: import('../chrome/said-fit.js').Fewer & {
@@ -45,16 +46,10 @@ export function draw(host) {
   }
 }
 
+/** @typedef {import('./late-answer.js').Pending} Pending */
 /** @param {ControllerHost} host @param {() => number} epoch @param {ControllerHost['onEmit']} emit
  * @param {(failed: boolean) => void} settled */
 export function createSubmission(host, epoch, emit, settled) {
-  /** `move`: the name of a move or a new size. While it waited, a save ended (`over`: tells of it) or the app gave new
-   * revisions: `held`, which `set` takes, and `fields`. `take`: takes them, `timer`: gives the move up. `missed`: it is
-   * given up, but its answer is still heard. What `turns` was then. `late`: puts it in after that.
-   * @typedef {{ abort?: (() => any) | null, text?: (reason: string) => void, move?: string, held?: string,
-   *   take?: () => void, over?: () => void, set?: (rev: string) => void, fields?: ReturnType<typeof copyFieldRevs>,
-   *   timer?: ReturnType<typeof setTimeout>, missed?: number, told?: string, ids?: string[],
-   *   late?: import('./late-answer.js').Late | null }} Pending */
   /** @type {Pending | null} */ let pending = null;
   /** @type {Parameters<typeof acceptBatch>[0]} */ let accept = null;
   // Enter opens the next draft immediately. Its commit can wait for the standalone write
@@ -68,7 +63,7 @@ export function createSubmission(host, epoch, emit, settled) {
   const settle = createOutbox(emit, epoch);
   const core = () => host.getContract?.() === '0.2';
   let fields = copyFieldRevs({});
-  /** How many times the revisions have been new. */ let turns = 0;
+  /** How many times the revisions have been new, and how many steps are sent. */ let turns = 0, sent = 0;
   /** A move is lost: it is said, whatever else happens. @param {string} label @param {string} [more] what went with it
    * @param {typeof refusedSaid} [said] */
   function lost(label, more = '', said = refusedSaid) {
@@ -81,7 +76,7 @@ export function createSubmission(host, epoch, emit, settled) {
   function giveUp(req, silent = false, said = silent ? unansweredSaid : refusedSaid) {
     const more = request.clear(true);
     if (!req.move) return;
-    if (silent) req.missed = turns;
+    if (silent) { req.missed = turns; answers.miss(req); }
     req.told = lost(req.move, more, said);
   }
   /** A move that waits keeps the revisions it was sent with. What the app gives meanwhile is taken when it ends without
@@ -97,7 +92,7 @@ export function createSubmission(host, epoch, emit, settled) {
     return true;
   }
   const answers = lateAnswers(host, epoch, settle, {
-    get busy() { return pending !== null; }, get turns() { return turns; }, set turns(n) { turns = n; },
+    get busy() { return pending !== null; }, get turns() { return turns; },
     get fields() { return fields; }, set fields(next) { fields = next; },
     get saves() { return request.saves; }, lost,
   });
@@ -119,6 +114,9 @@ export function createSubmission(host, epoch, emit, settled) {
     local: () => !core() && !accept && !host.requiresAccept?.(),
     busy: () => pending !== null,
     /** What moves and waits for an answer, or ''. */ get moving() { return pending?.move ?? ''; },
+    /** What to say of it once the page is opened again. */
+    reopened: (was, saved, known) => reopenedSaid(pending, was, saved, known, host.getFields?.()),
+    /** What goes with the page then (move-writes.js). */ goes: () => '',
     /** The revision that waits with it. */ get held() { return pending?.over && pending.held; },
     lost,
     /** Whether the revision becomes `rev` now. `over`: a save or a publish ended with it. Without that the app gave it,
@@ -201,18 +199,20 @@ export function createSubmission(host, epoch, emit, settled) {
      * @param {(post: import('./commit.js').PostEvent, rev: string) => void} onAccepted
      * @param {(post: import('./commit.js').PostEvent, err: unknown) => void} onRejected
      * @param {Pending['abort']} [abort] what went with it, in words @param {string} [move] its name, if it is a move or
-     * a new size @param {Pending['late']} [putLate] */
-    submit(ops, rev, onAccepted, onRejected, abort = null, move = '', putLate = null) {
+     * a new size @param {Pending['late']} [putLate] @param {string[]} [ids] */
+    submit(ops, rev, onAccepted, onRejected, abort = null, move = '', putLate = null, ids = []) {
       const at = epoch();
       never = false;
-      /** @type {Pending} */ const req = { abort, move, late: putLate, ids: ops.map((o) => o.id ?? o.afterId) };
+      /** @type {Pending} */ const req = { abort, move, late: putLate, ops, nth: ++sent, ids };
       pending = req;
       const live = () => at === epoch() && pending === req;
       const run = (body, failed = false) => {
         if (!live()) return;
         // A late answer isn't drawn over an app's own editor.
-        if (req.take && host.editor?.querySelector(OWN_BOX))
+        if (req.take && host.editor?.querySelector(OWN_BOX)) {
+          if (!failed) answers.laid(ops, req.nth);
           return giveUp(req, false, failed ? refusedSaid : answers.unseen(req));
+        }
         pending = null;
         clearTimeout(req.timer);
         // Before anything is drawn: that can send words, and they go by the new revision.
@@ -228,11 +228,11 @@ export function createSubmission(host, epoch, emit, settled) {
         else run((post) => {
           if (core()) fields = nextFields;
           turns += 1;
-          answers.laid(ops);
+          answers.laid(ops, req.nth);
           req.text?.('');
           onAccepted(post, next);
         });
-      }, (err) => run((post) => {
+      }, (err) => req.missed !== undefined ? answers.no(req, at) : run((post) => {
         req.text?.(NO);
         onRejected(post, err);
       }, true));

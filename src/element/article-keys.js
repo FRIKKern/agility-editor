@@ -32,6 +32,7 @@ const JOIN = '\0';
 export function editorKeys(host, run, commit, read, callbacks) {
   const gesture = moveGesture(() => host.editor?.ownerDocument, callbacks.finishKeyRun);
   const writes = moveWrites(host, () => read().locked, callbacks.takeHistory, move, gesture.end);
+  callbacks.request.goes = writes.goes;
   /** @type {import('./host-local.js').SayNote} */ const say = (text, how) => host.onSay?.(text, how);
   const chooser = blockChooser(say), rules = liftRules(host, () => read().allowed, say);
   // The blocks last moved. While a write runs, several blocks go on only if they are the ones already moving.

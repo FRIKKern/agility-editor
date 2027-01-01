@@ -1,6 +1,6 @@
 // A move waits for the app's answer (`accept`, contract 0.2), somebody else saves, and no answer comes in 10 seconds.
 // The author is told just that, and the block is shown where it was. If the yes comes after all, the move is stored: the
-// page ends with it, or the author is told why not. A no that late changes nothing more.
+// page ends with it, or the author is told why not. A no that late is told, and changes nothing more.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { answeredSaid, unansweredSaid } from '../src/element/move-said.js';
@@ -9,9 +9,10 @@ import { moved, old, otherPage, saving, WAYS, yes } from '../test-support/move-i
 
 const GIVES = /** @type {const} */ ({ rev: ['rev'], fieldRevs: ['fieldRevs'], 'rev and fieldRevs': ['rev', 'fieldRevs'] });
 const SILENT = 'No answer came. Paragraph “Draft” is shown where it was.';
-const LATE = 'The answer came late: Paragraph “Draft” is moved now.';
-const UNSEEN = 'The answer came late: Paragraph “Draft” is moved, but this page can’t show it now. '
-  + 'When your work is saved, open the page again.';
+const NOT = 'Could not move Paragraph “Draft”.';
+const LATE = 'Paragraph “Draft” was moved, and this page shows it now.';
+const UNSURE = 'Paragraph “Draft” is shown where it was, and the move may not be stored. '
+  + 'When your work is saved, open the page again to see where it is.';
 const further = [1, 4, 4, 15];
 
 /** The move is given up. @param {import('node:test').TestContext} t @param {string} [way]
@@ -56,11 +57,11 @@ for (const way of WAYS) for (const [name, what] of Object.entries(GIVES)) {
     assert.deepEqual(both(), OUT, 'Undo takes it back');
   });
 
-  test(`${way}: the app gave ${name}. A late no changes nothing more`, async (t) => {
+  test(`${way}: the app gave ${name}. A late no is told, and changes nothing more`, async (t) => {
     const { editor, answers, both, bar, heard, events, given } = await silent(t, way, what);
     const was = JSON.stringify([editor.section, editor.fieldRevs]);
     await answers('no');
-    assert.deepEqual([both(), bar(), heard, events], [OUT, SILENT, [], []]);
+    assert.deepEqual([both(), bar(), heard, events], [OUT, NOT, [NOT], []]);
     assert.deepEqual([JSON.stringify([editor.section, editor.fieldRevs]), editor.rev], [was, given]);
   });
 }
@@ -134,11 +135,11 @@ for (const how of ['yes', 'no']) {
     await flush();
     assert.deepEqual([both(), text('p1')], [IN, how === 'yes' ? 'Mine' : 'Edited']);
     assert.equal(editor.rev, how === 'yes' ? 'words' : 'move');
-    if (how === 'no') assert.match(bar(), /late/);
+    if (how === 'no') assert.match(bar(), /was moved, and this page shows it now\./);
   });
 }
 
-test('an app’s own box with unsaved words stays on a late yes, and so does what is said', async (t) => {
+test('an app’s own box with unsaved words stays on a late yes, and nobody can know if the move is stored', async (t) => {
   const { editor, block, answers, both, bar, given } = await silent(t);
   const box = block('p1').ownerDocument.createElement('textarea');
   box.setAttribute('data-agility-unsaved', 'true');
@@ -146,7 +147,7 @@ test('an app’s own box with unsaved words stays on a late yes, and so does wha
   block('p1').append(box);
   await answers('yes');
   assert.ok(box.isConnected);
-  assert.deepEqual([box.value, both(), bar(), editor.rev], ['My own words', OUT, SILENT, given]);
+  assert.deepEqual([box.value, both(), bar(), editor.rev], ['My own words', OUT, UNSURE, given]);
 });
 
 for (const [name, keys] of Object.entries({ 'lifted with Space': [[' '], ['ArrowRight'], ['ArrowRight']],
@@ -157,7 +158,7 @@ for (const [name, keys] of Object.entries({ 'lifted with Space': [[' '], ['Arrow
     block().focus();
     for (const [press, how] of /** @type {[string, any][]} */ (keys)) key(press, how);
     await answers('yes');
-    assert.deepEqual([both(), bar()], [IN, `${LATE} The move you were making is cancelled.`]);
+    assert.deepEqual([both(), bar()], [IN, `${LATE} The change you were making was cancelled. You can make it again.`]);
     key('Alt', {}, 'keyup');
     await flush();
     assert.equal(asked.length, 1, 'nothing more is sent');
@@ -251,9 +252,11 @@ test('the words for each step, all and few', () => {
     ['No answer came. The copy of Heading “Hero” isn’t shown.', 'No answer came. The copy isn’t shown.'],
   ]);
   assert.deepEqual(names.slice(2, 4).map((name) => answeredSaid(name, true, false)), [
-    ['The answer came late: the blocks are moved now.', 'The answer came late. Moved now.'],
-    ['The answer came late: Heading “Hero” is resized now.', 'The answer came late. Resized now.'],
+    ['The blocks were moved, and this page shows them now.', 'Moved, and shown now.'],
+    ['Heading “Hero” was resized, and this page shows it now.', 'Resized, and shown now.'],
   ]);
-  assert.deepEqual(answeredSaid(names[0], false, false),
-    [UNSEEN.replace('Paragraph “Draft”', 'Heading “Hero”'), 'Moved, but not shown. Save, then open the page again.']);
+  assert.deepEqual(answeredSaid(names[1], false, false, { at: ' below Divider', page: ' on the phone page' }), [
+    'Heading “Hero” and 1 more block were moved below Divider on the phone page, but this page can’t show them yet. '
+      + 'When your work is saved, open the page again.',
+    'Moved, not shown. Save, then open it again.']);
 });

@@ -31,7 +31,7 @@ export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks
   'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 11, 'picture-new.js': 4, 'palette-say.js': 1,
   'bp-agility.js': 1, 'one-click.js': 1, 'kept-letters.js': 2, 'clicks-left.js': 4, 'others-words.js': 8,
   'say-letters.js': 1, 'not-saved.js': 2, 'host-local.js': 2, 'locked-said.js': 1,
-  'late-answer.js': 1 };
+  'late-answer.js': 2 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */

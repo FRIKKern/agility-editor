@@ -7,6 +7,7 @@ export const BLIND = { blind: true };
 const BLUR = line(SHELL, ANSWER, `${ANSWER} document.activeElement?.blur();`);
 export const CARET = line(SHELL, ANSWER, `${ANSWER} document.activeElement?.setSelectionRange?.(999, 999);`);
 
+const NO_ANSWER = "if (kind === 'save' && error.unconfirmed) unconfirmed = move.sent(before);";
 const APP = 'baseline = before;', BLUR_APP = line('sdk.js', APP, `${APP} document.activeElement?.blur();`);
 const NO_UNDO = line('controller.js', 'undo: input.undo,', 'undo: () => false,');
 const NO_REDO = line('controller.js', 'redo: input.redo,', 'redo: () => false,');
@@ -69,7 +70,7 @@ export const BREAKS = [
     'unsaved = false;'),
     /leaving does not ask/],
   ['Undo after a save that nobody confirmed, app', line('sdk.js',
-    "if (kind === 'save' && error.unconfirmed) unconfirmed = true;", ''), /leaving does not ask|all is saved/],
+    NO_ANSWER, ''), /leaving does not ask|all is saved/],
   // A text that closes takes the keys, and then nothing more is sent.
   ...each(BLUR, /closed|no save is sent/, 'writing on, an answer at once, page',
     'writing on, answers one paragraph late, in a narrow window, page'),
@@ -130,7 +131,7 @@ export const BREAKS = [
     'the arrow keys go from block to block on a locked page, app'),
   ...each(back(SHELL, 'if (isSave && runId) showProof(UNCHECKED);', 'el'), /the word is gone/,
     ...[...REFUSED, 'a word that is refused, in a list item'].map((name) => `${name}, page`)),
-  ...each(back('sdk.js', "if (kind === 'save' && error.unconfirmed) unconfirmed = true;", 'editor'), /the word is gone/,
+  ...each(back('sdk.js', NO_ANSWER, 'editor'), /the word is gone/,
     ...REFUSED.map((name) => `${name}, app`)),
   ...each(line('bp-agility.js', '      keepRoom(canvas, text);\n', ''), /beside the button/,
     ...twice('a press on a panel control right after a save')),

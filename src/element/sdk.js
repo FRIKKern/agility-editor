@@ -103,9 +103,9 @@ export async function mountAgilityEditor(container, options = {}) {
   const editing = () => Boolean(editor.querySelector('[aria-label="Edit paragraph"][role=group]'));
   const dirty = () => !sameData(current(), baseline);
   const open = openWords(root, () => tell());
-  // Whether a save may have reached Barkpark although no answer came back.
+  // Whether a save without an answer may have reached Barkpark.
   let unconfirmed = false;
-  // A changed page is on its way. Undone or not, Barkpark may hold it until the answer says otherwise.
+  // A changed page is on its way. Undone or not, Barkpark may hold it until it answers.
   let sending = false;
   // A save was refused, as "Edit paragraph" was open. The app hears when it can try again.
   let refused = false;
@@ -117,7 +117,7 @@ export async function mountAgilityEditor(container, options = {}) {
   const tell = tellTurns(editor, lifetime.signal, () => [open.changed, toSave(), move.left, ...beside.each]);
   editor.addEventListener('bp-agility:ops', () => tell());
   editor.addEventListener('bp-agility:form-closed', () => { tell(refused); refused = false; });
-  // A save acknowledges only its own snapshot. The author may write on meanwhile.
+  // A save acknowledges only its own snapshot. The author may write on.
   /** @param {'load' | 'save' | 'ask'} kind @param {AbortSignal} [signal] @param {boolean} [discard]
    * @param {(signal: AbortSignal) => Promise<any>} [work] what 'ask' does (publish-app.js) @returns {Promise<any>} */
   async function request(kind, signal, discard = false, work = undefined) {
@@ -156,7 +156,7 @@ export async function mountAgilityEditor(container, options = {}) {
           if (open.changed) throw new Error(OPEN);
           before = structuredClone(current());
         }
-        move.reopened(() => load(draft));
+        move.reopened(() => load(draft), baseline);
         syncLayout();
         saved = draft;
         baseline = structuredClone(current());
@@ -164,6 +164,7 @@ export async function mountAgilityEditor(container, options = {}) {
       else {
         const next = { ...saved, ...before, sections: [before.section, ...(saved.sections ?? []).slice(1)] };
         const receipt = store ? await store.save(next, pending) : { ...next, rev: editor.rev };
+        move.sent(before);
         pending.throwIfAborted();
         saved = receipt;
         baseline = before;
@@ -173,7 +174,7 @@ export async function mountAgilityEditor(container, options = {}) {
       // What was thrown away, taken in the same step as the page is replaced.
       return { ...structuredClone(saved), ...(kind === 'load' && discard && { discarded: takenOut(before) }) };
     } catch (error) {
-      if (kind === 'save' && error.unconfirmed) unconfirmed = true;
+      if (kind === 'save' && error.unconfirmed) unconfirmed = move.sent(before);
       if (kind === 'load') lifetime.signal.throwIfAborted();
       // The draft gave way to the published page: the author's words stand on that, and no earlier answer is awaited.
       if (error.hear) {

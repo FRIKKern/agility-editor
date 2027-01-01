@@ -5,7 +5,7 @@ import { ADDED_TEXT, createStack } from '../history/stack.js';
 import { applyMoveBlock } from '../ops/move-block.js';
 import { OpRefused } from '../ops/place.js';
 import { checkIncomingOp, checkIncomingOps } from '../ops/incoming-op.js';
-import { checkRemoteOp, toCoreOp } from './core-ops.js';
+import { checkRemoteOp, fromCoreOp, toCoreOp } from './core-ops.js';
 import { applyFieldStep, FIELD_STEPS } from './field-step.js';
 import { addInstead } from './instead.js';
 import { applyEditorOp } from './proof.js';
@@ -40,6 +40,7 @@ export function editorHistory(request) {
   const stack = createStack({ apply }), { gesture } = stack;
   /** @type {{ of: symbol, id: string } | null} who makes the next step in the words of `id` */ let maker = null;
   /** @type {[ReadonlySet<unknown>, unknown] | undefined} the last that `joinForm` joined */ let last;
+  /** The layout and the order before the steps that went in late, and after them. */ let behind = null;
   const madeBy = (/** @type {any[]} */ [op]) => op.id === maker?.id && WORDS.includes(op.op) ? maker?.of : undefined;
   /** Whether a step among the newest `count` does nothing. */
   const idle = (steps, section, count) => {
@@ -99,14 +100,28 @@ export function editorHistory(request) {
       return result;
     },
     /** The author's step goes in late, on the page as it is by now: `base` was the one it was made for. What Redo can
-     * do stays. null: something has been moved, added or deleted since, and it doesn't fit.
-     * @param {Section} base @param {Section} now @param {string} label @param {any[]} plan @param {any} how */
-    late(base, now, label, plan, how) {
-      const order = (/** @type {Section} */ at) => at.blocks.map(({ id }) => id);
-      if (!sameOwnData([base.layout, order(base)], [now.layout, order(now)])) return null;
-      const { redo } = stack.snapshot(Infinity), { section } = this.gesture(now, label, plan, { ...how, own: true });
-      stack.restoreSnapshot({ undo: stack.snapshot(Infinity).undo, redo });
-      return section;
+     * do stays. null: something has been moved, added or deleted since, and it doesn't fit. Steps that were made for
+     * the same page and went in late are no hindrance: the app has made this one after them, and so it is here.
+     * @param {Section} base @param {Section} now @param {string} label @param {any[]} plan @param {any[]} sent the
+     * same steps as the app got them: a move in the order goes after a block there, not to a number
+     * @param {any} how */
+    late(base, now, label, plan, sent, how) {
+      const laid = (/** @type {Section} */ at) => [at.layout, at.blocks.map(({ id }) => id)];
+      const was = laid(base), is = laid(now), all = stack.snapshot(Infinity);
+      if (!sameOwnData(was, is) && !sameOwnData([was, is], behind)) return null;
+      try {
+        /** @type {any} */ let at = now;
+        const steps = plan.map((op, i) => {
+          const step = op.op === 'move-block' ? { ...op, to: fromCoreOp(sent[i], at).to } : op;
+          at = apply(at, step).section;
+          return step;
+        });
+        const { section } = this.gesture(now, label, steps, { ...how, own: true }), end = laid(section);
+        behind = [was, end];
+        // The same move again changes nothing, so there is nothing for Undo to take back.
+        stack.restoreSnapshot(sameOwnData(is, end) ? all : { undo: stack.snapshot(Infinity).undo, redo: all.redo });
+        return section;
+      } catch { return null; }
     },
     // A gesture's own copy of its plan, checked first so no accessor runs and no oversized list is copied.
     copy(plan) {
