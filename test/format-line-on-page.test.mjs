@@ -189,7 +189,7 @@ test('words pasted while a click waits for the app keep their marks', async (t) 
   const me = await writing(t, MIXED(), { app: true, draws: true });
   await me.open(0, 0, 'h1');
   await me.type('!');
-  await me.click(1);
+  await me.hand.click(me.node().firstElementChild, placeOf(me.canvas, 'p1', 1));
   equal(me.node().querySelector('[data-slot=agility-text]'), null, 'the click waits');
   ok(paste(document.activeElement, 'Big', '<b>Big</b>').defaultPrevented);
   await me.settle();
@@ -208,9 +208,9 @@ const PANELS = [{ id: 'block-inspector', mount: mountBlockInspector },
 test('“Edit paragraph” opens for a paragraph with marks, by mouse and by keys, and keeps its bold', async (t) => {
   const me = await own(t, PANELS, /** @type {any} */ ({ section: pageWith(MIXED()) })), { editor } = me;
   const canvas = editor.querySelector('[data-slot=agility-canvas]');
-  draw(view, canvas);
   const { getComputedStyle } = view;
   t.after(() => { view.getComputedStyle = getComputedStyle; });
+  draw(view, canvas);
   const button = () => /** @type {any} */ (document.querySelector(
     'ui-button[aria-label="Edit paragraph"] [data-slot=button]'));
   const form = () => /** @type {any} */ (document.querySelector('[role=group][aria-label="Edit paragraph"]'));
