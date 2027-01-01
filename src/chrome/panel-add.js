@@ -5,8 +5,8 @@
 // Escape, a press outside or a block that can't be shown yet gives focus back to the button that opened it.
 
 const XHTML = 'http://www.w3.org/1999/xhtml';
-/** Under 17 of the browser's text size the heading has a row of its own (panel-line.js). */
-export const NARROW = '(width < 17em)';
+/** Allow 18em for Paragraph and the buttons, plus the two 12px phone insets. Below that the name goes above. */
+export const NARROW = '(width < calc(18em + 24px))';
 /** Under 22 there is room for the sign alone, beside a name as long as Paragraph and the two arrows (panel-move.js). */
 export const SIGN = '(width < 22em)';
 const ROW = 'display: flex; flex-wrap: nowrap; align-items: center; gap: 0.75rem;'

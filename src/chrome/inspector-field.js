@@ -107,17 +107,16 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
   };
 }
 
-// The author's own words get the width of the panel. A setting has its name beside its value, with room below
-// both for hints, binding actions and errors. Only the line changes this arrangement (panel-line-fields.js).
-const SETTINGS = new Set(['level', 'anchor', 'src', 'href', 'form-submit', 'list-start']);
+// In Details put the name above written text, addresses and the picker that can show a whole heading.
+// Put it beside short numbers and checkboxes (see panel-line-fields.js for the closed line).
 const TITLES = new Set(['heading', 'title', 'form-title', 'metricFigure']);
 const COLUMN = '15rem';
 
-/** @param {HTMLElement} field @param {boolean} [number] one of Layout's four numbers */
-export function fillField(field, number = false) {
+/** @param {HTMLElement} field @param {boolean} [layout] one of Layout's four numbers */
+export function fillField(field, layout = false) {
   const input = /** @type {HTMLInputElement} */ (field.querySelector('input, textarea, [data-slot=select-trigger]'));
   const label = /** @type {HTMLElement} */ (field.querySelector('ui-field-label'));
-  const row = number || SETTINGS.has(input.name) || input.dataset.slot === 'select-trigger';
+  const row = input.type === 'number';
   const title = TITLES.has(input.name);
   field.style.setProperty('--bark-field-width', '100%');
   Object.assign(field.style, { minInlineSize: '0', maxInlineSize: 'none', gap: '.25rem .5rem' });
@@ -132,12 +131,13 @@ export function fillField(field, number = false) {
   // Keep the picture's fields in their group so the closed line can still take Alt text alone.
   if (input.name === 'alt' || input.name === 'caption') field.style.flex = `1 1 ${COLUMN}`;
   if (!row) return;
-  const width = number ? 'min(53%,5.25rem)' : 'min(38%,6.25rem)';
-  Object.assign(field.style, { display: 'grid', alignItems: 'center', gridTemplateColumns: width + ' minmax(0,1fr)' });
+  const width = layout ? 'min(53%,5.25rem)' : 'min(38%,6.25rem)';
+  const columns = input.name === 'level' ? 'max-content minmax(0,3.25rem)' : width + ' minmax(0,1fr)';
+  Object.assign(field.style, { display: 'grid', alignItems: 'center', gridTemplateColumns: columns });
   for (const extra of field.querySelectorAll(':scope > :not(ui-field-label, ui-input, ui-textarea, ui-select)')) {
     /** @type {HTMLElement} */ (extra).style.gridColumn = '1/-1';
   }
-  if (number) Object.assign(field.style, { flex: '1 1 9rem', minInlineSize: 'min(100%,9rem)' });
+  if (layout) Object.assign(field.style, { flex: '1 1 9rem', minInlineSize: 'min(100%,9rem)' });
 }
 
 /** As many columns as there is room for: a list's items and a form's fields. */

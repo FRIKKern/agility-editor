@@ -60,7 +60,6 @@ export function mountPanelLine({ doc, editor, inspector: aside, popover, say, ke
   details.setDisabled(false);
   const line = doc.createElement('div');
   line.dataset.slot = 'agility-line-actions';
-  line.style.marginInlineEnd = 'max(-1 * var(--word, 0px), -1 * var(--edge, 0px))';
   line.append(details.host);
   panel.append(line);
   const shape = markForm(panel, [name, line, ...hint ? [hint] : []]);
