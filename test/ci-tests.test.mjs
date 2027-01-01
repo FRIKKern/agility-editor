@@ -166,6 +166,21 @@ test('a draft still runs a test that imports a check', () => {
   assert.deepEqual(near([check], { ...checks, read }).chosen, ['src/z.test.mjs']);
 });
 
+const checkFile = name => `scripts/checks/${name}.mjs`;
+
+test('a draft changing pins runs the tests that start the check runner', () => {
+  const chosen = nearParts([checkFile('pins')], JOBS)?.parts.flat();
+  for (const name of ['check', 'check-signals', 'pr-scope']) assert.ok(chosen?.includes(`test/${name}.test.mjs`), name);
+});
+
+test('a busy draft cannot drop the tests that reach a changed check', () => {
+  const chrome = checkFile('chrome-elements'), count = checkFile('renderer-count');
+  const read = file => file === 'src/a.js' ? `import '../${chrome}';` : checks.read(file);
+  const data = { ...checks, all: [...checks.all, chrome, count], read, budget: 3 };
+  const changed = [count, chrome, 'src/z.test.mjs'];
+  assert.match(String(near(changed, data).everything), /longer than a draft may/);
+});
+
 test('a helper below checks or a removed check still needs a full run when no test reaches it', () => {
   for (const file of [helper, 'scripts/checks/removed.mjs']) {
     assert.equal(near([file], checks).everything, `no test reaches ${file}`);
