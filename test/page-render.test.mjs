@@ -240,6 +240,46 @@ test('an empty page or section says so in readers\' words', async () => {
   assert.equal(one.title, 'Coming soon');
 });
 
+function blankSection(id, title = '') {
+  const section = createM1Page();
+  for (const frame of Object.values(section.layout.frames)) frame.places = {};
+  return { ...section, id, title, blocks: [] };
+}
+
+test('an empty section beside a full one keeps only its link target', async () => {
+  const site = renderPageShape(await answer([createM1Page(), blankSection('later')]));
+  assert.match(site.html, />Welcome<\/h1>/);
+  assert.doesNotMatch(site.html, /This page has nothing to show yet\./);
+  assert.ok(site.html.includes('<section data-section="later" id="later"></section>'));
+});
+
+test('an empty section before a full one keeps its title without the empty page message', async () => {
+  const site = renderPageShape(await answer([blankSection('soon', 'Tea & cake'), createM1Page()]));
+  assert.match(site.html, /id="soon" data-live-empty>.*<h2 dir="auto">Tea &amp; cake<\/h2><\/div><\/section>/);
+  assert.equal(site.title, 'Welcome');
+  assert.doesNotMatch(site.html, /This page has nothing to show yet\./);
+});
+
+test('two empty sections say the page is empty once, even with a full header', async () => {
+  const blank = blankSection('first');
+  blank.blocks.push({ id: 'hidden', type: 'video' });
+  const page = await answer([createM1Page(), blank, blankSection('last')]);
+  const site = renderPageShape(page, { slots: ['header', 'main', 'main'] });
+  assert.equal(site.status, 200);
+  assert.deepEqual(site.readingOrder, [...page.sections[0].blocks.map(b => b.id), 'hidden']);
+  assert.equal(site.html.match(/This page has nothing to show yet\./g)?.length, 1);
+  assert.match(site.html, /<main [^>]*>\n<section data-section="first" id="first" data-live-empty>/);
+  assert.ok(site.html.includes('<section data-section="last" id="last"></section>'));
+});
+
+test('an empty header and footer never say the page is empty', async () => {
+  const page = await answer([blankSection('top'), createM1Page(), blankSection('end', 'Contact')]);
+  const site = renderPageShape(page, { slots: ['header', 'main', 'footer'] });
+  assert.match(site.html, /<header [^>]*>\n<section data-section="top" id="top"/);
+  assert.match(site.html, /<footer [^>]*>\n<section data-section="end" id="end".*>Contact<\/h2>/);
+  assert.doesNotMatch(site.html, /This page has nothing to show yet\./);
+});
+
 test('nothing a page stores escapes into markup or the stylesheet', async () => {
   const section = createM1Page();
   const hostile = '"><script>alert(1)</script><style>';
