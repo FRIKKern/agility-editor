@@ -176,7 +176,9 @@ test('the text can’t be written here any more: the author is told, and their w
     const me = await own(t), { editor } = me;
     await me.open('p1');
     await me.type(words);
-    assert.ok(editor.apply({ op: 'paragraph-content', id: 'p1', set: { content: formatted } }, 'Changed'));
+    // `paragraph-content` takes only what can be written here, so the block is put in anew.
+    assert.ok(editor.apply([{ op: 'remove-block', id: 'p1' }, { op: 'insert-after', afterId: 'h1',
+      block: { id: 'p1', type: 'paragraph', content: formatted } }], 'Changed'));
     await quiet();
     assert.deepEqual(blockOf(editor, 'p1').content, formatted, 'theirs are on the page');
     if (words) {

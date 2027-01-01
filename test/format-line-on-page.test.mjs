@@ -215,6 +215,8 @@ test('“Edit paragraph” opens for a paragraph with marks, by mouse and by key
     'ui-button[aria-label="Edit paragraph"] [data-slot=button]'));
   const form = () => /** @type {any} */ (document.querySelector('[role=group][aria-label="Edit paragraph"]'));
   const text = () => canvas.querySelector('[data-slot=agility-text]'), hand = mouse(view, quiet);
+  // BarkUI lets the button take the focus. It isn't here, and without that a press on it leaves no text.
+  button().tabIndex = 0;
   // By mouse, straight from the open text.
   await hand.click(canvas.querySelector('[data-block-id=p1] p'), placeOf(canvas, 'p1', 5));
   ok(text(), 'the click opens the text');
