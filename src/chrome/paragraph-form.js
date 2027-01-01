@@ -5,7 +5,7 @@ import { alike, places } from '../canvas/changed-words.js';
 import { afterPress, FORM } from '../canvas/open-form.js';
 import { completeAddress } from '../core/web-address.js';
 import { stepName } from '../model/block-said.js';
-import { paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
+import { boxRuns, paragraphRuns, portableParagraph } from '../model/paragraph-runs.js';
 import { storedWords } from '../model/word-keys.js';
 import { boxText, slice } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
@@ -27,7 +27,7 @@ export function storedIn(flow, block = {}) {
   const name = block.binding?.field;
   const source = name ? flow.valueOf(name) ?? block.binding.fallback ?? ''
     : block.text ?? block.content ?? storedWords(block, 'text').words;
-  return { runs: inBox(typeof source === 'string' ? [{ text: source }] : paragraphRuns(source)),
+  return { runs: inBox(typeof source === 'string' ? [{ text: source }] : boxRuns(source, true)),
     stored: JSON.stringify([name, source]), late: !!name };
 }
 

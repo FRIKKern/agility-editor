@@ -11,7 +11,7 @@ import {
   applies, composing, formKeys, formParts, keepCaret, KEPT, leadButton, PASSED, sayNotApplied, storedIn,
 } from './paragraph-form.js';
 import { dropResult, escapes, keepPlace, marks, newerFirst } from './paragraph-mark.js';
-import { nodeIn, showWords } from './paragraph-shown.js';
+import { nodeIn, paragraphHint, showWords } from './paragraph-shown.js';
 import { sinceFilled, whenLeft } from './paragraph-since.js';
 import { locked, LOCKED } from './save-lock.js';
 
@@ -24,16 +24,15 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
   const control = doc.createElement('div');
   const edit = createChromeButton(doc, 'Edit paragraph', () => open(), true);
   const look = leadButton(editor, current);
-  const hint = doc.createElement('span');
-  hint.setAttribute('role', 'status');
-  control.append(edit.host, look.host, hint);
+  control.append(edit.host, look.host);
+  const hint = paragraphHint(editor, control);
   panel.append(control);
   const nodeFor = nodeIn(editor);
   const canvas = editor.querySelector('[data-slot="agility-canvas"]') ?? editor;
   const read = (/** @type {any} */ block) => storedIn(flow, block);
   const aside = formsGone(editor);
   let editing, applying = false;
-  /** Another page took the form. One that waits to be drawn stays. */
+  /** Keep a form waiting to be drawn on this page. */
   const settle = () => {
     if (editing && !editing.form.isConnected && !hasForm(canvas, editing.form)) editing = null;
   };
@@ -50,7 +49,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     // Refused: its words come first.
     if (text) { text.focus(); return true; }
     if (!anchor || !runs) {
-      hint.textContent = 'Only single paragraphs with italic and link formatting can be edited here.';
+      hint('This editor can’t keep everything in this paragraph.');
       return false;
     }
     const rich = !name || field.type === 'portableDoc';
@@ -260,7 +259,8 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
 
   const request = event => {
     const block = current();
-    if (block && (block.binding || block.content) && event.detail.id === block.id && open()) {
+    const rich = block?.text && typeof block.text === 'object';
+    if (block && (block.binding || block.content || rich) && event.detail.id === block.id && open()) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
@@ -270,7 +270,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
     lock() { edit.setDisabled(true); look.setDisabled(true); },
     sync() {
       const block = current();
-      hint.textContent = '';
+      hint('');
       control.hidden = !flow.prose(block);
       look.slot.setAttribute('aria-pressed', String(block?.tone === 'lead'));
       const off = locked(editor) || control.hidden;

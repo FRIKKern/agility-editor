@@ -2,7 +2,7 @@
 import { boundNote, FILLED_SHORT } from '../canvas/bound-note.js';
 import { canFocusCanvas, canvasLabel, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { cleanText, editText, textField, textHost } from '../canvas/text-edit.js';
-import { storedWords } from '../core/block-content.js';
+import { isRichParagraph, storedWords } from '../core/block-content.js';
 import { starterWords } from '../core/starter-words.js';
 import { articleColumn, writesOn } from '../model/article.js';
 import { showEditHint } from './edit-hint.js';
@@ -42,12 +42,14 @@ export function canvasWriter(canvas, ctrl, say, wait) {
     if (inlineField && !late && !canFocusCanvas(canvas)) return false;
     // Keep F2 for the full inspector, including image details and the link destination.
     if (!field || block.binding != null || !textHost(node) || (inlineField && key === 'F2')) {
-      if (!key) {
+      if (!key && (block.binding != null || !isRichParagraph(block))) {
         // The panel's form says it too, but may be closed, and by touch there is no hover to read it in.
         const why = boundNote(block, context.fields);
         if (why) sayKey(canvas, why, { short: FILLED_SHORT });
         return false;
       }
+      // An edit request carries no letters. Let the caller name them unless a text box takes them.
+      if (late) return false;
       const EventCtor = doc.defaultView?.CustomEvent ?? CustomEvent;
       const label = node.getAttribute('aria-label') ?? canvasLabel(block);
       const request = new EventCtor('bp-agility:edit-block', {
