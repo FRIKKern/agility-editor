@@ -4,12 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
-import { setTimeout } from 'node:timers/promises';
-import { openTab } from '../../src/element/chrome-harness.mjs';
-import { freePort } from '../../test-support/chrome-env.mjs';
-import { startDevServer } from '../dev.mjs';
+import { openEditor } from '../../test-support/dev-editor-tab.mjs';
 import { loadBarkuiAssets, PARTS, readOneFile, resolveAsset } from './barkui-serve.mjs';
-import { startTestChrome } from './chrome.mjs';
 import { oneFile, writeOneFile } from './one-file.mjs';
 
 const ROOT = resolve(import.meta.dirname, '../..');
@@ -39,31 +35,20 @@ test('the page runs the one file, and what a test or a later file imports is the
       setEnv(t, { AGILITY_KEEP_FILES: '1', AGILITY_ONE_FILE: join(dir, 'page.json') });
       await writeOneFile(ROOT, String(env.AGILITY_ONE_FILE));
     }
-    const port = await freePort();
-    await startTestChrome(t, port);
-    const server = await startDevServer(0);
-    const tab = await openTab(port);
-    try {
-      await tab.send('Page.navigate', { url: server.url });
-      let ready = false;
-      for (let i = 0; i < 600 && !ready; i++, await setTimeout(50))
-        ready = await tab.evaluate(`document.readyState === 'complete'
-          && document.querySelector('bp-agility')?.readOnly === false`).catch(() => false);
-      assert.ok(ready, 'the page is open');
-      const scripts = `performance.getEntriesByType('resource').map(({ name }) => new URL(name).pathname)
-        .filter((path) => path.endsWith('.js'))`;
-      const made = readOneFile(ROOT) ?? {}, sheet = sheetIn(String(made[ONE]?.body));
-      const asked = await tab.evaluate(scripts);
-      assert.ok(asked.includes(ONE) && asked.length < 30, `it asked for ${asked.length} scripts`);
-      assert.ok(sheet && !asked.includes(sheet), 'a file the page needs later is asked for then');
-      assert.equal(await tab.evaluate(`import('${EDITOR}').then(({ BpAgility }) =>
-        BpAgility === customElements.get('bp-agility'))`), true);
-      // That one is a file as it is. All it shares with the page is there already.
-      const names = await tab.evaluate(`import('${sheet}').then((all) => Object.keys(all))`);
-      assert.ok(names.length, 'it can be imported');
-      const shared = (await tab.evaluate(scripts)).filter((/** @type {string} */ path) => !asked.includes(path));
-      assert.ok(shared.some((/** @type {string} */ path) => path in made), 'it takes what it shares from the one file');
-    } finally { await tab.close(); await server.close(); }
+    const { evaluate } = await openEditor(t, 1440, 'light');
+    const scripts = `performance.getEntriesByType('resource').map(({ name }) => new URL(name).pathname)
+      .filter((path) => path.endsWith('.js'))`;
+    const made = readOneFile(ROOT) ?? {}, sheet = sheetIn(String(made[ONE]?.body));
+    const asked = await evaluate(scripts);
+    assert.ok(asked.includes(ONE) && asked.length < 30, `it asked for ${asked.length} scripts`);
+    assert.ok(sheet && !asked.includes(sheet), 'a file the page needs later is asked for then');
+    assert.equal(await evaluate(`import('${EDITOR}').then(({ BpAgility }) =>
+      BpAgility === customElements.get('bp-agility'))`), true);
+    // That one is a file as it is. All it shares with the page is there already.
+    const names = await evaluate(`import('${sheet}').then((all) => Object.keys(all))`);
+    assert.ok(names.length, 'it can be imported');
+    const shared = (await evaluate(scripts)).filter((/** @type {string} */ path) => !asked.includes(path));
+    assert.ok(shared.some((/** @type {string} */ path) => path in made), 'it takes what it shares from the one file');
   });
 
 test('each address gives the names its file has, and another checkout or an author gets the files', async (t) => {
