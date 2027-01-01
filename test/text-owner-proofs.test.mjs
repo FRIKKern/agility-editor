@@ -7,6 +7,7 @@ import { basename, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { JOBS } from '../scripts/ci-list.mjs';
 import { BREAKS } from '../test-support/text-owner-breaks.mjs';
 import { casesOf, titleOf } from '../test-support/text-owner-cases.mjs';
 import { FIELDS } from '../test-support/text-owner-fields.mjs';
@@ -46,4 +47,13 @@ test('each proof leaves code that can be read', () => {
 test('each proof names a case that is there', () => {
   const all = casesOf({}).map(titleOf);
   assert.deepEqual(proofs.flatMap(({ names }) => names).filter((name) => !all.includes(name)), []);
+});
+
+test('the jobs in CI run each case once between them', () => {
+  const parts = JOBS.flatMap(({ run }) => run.match(/text-owner\.mjs --known --part (\S+)$/)?.[1] ?? []);
+  assert.ok(parts.length, 'no job fails');
+  assert.deepEqual(parts.flatMap((part) => casesOf({ TEXT_OWNER_PART: part }).map(titleOf)).sort(),
+    casesOf({}).map(titleOf).sort());
+  for (const part of ['3/2', '0/2', '2', 'x'])
+    assert.throws(() => casesOf({ TEXT_OWNER_PART: part }), /Say which part/);
 });
