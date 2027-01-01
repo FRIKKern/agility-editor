@@ -132,7 +132,7 @@ export function fillField(field, layout = false) {
   if (input.name === 'alt' || input.name === 'caption') field.style.flex = `1 1 ${COLUMN}`;
   if (!row) return;
   const width = layout ? 'min(53%,5.25rem)' : 'min(38%,6.25rem)';
-  const columns = input.name === 'level' ? 'max-content minmax(0,3.25rem)' : width + ' minmax(0,1fr)';
+  const columns = input.name === 'level' ? 'max-content 3.25rem 1fr' : width + ' minmax(0,1fr)';
   Object.assign(field.style, { display: 'grid', alignItems: 'center', gridTemplateColumns: columns });
   for (const extra of field.querySelectorAll(':scope > :not(ui-field-label, ui-input, ui-textarea, ui-select)')) {
     /** @type {HTMLElement} */ (extra).style.gridColumn = '1/-1';
