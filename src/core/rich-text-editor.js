@@ -4,7 +4,8 @@ import { boxText, formatRuns, revise } from '../ops/paragraph-edit.js';
 
 /** @typedef {import('../model/paragraph-runs.js').Run} Run */
 const WORDS = new Intl.Segmenter('und', { granularity: 'word' });
-const parts = text => [...WORDS.segment(text)].filter(part => /\S/.test(part.segment));
+const parts = text => [...WORDS.segment(text)];
+const sameLink = (a, b) => a?.href && a.href === b.href && a.link?.says === b.link?.says;
 
 /** Without a caret, try keeping whole words in order. A shared prefix can take “the” from “theatre”.
  * @param {Run[]} runs @param {string} before @param {string} after */
@@ -16,21 +17,44 @@ function keepWords(runs, before, after) {
   if (old.filter(p => p.isWordLike).length === next.filter(p => p.isWordLike).length) return;
   const [short, long] = adding ? [old, next] : [next, old];
 
-  // The last possible place for each word leaves room for every word after it.
-  const last = [];
-  for (let i = short.length - 1, j = long.length; i >= 0; i--) {
-    while (j && long[j - 1].segment !== short[i].segment) j--;
-    if (!j) return;
-    last[i] = --j;
+  // Keep the common ends intact, including their spaces. Don't take "New"
+  // from one place and "York" from another.
+  const extra = long.length - short.length;
+  let head = 0, end = short.length;
+  while (head < end && short[head].segment === long[head].segment) head++;
+  while (end && short[end - 1].segment === long[end - 1 + extra].segment) end--;
+  if (head < end) {
+    // A single edit inside a word or a stretch of spaces still belongs to revise.
+    let first = 0;
+    while (before[first] === after[first]) first++;
+    if (before.endsWith(after.slice(first)) || after.endsWith(before.slice(first))) return;
   }
-  // Prefer a marked copy of a repeated word if that leaves space for the rest.
-  const marked = new Map(), preferred = [];
-  if (!adding) {
-    for (let i = old.length - 1, j = runs.length, start = before.length; i >= 0; i--) {
-      const { index, segment } = old[i];
-      while (start > index) start -= runs[--j].text.length;
-      if (runs[j].href || runs[j].italic) marked.set(segment, i);
-      preferred[i] = marked.get(segment);
+  // If several cuts fit, avoid splitting a marked phrase or detaching punctuation.
+  let copy;
+  if (head > end) {
+    const inside = new Set();
+    let at = 0, j = 0, previous;
+    for (const run of runs) {
+      const stop = at + run.text.length;
+      while (j < old.length && old[j].index < stop) {
+        const { index, segment } = old[j];
+        if (run.href || run.italic) {
+          if (index > at || (previous?.italic && run.italic) || sameLink(previous, run)) inside.add(j);
+          // With just one word left, keep a marked copy, including a link within it.
+          if (!adding && short.length === 1 && segment === short[0].segment) copy ??= j;
+        }
+        if (index + segment.length > stop) break;
+        j++;
+      }
+      if (run.text) previous = run;
+      at = stop;
+    }
+    const tight = part => part && /\S/.test(part.segment);
+    for (let i = head; i >= end; i--) {
+      if (inside.has(i) || (!adding && inside.has(i + extra))) continue;
+      if (tight(short[i - 1]) && (tight(short[i]) || tight(long[i]))) continue;
+      head = i;
+      break;
     }
   }
 
@@ -56,15 +80,17 @@ function keepWords(runs, before, after) {
     if (left && end < before.length) {
       const span = runs.slice(first, index + 1);
       if (left.italic && span.every(part => part.italic)) run.italic = true;
-      if (left.href && span.every(part => part.href === left.href && part.link?.says === left.link?.says))
+      if (left.href && span.every(part => sameLink(left, part)))
         Object.assign(run, { href: left.href, link: left.link });
     }
     result.push(run);
   }
   let from = 0, to = 0, j = 0;
   for (const [i, { segment }] of short.entries()) {
-    while (long[j].segment !== segment) j++;
-    if (preferred[j] <= last[i]) j = preferred[j];
+    if (i >= Math.max(head, end)) j = i + extra;
+    if (copy !== undefined) j = copy;
+    while (j < long.length && long[j].segment !== segment) j++;
+    if (j > i + extra) return;
     const a = old[adding ? i : j].index, b = next[adding ? j : i].index;
     gap(from, a, after.slice(to, b));
     from = a + segment.length;
