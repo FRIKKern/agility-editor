@@ -12,6 +12,7 @@ import { BOUND_BLOCK, ONLY_BLOCK } from '../ops/remove-block.js';
 export { formBoxes, formPatch } from './form-content.js';
 export { arrangeQuestions, questionId } from './form-questions.js';
 export { itemDraft, writeItem } from './list-content.js';
+export { isRichParagraph } from '../model/block-words.js';
 export { replacesUnseen, storedWords } from '../model/word-keys.js';
 
 /** @typedef {import('../model/types.js').Block} Block */

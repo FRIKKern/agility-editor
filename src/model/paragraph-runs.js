@@ -24,16 +24,20 @@ export function paragraphRuns(value, reading) {
   const blocks = ownList(ownRecord(value).blocks);
   if (blocks.length !== 1) return;
   const block = ownRecord(blocks.items[0]);
-  if (block.type === 'text' && typeof block.text === 'string') return [{ text: block.text }];
-  const content = ownList(block.content);
-  if (block.type !== 'paragraph' || content.length !== content.items.length) return;
+  const single = block.type === 'text';
+  if (!single && block.type !== 'paragraph') return;
+  const content = single ? blocks : ownList(block.content);
+  if (content.length !== content.items.length) return;
   // If the plain reader takes other words first, keep that fallback when a mark is skipped.
   let other = block.heading != null || block.text != null || isList(block.blocks), skipped = false;
   /** @type {Run[]} */ const runs = [];
   for (let i = 0; i < content.length; i++) {
-    const item = ownRecord(content.items[i]);
+    const item = single ? block : ownRecord(content.items[i]);
     const { text } = item, marks = ownList(item.marks ?? []);
-    if (item.type !== 'text' || typeof text !== 'string' || marks.length !== marks.items.length) return;
+    if (item.type !== 'text' || typeof text !== 'string') return;
+    if (marks.length !== marks.items.length) return single && reading?.readOnly ? [{ text }] : undefined;
+    // The editor writes just these three keys on a text run.
+    if (!reading && !only(item, ['type', 'text', 'marks'])) return;
     other ||= item.heading != null || isList(item.blocks);
     /** @type {Run} */ const run = { text };
     for (let j = 0; j < marks.length; j++) {
@@ -47,7 +51,8 @@ export function paragraphRuns(value, reading) {
     }
     runs.push(run);
   }
-  if (skipped) {
+  // A text block already read as its own words, with no boundary between runs to check.
+  if (skipped && !single) {
     if (other || !runs.some(run => run.italic || run.href)) return;
     // Before the join below: words over a reader's limit are refused, not joined.
     reading.checkPlain?.();
@@ -59,6 +64,32 @@ export function paragraphRuns(value, reading) {
       const text = runs[i].text;
       if (at && text && apply(containing, parts, [at]).index !== at) return;
       at += text.length;
+    }
+  }
+  return runs;
+}
+
+const only = (/** @type {Record<string, unknown>} */ item, /** @type {string[]} */ keys) =>
+  Object.keys(item).every(key => keys.includes(key));
+
+/** One paragraph the editor can write back. Only the form writes links, including their saved attributes.
+ * @param {unknown} value @returns {Run[] | undefined} */
+export function boxRuns(value, links = false) {
+  const doc = ownRecord(value), blocks = ownList(doc.blocks), block = ownRecord(blocks.items[0]);
+  if (!only(doc, ['blocks'])) return;
+  if (block.type !== 'text' && !only(block, ['type', 'content'])) return;
+  // paragraphRuns checks the keys on each text run, including a text block on its own.
+  const runs = paragraphRuns(value);
+  if (!runs) return;
+  const content = block.type === 'text' ? blocks : ownList(block.content);
+  for (let i = 0; i < runs.length; i++) {
+    const item = ownRecord(content.items[i]), marks = ownList(item.marks ?? []);
+    const { text, italic, href } = runs[i];
+    if (!links && href) return;
+    if (marks.length !== Number(!!italic) + Number(!!href) || (!text && marks.length)) return;
+    for (const raw of marks.items) {
+      const mark = ownRecord(raw);
+      if (mark.type !== 'link' && !only(mark, ['type'])) return;
     }
   }
   return runs;

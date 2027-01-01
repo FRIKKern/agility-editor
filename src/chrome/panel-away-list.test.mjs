@@ -48,7 +48,7 @@ const LINES = {
   proof: { 'proof-status': 'when it says anything but Not checked yet' },
   fill: { 'agility-current-binding': STANDS, 'agility-field-limit': STANDS, 'agility-field-kept': TOLD,
     'div > div[status]': TOLD,
-    'section > p[status]': TOLD, 'div > span[status]': TOLD },
+    'section > p[status]': TOLD },
   history: { 'section > div[status]': TOLD },
 };
 
