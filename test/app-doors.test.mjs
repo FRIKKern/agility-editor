@@ -394,3 +394,117 @@ test('app-undo: what is written in an open text is in the page before the app is
   assert.equal(words('p1'), 'Written');
   assert.deepEqual(heard.map(([name]) => name).filter((name) => name !== 'select'), ['ops', 'undo-request']);
 });
+
+/** An app that answers each step when the test says so. @param {any} editor */
+function slow(editor) {
+  let rev = Number(editor.rev);
+  /** @type {{ yes: () => Promise<void>, no: () => Promise<void> }[]} */ const asked = [];
+  editor.accept = () => new Promise((done, fail) => {
+    asked.push({ yes: () => { done({ rev: String(rev += 1) }); return later(); },
+      no: () => { fail(new Error('Not today')); return later(); } });
+  });
+  return asked;
+}
+/** Splits p1 with Enter after "First". @param {ReturnType<typeof open>} at */
+function split({ box, key }) {
+  box().setSelectionRange(5, 5);
+  key(box(), 'Enter');
+}
+const title = (/** @type {string} */ text) => ({ op: 'patch-block', id: 'h1', set: { heading: text } });
+
+test('with accept: a change handed over on select leaves the author’s own ops event', async (t) => {
+  const all = open(t), { editor, told, write } = all, asked = slow(editor);
+  write('p1');
+  /** @type {any} */ let held = change({ prevRev: '8', rev: '9', patch: title('Theirs') });
+  const give = () => { if (held && editor.receive(held).ok) held = null; };
+  split(all);
+  assert.equal(editor.receive(held).reason, 'saving');
+  editor.addEventListener('bp-agility:select', give);
+  await asked[0].yes();
+  assert.equal(told('ops').length, 1, 'the split is stored, and the app hears of it');
+  give();
+  assert.equal(held, null, 'and the change goes in right after');
+  assert.equal(editor.section.blocks[0].heading, 'Theirs');
+});
+
+test('without accept: on select the author’s step is not saved yet, so the answer is saving', (t) => {
+  const all = open(t), { editor, write } = all, held = change({ patch: patch('p1') });
+  write('p1');
+  assert.equal(editor.receive(held).reason, 'writing');
+  /** @type {any[]} */ const answers = [];
+  for (const name of ['select', 'ops']) {
+    editor.addEventListener(`bp-agility:${name}`, () => { answers.push(editor.receive(held).reason); });
+  }
+  split(all);
+  assert.ok(answers.length > 1);
+  assert.deepEqual(answers, answers.map(() => 'saving'));
+});
+
+for (const [when, run] of /** @type {[string, (give: () => void) => void][]} */ (
+  [['on ops', (give) => give()], ['in a microtask from ops', queueMicrotask]])) {
+  test(`with accept: an Undo that waits takes the author’s own step after a change handed over ${when}`, async (t) => {
+    const { editor, words } = open(t);
+    editor.apply(patch('p2', 'One'));
+    editor.apply(patch('p2', 'Two'));
+    const asked = slow(editor);
+    editor.undo();
+    editor.undo(); // waits for the first
+    let given = false;
+    editor.addEventListener('bp-agility:ops', () => run(() => {
+      if (given) return;
+      given = true;
+      editor.receive(change({ prevRev: editor.rev, rev: 'theirs', patch: title('Theirs') }));
+    }));
+    await asked[0].yes();
+    assert.equal(words('p2'), 'One');
+    assert.equal(asked.length, 2, 'the second Undo is sent now, and not after the author’s next step');
+    await asked[1].yes();
+    assert.equal(words('p2'), P2.text);
+  });
+}
+
+test('a change that is taken is not asked to be reloaded from the select it gives itself', (t) => {
+  const { editor } = open(t), held = change();
+  /** @type {any[]} */ const again = [];
+  editor.addEventListener('bp-agility:select', () => { again.push(editor.receive(held)); });
+  assert.equal(editor.receive(held).ok, true);
+  assert.deepEqual(again.map(({ next }) => next), ['later']);
+});
+
+test('a change handed over as a block is chosen leaves the focus on the way to that block', (t) => {
+  const { editor, get } = open(t);
+  let held = true;
+  editor.addEventListener('bp-agility:select', () => { if (held) held = !editor.receive(change()).ok; });
+  editor.focusBlock('p1');
+  assert.equal(document.activeElement, get('[data-block-id=p1]'));
+});
+
+test('a listener that throws leaves the way open for the next change', (t) => {
+  const { editor } = open(t), quiet = (/** @type {Event} */ ev) => ev.preventDefault();
+  window.addEventListener('error', quiet);
+  t.after(() => window.removeEventListener('error', quiet));
+  editor.addEventListener('bp-agility:select', () => { throw new Error('A fault of the app’s'); });
+  editor.focusBlock('p2');
+  assert.equal(editor.receive(change()).ok, true);
+  assert.equal(editor.receive(change({ prevRev: '8', rev: '9' })).ok, true);
+});
+
+for (const [how, end] of /** @type {[string, (at: ReturnType<typeof open>) => void][]} */ (
+  [['the button', () => {}], ['Escape first', ({ key, box }) => key(box(), 'Escape')]])) {
+  for (const taken of [true, false]) {
+    test(`app-undo: presses wait for words that wait for the app, which are ${taken ? 'taken' : 'refused'}: ${how}`,
+      async (t) => {
+        const all = open(t, { 'app-undo': '' }), { editor, write, type, button, told, heard } = all;
+        const asked = slow(editor);
+        type(write('p1'), 'Written');
+        heard.length = 0;
+        end(all);
+        for (const name of ['Undo', 'Undo', 'Redo']) button(name).click();
+        await later();
+        assert.deepEqual(told('undo-request'), []);
+        await (taken ? asked[0].yes() : asked[0].no());
+        assert.deepEqual(told('undo-request').map(({ history }) => history), taken ? ['undo', 'undo', 'redo'] : []);
+        if (taken) assert.equal(heard.find(([name]) => name !== 'select')?.[0], 'ops', 'the words come first');
+      });
+  }
+}

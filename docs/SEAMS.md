@@ -176,6 +176,7 @@ touched.
 - **Undo and Redo by the app:** with the attribute `app-undo` Agility takes no step of its own for the keys or the
   buttons. It emits `bp-agility:undo-request {history}`, `undo` or `redo`, and the buttons stay on while the page isn't
   locked. Words in an open text or form go into the page first, as `bp-agility:ops`, and if they can't, nothing is asked.
+  While your `accept` has a step to answer, each press waits for it, in order, and goes with it if you say no.
   Inside an open text the keys are the browser's own once something is written there, with the attribute and without;
   before that they ask the app, as the buttons always do. Without the attribute nothing is changed. `undo()` and
   `redo()` always take Agility's own step, so don't call them to answer the request unless you want that one.
@@ -213,7 +214,7 @@ the one the page has now. No `bp-agility:ops` comes for it, so an app that saves
 
 | `reason` | `next` | Why |
 | --- | --- | --- |
-| `saving` | `later` | `accept` hasn't answered, or `draft-saving` is set. Without `accept`: the author has made a step since you last set `rev`. Save it, then set `rev`, also when it is the same. |
+| `saving` | `later` | `accept` hasn't answered, or `draft-saving` is set. Without `accept`: the author has made a step since you last set `rev`. Save it, then set `rev`, also when it is the same. In both: you asked in a listener of `bp-agility:select`, `bp-agility:ops` or `bp-agility:error`, and the editor isn't done with the step. Ask right after. |
 | `locked` | `later` | The page is locked (`readonly`). |
 | `moving` | `later` | The author is pressing on the page, or has a block in the hand. |
 | `writing` | `later` | A text or form is open on a block that the change names, written in or not, or your own editor is open on the canvas. |
@@ -227,6 +228,10 @@ set `section` and `rev` anew. That closes an open text, so wait while somebody w
 
 A text that is open on another block stays as it is, caret and all. In contract 0.2, set `fieldRevs` after a change that
 was taken.
+
+Agility's own Undo takes the newest step on the page, also when it is another person's, and a change that was taken empties
+Redo, as on Agility's own page. An app that wants it otherwise has `app-undo`. The Undo of a deletion can't be passed on:
+its `restore-removed-block` is for the page it was made on, and `receive` answers `invalid` and `reload`.
 
 ### Selecting the embed version
 

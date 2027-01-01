@@ -75,7 +75,8 @@ export function receiveEdit(el, edit) {
   if (stored.has(el)) return no('stored-page');
   // The answer can change the revision, so until it comes nobody knows whether this one fits.
   const own = made.get(el), unsaved = own?.rev === el.rev && own?.epoch === ctrl.epoch;
-  if (page.busy() || el.hasAttribute('draft-saving') || unsaved) return no('saving');
+  const { steps } = page.request;
+  if (page.busy() || steps.on || el.hasAttribute('draft-saving') || unsaved) return no('saving');
   const { prevRev, rev, actor, patch } = edit ?? {};
   if (typeof rev !== 'string' || !rev || rev === prevRev) return no('invalid', 'A change needs a new rev');
   if (el.rev !== prevRev) return no('revision');
@@ -92,10 +93,12 @@ export function receiveEdit(el, edit) {
   // The fence it was sent with is over. Undo sends the step by the revision the page has then.
   for (const op of ops) delete op.ifRev;
   const chosen = el.selected;
-  page.receive({ prevRev, rev, actor: actor || 'Somebody else', patch: ops }, true);
-  settleFieldSteps(el, { ops }); // a field's value lives outside the section
-  // What stands beside the page follows `select`, and no step of the author's is told of.
-  el.select(chosen);
-  if (el.selected.join() === chosen.join()) el.emit('select', { ids: el.selected });
+  steps.during(() => {
+    page.receive({ prevRev, rev, actor: actor || 'Somebody else', patch: ops }, true);
+    settleFieldSteps(el, { ops }); // a field's value lives outside the section
+    // What stands beside the page follows `select`, and no step of the author's is told of.
+    el.select(chosen);
+    if (el.selected.join() === chosen.join()) el.emit('select', { ids: el.selected });
+  });
   return { ok: true, rev: el.rev };
 }
