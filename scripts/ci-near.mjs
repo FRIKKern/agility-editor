@@ -1,6 +1,6 @@
 // The tests near a change, for a draft: early news, not a full run. A file is one step from another when it names it,
-// in an import or in any other string that is a file's path. A changed test comes first, then the tests one step from
-// the change, then two, until the time is used. What is left out is printed, and runs when the draft is marked ready.
+// in an import or in any other string that is a file's path. Changed tests and the tests of changed checks come first,
+// then the nearest tests until the time is used. What is left out is printed, and runs when the draft is marked ready.
 // Where that can't be told, the draft runs everything (`everything` below says when).
 import { readFileSync } from 'node:fs';
 import { posix } from 'node:path';
@@ -10,7 +10,7 @@ import { files } from './lib/files.mjs';
 // Seconds of test time, and the most in one job: some seven minutes, as three files run at once. So two jobs at most.
 const BUDGET = 2400, JOB = 1250;
 const CODE = /\.(m?js|cjs|html|css|json)$/;
-// Files no test need name; any other changed file that no test reaches makes the draft run everything.
+// Files no test need name.
 const PROSE = /\.(md|txt|svg|png|woff2)$|(^|\/)(LICENSE|NOTICE|\.gitignore)$/;
 // What every test stands on: the packages, the workflows and the choice itself.
 const UNDER_ALL = /(^|\/)package(-lock)?\.json$|^\.github\/|^scripts\/ci-/;
@@ -55,19 +55,24 @@ export function near(changed, { all, tests, times, read, jobs, budget = BUDGET }
   const namedBy = namers(changed, all, read), time = (/** @type {string} */ file) => times[file] ?? 1;
   // A job of the list that runs a file of its own is run when that file is changed, and when it is all that a change
   // reaches.
-  const isTest = new Set(tests), own = new Set();
+  const isTest = new Set(tests), own = new Set(), far = steps(changed, namedBy);
   for (const file of changed) {
     const reached = [...steps([file], namedBy).keys()], tested = reached.some((name) => isTest.has(name));
     const names = tested ? [file] : reached;
     const mine = jobs.filter(({ run }) => run.split(' ').some((word) => names.includes(word)));
-    if (!tested && !mine.length && !PROSE.test(file)) return { everything: `no test reaches ${file}` };
+    const checked = /^scripts\/checks\/[^/]*\.mjs$/.test(file) && all.includes(file);
+    // The runner loads checks by name. Reserve time for its tests and the tests of the check itself.
+    if (checked) {
+      for (const name of reached) far.set(name, 0);
+      for (const name of steps(['scripts/check.mjs'], namedBy).keys()) far.set(name, 0);
+    }
+    if (!tested && !mine.length && !checked && !PROSE.test(file)) return { everything: `no test reaches ${file}` };
     for (const { name } of mine) own.add(name);
   }
-  const far = steps(changed, namedBy);
   const found = tests.filter((file) => far.has(file)).sort((a, b) => far.get(a) - far.get(b) || time(a) - time(b));
   if (!found.every((file) => PLAIN.test(file))) return { everything: 'the name of a test can\'t go into a command' };
   let left = budget - found.filter((file) => far.get(file) === 0).reduce((sum, file) => sum + time(file), 0);
-  if (left < 0) return { everything: 'the tests it changes take longer than a draft may' };
+  if (left < 0) return { everything: 'the required tests take longer than a draft may' };
   const chosen = found.filter((file) => {
     if (far.get(file) === 0) return true;
     if (time(file) > left) return false;
