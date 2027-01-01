@@ -280,6 +280,30 @@ test('an empty header and footer never say the page is empty', async () => {
   assert.doesNotMatch(site.html, /This page has nothing to show yet\./);
 });
 
+for (const [name, block, words] of [
+  ['code block', { type: 'code', code: '' }, { code: 'Summer timetable' }],
+  ['text block', { type: 'text', text: '' }, { text: 'Summer timetable' }],
+  ['text block of spaces', { type: 'text', text: ' \u200b' }, { text: 'Summer timetable' }],
+  ['rich text block', { type: 'rich-text', content: '' }, { content: 'Summer timetable' }],
+  ['column with an empty block', { type: 'columns', columns: [{ blocks: [{ id: 'c', type: 'code', code: '' }] }] },
+    { columns: [{ blocks: [{ id: 'c', type: 'code', code: 'Summer timetable' }] }] }],
+]) {
+  test(`a ${name} without words shows nothing, so the page still says it is empty`, async () => {
+    const first = blankSection('first');
+    first.blocks.push({ id: 'b', ...block });
+    const told = (html) => html.match(/This page has nothing to show yet\./g)?.length ?? 0;
+    const draw = async (...sections) => told(renderPageShape(await answer(sections)).html);
+    assert.equal(await draw(first, blankSection('last')), 1);
+    assert.equal(await draw(blankSection('last'), first), 1);
+    assert.equal(await draw(first), 1);
+    first.blocks[0] = { id: 'b', ...block, ...words };
+    assert.equal(await draw(first, blankSection('last')), 0);
+    first.blocks[0] = { id: 'b', ...block };
+    first.blocks.push({ id: 'line', type: 'divider' });
+    assert.equal(await draw(first, blankSection('last')), 0, 'a line is something to see');
+  });
+}
+
 test('nothing a page stores escapes into markup or the stylesheet', async () => {
   const section = createM1Page();
   const hostile = '"><script>alert(1)</script><style>';
