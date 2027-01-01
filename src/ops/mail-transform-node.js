@@ -2,6 +2,7 @@
 // copy's own (mail-context's `field`), so nothing planted on a prototype is read as data; lists are walked by index,
 // never by an iterator; results are defined, never pushed or assigned; and every built-in is taken at load. Each sort
 // comparison spends a step of the call's reader.
+import { codePieces } from '../model/rich-text.js';
 import { acceptsFieldValue, bindingFinding, resolveBlockValue } from '../model/binding.js';
 import { IntentError, isDataRecord, normalizeIntent } from '../model/intent.js';
 import { field, MailTransformError, refuse } from './mail-context.js';
@@ -128,6 +129,8 @@ export function mailNode(reader, block, { doc, schema, fields }, path) {
     append(boundFields, { field: cloneSpent(reader, bound), readonly: /** @type {const} */ (true),
       placeholder: value == null, ...(value != null && { value: cloneSpent(reader, value) }) });
   }
+  const code = sourceType === 'code' && codePieces(content);
+  if (code) type = 'callout';
   if (!type) return 'not sent in email';
   const level = field(content, 'level') ?? 2;
   const copy = field(content, 'heading') ?? field(content, 'text') ?? field(content, 'content')
@@ -135,7 +138,8 @@ export function mailNode(reader, block, { doc, schema, fields }, path) {
   if (sourceType === 'heading' && !refs.list.length && !apply(trim, text(copy), []) &&
     typeof level === 'number' && apply(isInteger, undefined, [level]) && level >= 1 && level <= 6) return 'no text yet';
   const fallback = fallbackFor(reader, sourceType, content, intent);
-  return { id, type, sourceType, intent, content, boundFields, ...(fallback && { fallback }) };
+  return { id, type, sourceType, intent, content: code ? { text: code } : content, boundFields,
+    ...(fallback && { fallback }) };
 }
 
 /** @param {Reader} reader @param {unknown} sourceType @param {DocValues} content @param {AuthorIntent} intent

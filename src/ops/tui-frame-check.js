@@ -4,9 +4,10 @@
 // The spec and a pane node are read once per call as own data (tui-frame-check-read.js). Every built-in the check uses
 // is taken at load and every loop is indexed, so a page that replaces a String, Array, RegExp or Set member, or plants
 // an index on Array.prototype, changes no finding.
+import { codePieces } from '../model/rich-text.js';
 import { readBands } from './tui-bands.js';
 import { leads } from './tui-callout.js';
-import { wrap } from './tui-cells.js';
+import { codeRows, wrap } from './tui-cells.js';
 import { actionLabel, paneDestination } from './tui-destination.js';
 import { firstText } from './tui-detail.js';
 import { listRows, paneList } from './tui-list.js';
@@ -19,7 +20,7 @@ import { put, readPane, readSpec } from './tui-frame-check-read.js';
 /** @typedef {import('../model/types.js').Finding} Finding */
 /** @typedef {import('./tui-rows.js').FieldTitles} FieldTitles */
 /** @typedef {{ id: string, type?: string, level?: unknown, fieldKey?: string | null, figure?: boolean,
- *   label?: string, alt?: string, detail?: readonly string[], destination?: string,
+ *   label?: string, literal?: boolean, alt?: string, detail?: readonly string[], destination?: string,
  *   list?: import('./tui-list.js').List }} ExpectedBlock */
 /** @typedef {{ blocks: readonly ExpectedBlock[], focusId?: string, fields?: FieldTitles }} ExpectedSpec */
 
@@ -59,14 +60,15 @@ export function paneExpectation(pane, sectionId) {
   const node = /** @type {import('./tui-render.js').TuiNode} */ (/** @type {unknown} */ (readPane(pane)));
   const { id, type, fieldKey, block } = node;
   const destination = paneDestination(node, sectionId);
-  return { id, type, level: block?.level, fieldKey, destination, list: paneList(node) };
+  const code = type === 'code' && codePieces(block);
+  return { id, type, level: block?.level, fieldKey, destination, list: paneList(node), ...(code && { literal: true }) };
 }
 
 /**
  * @param {readonly string[]} rows @param {ExpectedBlock} block @param {number} cols the cells inside the pane's indent
- * @param {FieldTitles} [fields] @returns {Finding | undefined}
+ * @param {boolean} band @param {FieldTitles} [fields] @returns {Finding | undefined}
  */
-function checkPane(rows, block, cols, fields) {
+function checkPane(rows, block, cols, band, fields) {
   const { id, type, level, fieldKey, figure, label, alt, detail, destination, list } = block;
   const finding = (/** @type {string} */ code, /** @type {string} */ message) => ({ code, path: id, message });
   /** @type {string[]} */ const shown = [];
@@ -85,6 +87,10 @@ function checkPane(rows, block, cols, fields) {
   };
   if (fieldKey && !matchRows(fieldRows(fieldKey, cols, fields)))
     return finding('field', 'the block needs its exact field badge');
+  if (type === 'code' && block.literal && label !== undefined) {
+    return matchRows(codeRows(label, cols, band)) && index === shown.length ? undefined
+      : finding('label', 'the pane needs its full code');
+  }
   const want = label === undefined ? undefined : actionLabel(type, firstText([label]));
   const readMarker = () => {
     let words = at(index++) ?? '';
@@ -203,7 +209,7 @@ export function validateTuiFrame(text, cols, expectedSpec) {
     const block = blocks[i], pane = panes[i];
     const finding = (block.id === focusId) !== pane.heavy
       ? { code: 'focus', path: block.id, message: 'only the active block\'s pane has the heavy focus border' }
-      : checkPane(pane.rows, block, pane.cols - 4 - INDENT.length, fields);
+      : checkPane(pane.rows, block, pane.cols - 4 - INDENT.length, pane.cols < cols, fields);
     if (finding) put(findings, findings.length, finding);
   }
   return findings;

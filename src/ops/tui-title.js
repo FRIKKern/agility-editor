@@ -3,7 +3,7 @@
 import { typeName } from '../model/block-type-name.js';
 import { formName } from '../model/form-words.js';
 import { listOf } from '../model/list-items.js';
-import { richText } from '../model/rich-text.js';
+import { codePieces, richText } from '../model/rich-text.js';
 
 const apply = Reflect.apply, construct = Reflect.construct, ownKeys = Reflect.ownKeys, protoOf = Reflect.getPrototypeOf;
 const describe = Reflect.getOwnPropertyDescriptor, define = Reflect.defineProperty, hasOwn = Object.hasOwn;
@@ -132,6 +132,8 @@ export function blockTitle(block, media) {
   /** @type {Reads} */ const reads = new SavedMap();
   const b = record(reads, block);
   if (!b) refuse('a block is a record');
+  const code = b.type === 'code' && codePieces(b);
+  if (code) return code;
   if (b.type === 'divider') return DIVIDER_RULE;
   if (b.type === 'form') return formName(b);
   const card = firstCard(reads, b);

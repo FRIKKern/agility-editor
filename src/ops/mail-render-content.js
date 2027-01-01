@@ -10,7 +10,7 @@ import { storedMarkup } from './mail-stored.js';
 import { action, keepInlineLink } from './mail-action.js';
 import { CREDIT, INTRO, TITLES } from './mail-article.js';
 import { FIGURE } from './mail-metric.js';
-import { DESCRIPTION_STYLE, escape, LEAD_INTRO, LEAD_TITLE, visible } from './mail-markup.js';
+import { CODE_STYLE, DESCRIPTION_STYLE, escape, LEAD_INTRO, LEAD_TITLE, visible } from './mail-markup.js';
 import { fieldsOf, isInteger, isList, isRecord, keyCount, optionalParagraph, paragraph, plain, refuse }
   from './mail-render-read.js';
 
@@ -53,6 +53,7 @@ function headingOf(content) {
 export function renderContent(node, value, row, pageUrl) {
   const { content } = node, lead = isLead({ ...content, type: typeOf(node) });
   switch (typeOf(node)) {
+    case 'code': return paragraph(content.text, CODE_STYLE);
     case 'heading':
       return heading(value ?? headingOf(content) ?? content.label, content.level ?? 2,
         lead && content.level === 1 ? LEAD_TITLE : '', row.pictures);

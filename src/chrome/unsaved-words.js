@@ -1,5 +1,6 @@
-// Copy my edit takes unsaved words, including nested blocks and fields nobody has thought of.
+// Copy my edit includes nested blocks and fields.
 import { boundField, displayBlock, noValueText } from '../model/bound-display.js';
+import { codePieces } from '../model/rich-text.js';
 import { goneText } from '../model/missing-field.js';
 import { skipCopies, skipProjection } from './copy-places.js';
 import { withoutPictures } from './without-pictures.js';
@@ -13,11 +14,10 @@ const LEAVE = new Set(list('id type binding marks tone priority size style inten
   + 'layout spans scope kind variant mode anchor'));
 /** In a document field's own data, a size or a kind is something the author wrote. */
 const OWN_DATA = new Set(list('id type binding marks'));
-/** Settings of a block, a link, a picture or a question. In a plain row, a role or a version is the author's word. */
+/** Block settings are words in a plain row. */
 const TECHNICAL = new Set(list('rev revision revisions version role rel class classname dir autocomplete inputmode '
   + 'pattern loading decoding'));
 const technical = (/** @type {string} */ key) => TECHNICAL.has(key.toLowerCase());
-/** Barkpark's own keys, and what nobody else should see. */
 const hidden = (/** @type {string} */ key) => key[0] === '_' || key === 'token' || key === 'secret';
 /** Known fields as they are read. The others come after them. */
 const ORDER = list('eyebrow title heading summary intro label text value content body slots runs inline blocks '
@@ -110,6 +110,14 @@ function reader({ fields, values }) {
       if (LINKS.has(node.type) && node.binding.mode === 'text') delete node.label;
       skipProjection(node);
     }
+    if (block && !inField && !field && node.type === 'code') {
+      const code = codePieces(node);
+      if (code) return [clean(code)];
+      if (code === '') {
+        delete node.text;
+        delete node.content;
+      }
+    }
     if (!inField && block) skipCopies(node, field ? undefined : was);
     node.href ??= linkOf(node);
     if (isRecord(node.attrs)) node.attrs = { ...node.attrs, href: undefined };
@@ -149,7 +157,7 @@ export function unsavedText(page, saved, read = reader({})) {
   return one || blocks.map(copy).filter(Boolean).join('\n\n');
 }
 
-/** Each document field by its path, with those that only have a value. @param {Fields} page */
+/** @param {Fields} page */
 function fieldsOf({ fields, values }) {
   /** @type {Map<string, { title: string, value: unknown }>} */ const all = new Map();
   const listed = new Map((/** @type {any[]} */ (fields ?? [])).filter(({ name }) => name?.[0] !== '_')

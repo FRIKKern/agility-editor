@@ -112,6 +112,33 @@ function glyphs(text) {
   return items;
 }
 
+const trimEnd = String.prototype.trimEnd;
+/** Keep indentation and blank lines. The frame pads each row to its full width.
+ * @param {string} text @param {number} cols @param {boolean} [band] */
+export function codeRows(text, cols, band = false) {
+  const glyphs = graphemes(text), rows = /** @type {string[]} */ ([]);
+  let line = '', used = 0;
+  const flush = () => {
+    put(rows, rows.length, apply(trimEnd, line, []));
+    line = '';
+    used = 0;
+  };
+  for (let i = 0; i < glyphs.length; i++) {
+    const part = glyphs[i];
+    if (part === '\n' || part === '\r' || part === '\r\n') { flush(); continue; }
+    const glyph = matches(CONTROLS, part) ? ' ' : part, size = glyphWidth(glyph);
+    for (let n = part === '\t' ? 4 : 1; n > 0; n--) {
+      if (used && used + size > cols) flush();
+      line += glyph;
+      used += size;
+    }
+  }
+  flush();
+  // readBands cannot distinguish final blank lines from padding beside a taller pane.
+  if (band) while (rows.length && !rows[rows.length - 1]) rows.length--;
+  return rows;
+}
+
 /** Fill each line at break opportunities. Split an oversized run only at grapheme boundaries. Text that is not a
  * string wraps as empty; `cols` that is not a number sets no limit, as a missing one always has.
  * @param {unknown} text @param {unknown} cols */

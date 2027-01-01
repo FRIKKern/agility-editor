@@ -12,6 +12,7 @@ export const OPEN = '<table role="presentation" width="100%" cellpadding="0" cel
 export const CLOSE = '</tbody></table>';
 export const END_ROW = '</td></tr>';
 export const IMAGE_STYLE = ' style="display: block; max-width: 100%; height: auto;"';
+export const CODE_STYLE = ' style="white-space: pre-wrap;"';
 export const DESCRIPTION_STYLE = ' style="font-style: italic;"';
 const ATTRIBUTE_VALUE = String.raw`(?:[^<>&\x22\x27]|${ATTRIBUTE_REFERENCE})*`;
 const ID = `(?: id="${ATTRIBUTE_VALUE}")`;
@@ -37,7 +38,7 @@ function patterns(article) {
   const link = `<a href="${ATTRIBUTE_VALUE}">${inner}</a>`;
   const CONTENT = new RegExp([
     String.raw`<(?<tag>h[1-6])(?:${P_STYLE})?${ELEMENT_ATTRS}${AUTO_DIR}>(?<text>${ESCAPED})</\k<tag>>`,
-    `<p(?:${P_STYLE})?${ELEMENT_ATTRS}${AUTO_DIR}>${ESCAPED}(?:<br>${ESCAPED})*</p>`,
+    `<p(?:${P_STYLE}|${orFlat(CODE_STYLE)})?${ELEMENT_ATTRS}${AUTO_DIR}>${ESCAPED}(?:<br>${ESCAPED})*</p>`,
     `<p(?:${P_STYLE})? data-rich="true" dir="auto">${inner}(?:${link}${inner})*</p>`,
     `<a(?: href="(?<href>${ATTRIBUTE_VALUE})"${ANCHOR_TARGET}?|${ANCHOR_TARGET})${AUTO_DIR}>${ESCAPED}</a>`,
     `<img src="(?<src>${ATTRIBUTE_VALUE})" alt="(?<alt>${ESCAPED})"${photo}${ELEMENT_ATTRS}>`,
