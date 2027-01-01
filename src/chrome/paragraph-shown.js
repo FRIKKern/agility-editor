@@ -2,6 +2,21 @@
 import { textIn } from '../canvas/open-form.js';
 import { buildProse } from '../canvas/prose.js';
 import { storedWords } from '../model/word-keys.js';
+import { wordsLine } from './form-said.js';
+
+/** The app can mount a new panel on the same editor. @type {WeakMap<HTMLElement, ReturnType<typeof wordsLine>>} */
+const hints = new WeakMap();
+
+/** The panel may be closed when the author asks from the canvas.
+ * @param {HTMLElement} editor @param {HTMLElement} control */
+export function paragraphHint(editor, control) {
+  const say = hints.get(editor) ?? wordsLine(editor);
+  if (say) { hints.set(editor, say); return say; }
+  const note = control.ownerDocument.createElement('span');
+  note.setAttribute('role', 'status');
+  control.append(note);
+  return (/** @type {string} */ words) => { note.textContent = words; };
+}
 
 /** @param {HTMLElement} editor @returns {(id: string) => Element | undefined} the block with that id, on the canvas */
 export const nodeIn = (editor) => (id) => [...editor.querySelectorAll('[data-block-id]')]
