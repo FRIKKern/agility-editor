@@ -130,6 +130,6 @@ for (const contract of ['0.1', '0.2']) for (const name of names) {
     ok(await press(keys[0]));
     equal(p.state().block.text, 'Old');
     equal(p.state().open, false);
-    equal(p.state().redo, 'Changed words');
+    equal(p.state().redo, 'Redo Changed words');
   });
 }
