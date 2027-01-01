@@ -56,12 +56,12 @@ export function paragraphRuns(value, reading) {
     }
     runs.push(run);
   }
-  // A reader took no bold before, and all that held for such a paragraph still does.
-  if (heavy && other) return;
-  if (skipped || (heavy && reading?.readOnly)) {
+  // Nobody took bold before, and all that held for such a paragraph still does. What is read to be written is what the
+  // page shows: a character cut in two by a mark makes it plain there, so it isn't opened.
+  if (skipped || heavy) {
     if (other || !runs.some(isMarked)) return;
     // Before the join below: words over a reader's limit are refused, not joined.
-    reading.checkPlain?.();
+    reading?.checkPlain?.();
     // Only recover formatting if every run starts between whole characters, even across empty runs.
     let joined = '';
     for (let i = 0; i < runs.length; i++) joined += runs[i].text;
@@ -90,9 +90,29 @@ export function joinRuns(runs) {
   return merged;
 }
 
+/** With bold among the marks, a character is whole in the run it begins in, as `paragraphRuns` asks: an author can
+ * write an accent or a vowel sign right after a mark ends. @param {Run[]} runs */
+function wholeRuns(runs) {
+  if (!runs.some(({ bold }) => bold)) return runs;
+  const joined = runs.map(({ text }) => text).join(''), parts = apply(segment, graphemes, [joined]);
+  /** Where the character at `at` ends, if it began before. @param {number} at */
+  const clear = (at) => {
+    const { index, segment: sign } = apply(containing, parts, [at]) ?? { index: at, segment: '' };
+    return index === at ? at : index + sign.length;
+  };
+  let from = 0, at = 0;
+  return runs.map((run) => {
+    const start = from;
+    at += run.text.length;
+    from = clear(at);
+    return { ...run, text: joined.slice(start, from) };
+  }).filter(({ text }, i) => text || !runs[i].text);
+}
+
 /** @param {Run[]} runs */
 export function portableParagraph(runs) {
-  return { blocks: [{ type: 'paragraph', content: joinRuns(runs).map((run) => ({ type: 'text', text: run.text,
+  const whole = joinRuns(wholeRuns(runs));
+  return { blocks: [{ type: 'paragraph', content: whole.map((run) => ({ type: 'text', text: run.text,
     marks: [...(run.bold ? [{ type: run.bold }] : []), ...(run.italic ? [{ type: 'italic' }] : []),
       ...(run.href ? [{ ...JSON.parse(says(run)), type: 'link', href: run.href }] : [])],
   })) }] };

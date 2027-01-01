@@ -197,6 +197,20 @@ test('an emoji is written and taken away whole', async (t) => {
   equal(me.box().value, 'A b!');
 });
 
+test('an accent written right after bold belongs to the letter it stands on, and the text can be saved', async (t) => {
+  const me = await writing(t, 'Cafe');
+  await me.open(0, 4);
+  await me.mod('b');
+  await me.select(4);
+  await me.mod('b');
+  await me.type('\u0301!');
+  await me.key('Escape');
+  equal(me.box(), null);
+  deepEqual(me.stored(), [run('Cafe\u0301', bold), run('!')]);
+  await me.open(0);
+  deepEqual(me.drawn(), ['strong:Cafe\u0301']);
+});
+
 test('a letter that is composed in bold stays there, and is one step', async (t) => {
   const me = await writing(t, MIXED());
   await me.open(23);
