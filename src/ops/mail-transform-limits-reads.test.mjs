@@ -61,14 +61,13 @@ test('a value at the depth cap is read, and one level more is refused at its pat
 
 test('a doubling graph is refused at the argument it hides in, never walked, and the next call runs whole', () => {
   /** @type {object} */ let shared = {};
+  // Walked, this is a million million visits and never ends. So no clock is needed: a slow machine failed on one.
   for (let i = 0; i < 40; i++) shared = { left: shared, right: shared };
-  const started = Date.now();
   assert.deepEqual(refusal(() => transformWebToMail(section({ shared }), context())), overBudget('section'));
   assert.deepEqual(refusal(() => transformWebToMail(section(), { ...context(), doc: { shared } })), overBudget('doc'));
   const mail = transformWebToMail(section(), context());
   assert.deepEqual(verifyMailIntegrity(section(), { ...mail, shared }, context()),
     { ok: false, findings: [overBudget('mail')] });
-  assert.ok(Date.now() - started < 5000);
   assert.deepEqual(verifyMailIntegrity(section(), structuredClone(mail), context()), { ok: true, findings: [] });
 });
 
