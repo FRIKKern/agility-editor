@@ -8,7 +8,7 @@ import { appendFileSync } from 'node:fs';
 import { JOBS } from './ci-list.mjs';
 
 const DAY = 24 * 3600_000;
-// A change to how CI runs is always run on main too.
+// A change to how CI runs is always run on main too, or by the next commit's run when its own was skipped (below).
 const CI = /^(\.github\/|scripts\/ci-)/;
 
 /** The run main can lean on, or why there is none.
@@ -52,6 +52,10 @@ export async function lean({ repo, commit, parent, before, tree, changed, get, n
   const onto = tested.parents.map((p) => p.sha);
   if (onto.length !== 2 || onto[0] !== parent || onto[1] !== pull.head.sha) return why('tested it on another main');
   if (tested.tree.sha !== tree) return why(`tested the tree ${tested.tree.sha}, not ${tree}`);
+  // Main skips to the newest push (the concurrency group in main.yml). The run after a skipped commit runs everything.
+  const { workflow_runs: [last] } = await get(
+    `actions/workflows/main.yml/runs?event=push&head_sha=${parent}&per_page=1`);
+  if (!last || last.conclusion === 'cancelled') return { why: `the commit before, ${parent}, was not run on main` };
   return { run: run.html_url };
 }
 
