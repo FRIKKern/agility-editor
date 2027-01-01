@@ -172,6 +172,7 @@ touched.
   only those change. A letter that is being composed (accents, Japanese, dictation) is told once it is finished, so a
   change can hold more than one letter. While your `accept` has a step to answer, lines below the words you were sent
   are the next paragraph. The words are stored when `bp-agility:ops` comes, not before.
+  A text that is closed without a change, as with Cancel, tells nothing, so show the letters as not saved yet.
 - **Undo and Redo by the app:** with the attribute `app-undo` Agility takes no step of its own for the keys or the
   buttons. It emits `bp-agility:undo-request {history}`, `undo` or `redo`, and the buttons stay on while the page isn't
   locked. Words in an open text or form go into the page first, as `bp-agility:ops`, and if they can't, nothing is asked.
