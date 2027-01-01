@@ -184,7 +184,7 @@ export function mountParagraphEditor(editor, panel, flow, fields) {
       if (changed()) preview();
     };
     /** @type {import('../canvas/open-form.js').Form} */
-    const held = { form, id: block.id, field: steps.field, made: steps.made, put,
+    const held = { form, id: block.id, field: steps.field, made: steps.made, put, value,
       first: () => keepCaret(form, first), end: () => applying || leave(true),
       holds: () => changed() || !!unused(), words: () => [changed() && words.trim() && value(), unused()],
       into: node => node.contains(form) && (input.focus(), true) };

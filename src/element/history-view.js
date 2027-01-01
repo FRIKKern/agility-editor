@@ -79,14 +79,16 @@ function waitsFor(host) {
 
 /** The bar's state. @param {Host} host @param {Controller} ctrl */
 export function chromeState(host, ctrl) {
-  const undoTitle = ctrl.undoTitle(), redoTitle = host.redoTitle();
-  const moveUndo = ctrl.moveUndo(undoTitle), moveRedo = ctrl.moveRedo(redoTitle);
+  // The app knows what there is to undo, and asks for no word of Agility's own steps.
+  const app = host.getAttribute('app-undo') !== null;
+  const undoTitle = app ? 'Undo' : ctrl.undoTitle(), redoTitle = app ? 'Redo' : host.redoTitle();
+  const moveUndo = app ? '' : ctrl.moveUndo(undoTitle), moveRedo = app ? '' : ctrl.moveRedo(redoTitle);
   return {
     frame: ctrl.activeFrame(), orderNotice: orderNotice(host, ctrl),
     frames: ctrl.availableFrames(),
-    canUndo: !!moveUndo || ctrl.canUndo(), moveUndo,
+    canUndo: app || !!moveUndo || ctrl.canUndo(), moveUndo,
     undoTitle: moveUndo || undoTitle,
-    canRedo: !!moveRedo || host.canRedo(), moveRedo, redoTitle: moveRedo || redoTitle,
+    canRedo: app || !!moveRedo || host.canRedo(), moveRedo, redoTitle: moveRedo || redoTitle,
     proofBlock: publishBlock(host, ctrl), waits: waitsFor(host),
     readOnly: ctrl.isReadOnly(),
   };

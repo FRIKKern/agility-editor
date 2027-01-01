@@ -165,6 +165,19 @@ touched.
   when Undo or Redo made the batch, additive), `bp-agility:proof {bundle}` (seam 3),
   `bp-agility:error {code, message}` in 0.1. Contract 0.2 adds conflict details below. In both, an app that decides
   about each step (`accept`) gets one each time it says no, also when the same words are asked for again.
+- **Each letter:** `bp-agility:text {id, field, text, after?, content?}` comes for each change in a text that is open on
+  the canvas, before any of it is in the section. `text` is all that stands there now, as it is written: spaces and line
+  breaks aren't tidied yet. A new paragraph has no block until it is finished: its `id` is `null` and `after` is the
+  block it stands below. "Edit paragraph" also gives `content`, the same words with italics and links, and speaks when
+  only those change. A letter that is being composed (accents, Japanese, dictation) is told once it is finished, so a
+  change can hold more than one letter. While your `accept` has a step to answer, lines below the words you were sent
+  are the next paragraph. The words are stored when `bp-agility:ops` comes, not before.
+- **Undo and Redo by the app:** with the attribute `app-undo` Agility takes no step of its own for the keys or the
+  buttons. It emits `bp-agility:undo-request {history}`, `undo` or `redo`, and the buttons stay on while the page isn't
+  locked. Words in an open text or form go into the page first, as `bp-agility:ops`, and if they can't, nothing is asked.
+  Inside an open text the keys are the browser's own once something is written there, with the attribute and without;
+  before that they ask the app, as the buttons always do. Without the attribute nothing is changed. `undo()` and
+  `redo()` always take Agility's own step, so don't call them to answer the request unless you want that one.
 - **No reset event:** Reset, Undo reset and Redo of Reset are the standalone page's, not the element's, so a host
   never gets one. The page sends the dev server the `rev` it last saw, `POST /api/reset {rev}` as `PUT /api/draft`
   does, and the server refuses a stale one with 409, so the page shows its save conflict.
@@ -174,7 +187,7 @@ touched.
   one, so they reach `bp-agility:ops` only on a host that applies its own edits, such as the standalone page.
 - **Methods:** `apply(ops, label?)` (`label` names the undo step, "Edit" when left out; additive, so 0.1 hosts
   that pass ops alone are unchanged), `undo()`, `redo()`, `proof()` (asks the judge for the current rev; returns the
-  bundle), `focusBlock(id)`.
+  bundle), `focusBlock(id)`, `receive(edit)` ([below](#taking-somebody-elses-change)).
 - **Block-list ops:** the element edits one section, so it takes the subset of Patch that means the same there, and
   refuses the rest rather than diverge. It refuses `append-block` (Patch appends to the document's top level, outside
   the section; to add at a section's end, send `insert-after` its last block). With an acceptor or a
@@ -188,6 +201,31 @@ touched.
   Until it ships, plain-string `heading` and `text` use one interim text box on the canvas
   ([0009](decisions/0009-interim-plain-text-box.md)); `renderer-count` holds it at one.
 - **Chrome** is BarkUI parts only; colour comes from tokens, never values.
+
+### Taking somebody else's change
+
+`editor.receive({ prevRev, rev, actor, patch })` puts in a change that is saved already. `patch` is one op or a list, as
+`bp-agility:ops` gave them to the one who made it. `prevRev` is the revision it was made on, `rev` the one it made, and
+`actor` names it in Agility's own Undo. It answers at once: `{ ok: true, rev }` when the change is in the page, or
+`{ ok: false, reason, next, rev }` when none of it is. Then it is still yours: Agility keeps nothing for later. `rev` is
+the one the page has now. No `bp-agility:ops` comes for it, so an app that saves on that event doesn't save it again.
+
+| `reason` | `next` | Why |
+| --- | --- | --- |
+| `saving` | `later` | `accept` hasn't answered, or `draft-saving` is set. Without `accept`: the author has made a step since you last set `rev`. Save it, then set `rev`, also when it is the same. |
+| `locked` | `later` | The page is locked (`readonly`). |
+| `moving` | `later` | The author is pressing on the page, or has a block in the hand. |
+| `writing` | `later` | A text or form is open on a block that the change names, written in or not, or your own editor is open on the canvas. |
+| `revision` | `reload` | The page isn't at `prevRev`: a change is missing, or this one is here already. Compare `rev`. |
+| `no-page` | `reload` | No section is set. |
+| `invalid` | `reload` | The change doesn't fit the page. `message` says why. |
+| `stored-page` | `reload` | `mountAgilityEditor` saves this page in Barkpark itself. Use `app.reopen()`. |
+
+`later`: hand over the same change again in a moment, before any newer one. `reload`: save the author's own edits, then
+set `section` and `rev` anew. That closes an open text, so wait while somebody writes.
+
+A text that is open on another block stays as it is, caret and all. In contract 0.2, set `fieldRevs` after a change that
+was taken.
 
 ### Selecting the embed version
 

@@ -449,6 +449,12 @@ after the answer: the author writes on meanwhile, so save again if a `bp-agility
 that. It is a lock: no other text opens, and what the author finishes waits in its text.
 When you lift the lock, the binding panel is ready for the block chosen while the page was locked.
 
+An app that also keeps the words, other people's changes or Undo itself has `bp-agility:text`, `editor.receive()` and the
+attribute `app-undo`, all in [SEAMS.md](SEAMS.md#taking-somebody-elses-change). `receive()` answers `writing` also when a
+text or form is only open on a block that the change names, with nothing written in it. Keep the change, and hand it
+over again when a `bp-agility:select` or `bp-agility:ops` comes, and every second or so besides: a text that is closed
+without a change tells nothing.
+
 ```js
 import { BpAgility } from '@agility/editor/element'; // Registers <bp-agility> in a DOM.
 import { barkparkDraft } from '@agility/editor/barkpark';

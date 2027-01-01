@@ -4,6 +4,7 @@
 import { NO_DRAFTS, NOTHING, SAY, stopped } from '../chrome/barkpark-publish-answer.js';
 import { thenPublish } from '../chrome/publish-first.js';
 import { titleFirst } from '../model/new-page.js';
+import { savesItself } from './receive-door.js';
 
 export { saveTurns, waitingMove } from './save-turns.js';
 
@@ -19,6 +20,7 @@ const NOT_HERE = 'Only a page in Barkpark can be published.';
  *   request: (work: (signal: AbortSignal) => Promise<any>, signal?: AbortSignal) => Promise<any> }} app */
 export function publishApp({ store, editor, page, keep, toSave, beside, editing, request }) {
   /** @type {{ seen: Review, answer: Promise<Draft> } | undefined} */ let publishing;
+  if (store) savesItself(editor);
 
   /** Whether the author's own publish is known to have landed as the version shown. */
   const landed = () => store?.standing(page()) === 'published';

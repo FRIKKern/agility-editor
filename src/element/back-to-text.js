@@ -7,6 +7,7 @@ import { endForm } from '../canvas/open-form.js';
 import { textField } from '../canvas/text-host.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { writesOn } from '../model/article.js';
+import { askApp } from './app-undo.js';
 import { noText } from './say-letters.js';
 import { storedWords } from '../model/word-keys.js';
 import { endAt } from '../ops/paragraph-edit.js';
@@ -49,8 +50,11 @@ function putCaret(box, at = box.selectionEnd) {
 export const afterBack = (canvas, run) => { afters.set(canvas, run); };
 
 /** Takes one step back or forth, and puts the caret back into a text when it was in one.
- * @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {Open} open @param {'undo' | 'redo'} side */
-export function backToText(canvas, ctrl, open, side) {
+ * @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {Open} open @param {'undo' | 'redo'} side
+ * @param {boolean} [own] the app's own call: it isn't asked (app-undo.js) */
+export function backToText(canvas, ctrl, open, side, own) {
+  const asked = own ? undefined : askApp(canvas, ctrl, side);
+  if (asked !== undefined) return asked;
   const box = textIn(canvas), editor = canvas.parentElement;
   const id = box?.closest('[data-slot="agility-block"]')?.getAttribute('data-block-id');
   const take = () => endForm(canvas) && ctrl[side]();

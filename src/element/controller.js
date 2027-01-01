@@ -174,13 +174,13 @@ export function createController(host) {
     }, input.clear);
   }
 
-  // On the server already. A new epoch, the same page.
-  function receive({ prevRev, rev: next, actor, patch }) {
-    if (!request.local() || locked() || !section || rev !== prevRev) return false;
+  // Saved already. A new epoch.
+  function receive({ prevRev, rev: next, actor, patch }, any) {
+    if (!(any || request.local()) || locked() || !section || rev !== prevRev) return false;
     stop();
-    put(history.gesture(section, actor, [patch], { actor }).section, next);
+    put(history.gesture(section, actor, [patch].flat(), { actor }).section, next);
     input.done();
-    return syncView(++epoch, true);
+    return syncView(++epoch, !any);
   }
 
   /** `over`: after a save or a publish (host-local.js, `turn`). Held keys go on.

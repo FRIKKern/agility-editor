@@ -13,6 +13,9 @@ import { applyEditorOp } from './proof.js';
 const reviewed = new WeakMap();
 /** @type {WeakMap<object, { readonly epoch: number }>} */
 const loads = new WeakMap();
+/** The controller of `el` (receive-door.js). @param {object} el */
+export const ctrlOf = (el) => /** @type {ReturnType<typeof import('./controller.js').createController>} */ (
+  loads.get(el));
 
 /**
  * Fence the element's apply door on the load each review was made on. setSection, a new doc-id, dataset or contract,
