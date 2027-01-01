@@ -400,7 +400,7 @@ function slow(editor) {
   let rev = Number(editor.rev);
   /** @type {{ yes: () => Promise<void>, no: () => Promise<void> }[]} */ const asked = [];
   editor.accept = () => new Promise((done, fail) => {
-    asked.push({ yes: () => { done({ rev: String(rev += 1) }); return later(); },
+    asked.push({ yes: () => { done({ rev: String(rev += 1), field_revs: {} }); return later(); },
       no: () => { fail(new Error('Not today')); return later(); } });
   });
   return asked;
@@ -508,3 +508,94 @@ for (const [how, end] of /** @type {[string, (at: ReturnType<typeof open>) => vo
       });
   }
 }
+
+/** Words on their way to a slow app, and more written after them.
+ * @param {any} t @param {Record<string, string>} attrs */
+function wroteOn(t, attrs) {
+  const all = open(t, attrs), { editor, write, type, key, box } = all, asked = slow(editor);
+  type(write('p1'), 'Written');
+  key(box(), 'Escape');
+  assert.equal(asked.length, 1, 'the words are on their way');
+  return { ...all, asked, more: () => type(box(), 'Written and more') };
+}
+
+for (const further of [true, false]) {
+  const how = further ? ', with letters that came after' : '';
+  test(`app-undo: presses are dropped when another page is shown before the answer${how}`,
+    async (t) => {
+      const { editor, asked, more, button, told } = wroteOn(t, { 'app-undo': '' });
+      if (further) more();
+      button('Undo').click();
+      button('Undo').click();
+      editor.section = page();
+      await later();
+      await asked[0].yes();
+      assert.deepEqual(told('undo-request'), []);
+      button('Undo').click();
+      await later();
+      assert.deepEqual(told('undo-request'), [{ history: 'undo' }], 'a press on the new page is asked for, once');
+    });
+}
+
+for (const answer of /** @type {('yes' | 'no')[]} */ (['yes', 'no'])) {
+  test(`app-undo: a press on the new page doesn’t wait for an answer to the old one, which is then ${answer}`,
+    async (t) => {
+      const { editor, asked, more, button, told } = wroteOn(t, { 'app-undo': '' });
+      more();
+      button('Undo').click();
+      editor.section = page();
+      await later();
+      button('Undo').click();
+      await later();
+      assert.deepEqual(told('undo-request'), [{ history: 'undo' }], 'the press on the new page is asked for at once');
+      await asked[0][answer]();
+      assert.deepEqual(told('undo-request'), [{ history: 'undo' }], 'and the one on the old page never');
+    });
+}
+
+for (const attrs of /** @type {Record<string, string>[]} */ ([{ 'app-undo': '' }, {}])) {
+  test(`a press that waits touches no letters on either page: ${'app-undo' in attrs ? 'app-undo' : 'without app-undo'}`,
+    async (t) => {
+      const { editor, asked, more, button, words, write, type, box, told } = wroteOn(t, attrs);
+      more();
+      button('Undo').click();
+      assert.equal(box().value, 'Written and more');
+      const old = editor.section, was = structuredClone(old);
+      editor.section = page();
+      await later();
+      const theirs = write('p1');
+      type(theirs, 'New words');
+      await asked[0].yes();
+      assert.deepEqual(old, was, 'the page that is gone is as it was');
+      assert.equal(box(), theirs, 'the text on the new page is still open');
+      assert.equal(theirs.value, 'New words');
+      assert.equal(words('p1'), 'First paragraph');
+      assert.equal(asked.length, 1, 'nothing more is sent');
+      assert.deepEqual(told('undo-request'), []);
+    });
+}
+
+for (const taken of [true, false]) {
+  test(`app-undo: after a no, words written meanwhile go first, and are ${taken ? 'taken' : 'refused'}: 0.2`,
+    async (t) => {
+      const { asked, more, button, told, box } = wroteOn(t, { 'app-undo': '', contract: '0.2' });
+      more();
+      button('Undo').click();
+      await asked[0].no();
+      assert.equal(asked.length, 2, 'the longer text is sent');
+      assert.deepEqual(told('undo-request'), []);
+      await (taken ? asked[1].yes() : asked[1].no());
+      assert.deepEqual(told('undo-request'), taken ? [{ history: 'undo' }] : []);
+      if (!taken) assert.equal(box().value, 'Written and more');
+    });
+}
+
+test('app-undo: after a no, the press goes with it, and words written since stay in the text: 0.1', async (t) => {
+  const { asked, more, button, told, box } = wroteOn(t, { 'app-undo': '', contract: '0.1' });
+  more();
+  button('Undo').click();
+  await asked[0].no();
+  assert.equal(asked.length, 1, 'nothing more is sent');
+  assert.deepEqual(told('undo-request'), []);
+  assert.equal(box().value, 'Written and more');
+});

@@ -177,6 +177,8 @@ touched.
   buttons. It emits `bp-agility:undo-request {history}`, `undo` or `redo`, and the buttons stay on while the page isn't
   locked. Words in an open text or form go into the page first, as `bp-agility:ops`, and if they can't, nothing is asked.
   While your `accept` has a step to answer, each press waits for it, in order, and goes with it if you say no.
+  Words written meanwhile are sent next after a yes, and with contract 0.2 also after a no. The presses then follow that
+  answer instead. Show another page, and the presses that wait are dropped.
   Inside an open text the keys are the browser's own once something is written there, with the attribute and without;
   before that they ask the app, as the buttons always do. Without the attribute nothing is changed. `undo()` and
   `redo()` always take Agility's own step, so don't call them to answer the request unless you want that one.
