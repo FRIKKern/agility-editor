@@ -157,8 +157,9 @@ test('a draft that changes the file of a job of its own runs that job', () => {
   assert.deepEqual(near(['scripts/part.mjs'], tree).own, ['own job'], 'also through a file that only the job reaches');
   for (const file of ['m2-traces', 'm2-captures', 'dev-m2-fluid', 'text-owner', 'm4-starters-build']) {
     const own = nearParts([`scripts/${file}.mjs`], JOBS)?.own;
-    assert.ok(own === undefined || own.length === 1, `${file}: ${own}`);
-    assert.ok(JOBS.some(({ run: line }) => line.split(' ').includes(`scripts/${file}.mjs`)), file);
+    const names = JOBS.filter(({ run }) => run.split(' ').includes(`scripts/${file}.mjs`)).map(({ name }) => name);
+    assert.ok(names.length, file);
+    if (own) assert.deepEqual(own, names, file);
   }
 });
 
