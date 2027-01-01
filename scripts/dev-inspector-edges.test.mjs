@@ -66,12 +66,12 @@ test('the heading fields keep four edges in the sheet', { skip: !findChrome(), t
       strong(`${look} heading with focus`, await read('heading'));
       assert.equal(await evaluate(`(() => {
         const box = ${BOX('heading')}, sample = document.createElement('span');
-        sample.style.background = 'var(--bark-highlight)';
+        sample.style.background = 'var(--ui-background)';
         box.parentElement.append(sample);
         const same = getComputedStyle(box).backgroundColor === getComputedStyle(sample).backgroundColor;
         sample.remove();
         return same;
-      })()`), true, 'the focused field has the highlight ground');
+      })()`), true, 'the focused editable field has the page ground');
       // The next pixel in is also part of the focus ring.
       strong(`${look} heading focus ring`, await read('heading', 1));
       await shot('inspector-edges-focus');
