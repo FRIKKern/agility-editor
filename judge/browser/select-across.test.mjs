@@ -1,6 +1,6 @@
 // In Chrome with a mouse: a drag out of the open text marks the words it passes in others as selected words look. They
-// stay marked where they stand, `copy` gives them, and nothing that is typed or composed gets in. What needs no browser
-// is in test/select-across.test.mjs.
+// stay marked where they stand, `copy` gives them, and nothing that is composed gets in. What keys do to them is in
+// change-across.test.mjs, and what needs no browser in test/select-across.test.mjs.
 import { deepEqual, equal, match, notDeepEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
 import { until } from '../../test-support/look-tab.mjs';
@@ -89,7 +89,7 @@ for (const theme of ['light', 'dark']) {
   });
 }
 
-test('copy gives the words, and nothing that is typed, deleted or composed gets in', OPTIONS, async (t) => {
+test('copy gives the words, and nothing that is composed or spoken gets in', OPTIONS, async (t) => {
   const { spot, click, drag, press, box, marked, evaluate, send, state, key } = await open(t);
   const from = await spot('two', 'harbour'), to = await spot('one', 'every');
   await click(from);
@@ -100,14 +100,11 @@ test('copy gives the words, and nothing that is typed, deleted or composed gets 
   await press('c', { ...command, code: 'KeyC', commands: ['Copy'] });
   equal(await until(() => evaluate('window.copied'), Boolean),
     `every morning for many years.\n${WORDS.head}\nThe water comes from the `);
-  await press('Backspace', { code: 'Backspace', windowsVirtualKeyCode: 8, commands: ['DeleteBackward'] });
-  await press('x', { text: 'x' });
-  await press('v', { ...command, code: 'KeyV', commands: ['Paste'] });
-  await press('x', { ...command, code: 'KeyX', commands: ['Cut'] });
+  await press('Dead', { code: 'BracketLeft' });
   await send('Input.insertText', { text: 'spoken' });
   await send('Input.imeSetComposition', { text: 'ñ', selectionStart: 1, selectionEnd: 1 }).catch(() => {});
   deepEqual([await marked(), await box()], [stands, [WORDS.two, true, '0']]);
-  match(await evaluate(`${editor}.querySelector('[data-slot=agility-key-note]').textContent`), /can only be copied/);
+  match(await evaluate(`${editor}.querySelector('[data-slot=agility-key-note]').textContent`), /^Nothing was changed/);
   await key('Escape');
   const at = WORDS.two.indexOf('harbour'), now = await state();
   deepEqual([await marked(), now.id, now.from, now.to], [[], 'two', at, at]);
