@@ -1,9 +1,10 @@
-// A drag with the mouse from the open text over others in its column marks them, and they can be copied. Until it is
-// let go no key, paste or cut changes a letter anywhere, and what was written before it is kept. How it looks, what a
-// real mouse does and that `copy` comes at all is tried in Chrome, on GitHub (judge/browser/select-across.test.mjs).
+// A drag with the mouse from the open text over others in its column marks them, and they can be copied. What was
+// written before it is kept. What a letter, Backspace, a cut and the like do to it is in change-across.test.mjs. How it
+// looks, what a real mouse does and that `copy` comes at all is tried in Chrome, on GitHub
+// (judge/browser/select-across.test.mjs).
 import { deepEqual, equal, match, notEqual, ok } from 'node:assert/strict';
 import { test } from 'node:test';
-import { ONLY_COPIED } from '../src/element/across-keys.js';
+import { NOTHING } from '../src/element/across-keys.js';
 import { draw, mouse, placeOf } from '../test-support/drawn-page.mjs';
 import { own, quiet, view } from '../test-support/held-saves.mjs';
 import { later, slow } from '../test-support/slow-app.mjs';
@@ -116,17 +117,16 @@ test('a drag down, and one up, marks from letter to letter, and a copy has a lin
   equal((await me.clip('copy')).data['text/plain'], `line here.\n${C}\nFourth`);
 });
 
-const KEYS = /** @type {[string, object?][]} */ ([['Backspace'], ['Delete'], ['Enter'], ['x'], [' '], ['Dead'],
-  ['Process', { keyCode: 229 }], ['Enter', { metaKey: true }], ['Enter', { shiftKey: true }],
-  ['Backspace', { altKey: true }], ['x', { metaKey: true }], ['v', { ctrlKey: true }], ['Insert', { shiftKey: true }],
-  ['ArrowDown', { shiftKey: true }], ['End', { shiftKey: true }]]);
-test('no key, cut, paste or spoken word changes a letter, and the author is told', async (t) => {
+const KEYS = /** @type {[string, object?][]} */ ([['Dead'], ['Process', { keyCode: 229 }],
+  ['Enter', { metaKey: true }], ['ArrowDown', { shiftKey: true }], ['End', { shiftKey: true }]]);
+test('a letter that is composed, a key that would mark more and a spoken word change nothing, and the author is told',
+  async (t) => {
   const me = await marked(t), before = me.editor.section, stands = me.marked();
   /** @type {any[]} */ const steps = [];
   me.editor.addEventListener('bp-agility:ops', (/** @type {any} */ ev) => steps.push(ev.detail));
   const still = (/** @type {string} */ what) => {
     deepEqual([me.marked(), me.textBox().value, me.texts()], [stands, C, [A, B, C, D]], what);
-    equal(me.note(), ONLY_COPIED[0], what);
+    equal(me.note(), NOTHING[0], what);
     equal(me.textBox().readOnly, true, `${what}: nor can a letter that is composed come in`);
   };
   for (const [key, how] of KEYS) {
@@ -134,10 +134,8 @@ test('no key, cut, paste or spoken word changes a letter, and the author is told
     equal((await me.press(key, how)).defaultPrevented, true, what);
     still(what);
   }
-  for (const type of ['cut', 'paste']) {
-    equal((await me.clip(type, 'one\ntwo')).used, true);
-    still(type);
-  }
+  equal((await me.clip('paste')).used, true);
+  still('a paste without words');
   const spoken = new view.Event('beforeinput', { bubbles: true, cancelable: true });
   me.textBox().dispatchEvent(spoken);
   equal(spoken.defaultPrevented, true);
@@ -190,7 +188,7 @@ test('words written before the drag are kept as when the text is left', async (t
   for (const letter of 'My ') await me.press(letter);
   await (await me.drag(6, ['a', 6]))();
   deepEqual(me.marked().at(-1), ['c', 'My Thi']);
-  for (const key of ['Backspace', 'x', 'Enter']) await me.press(key);
+  await me.press('Dead');
   await me.hand.click(me.canvas.querySelector('[data-block-id=b]').firstElementChild, me.to('b', 4));
   deepEqual([me.marked(), me.caret()], [[], ['b', B, 4, 4]]);
   deepEqual(me.texts(), [A, B, `My ${C}`, D]);
@@ -335,7 +333,6 @@ test('from a new paragraph that has no block yet, over the text above it', async
   for (const letter of 'New one') await me.press(letter);
   await (await me.drag(3, ['a', 6]))();
   equal((await me.clip('copy')).data['text/plain'], `line here.\n${B}\nNew`);
-  await me.press('Backspace');
   await me.press('Escape');
   deepEqual(me.caret(), ['b', 'New one', 3, 3]);
   await me.press('Escape');

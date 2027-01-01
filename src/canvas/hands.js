@@ -49,6 +49,16 @@ export function toRetry(doc, value, { empty, field, lines }, why) {
  * they were to be joined with another text, or lines were pasted in them. They stand as before that, and are sent when
  * the author leaves them */
 export function sayRefused(box, edit, value, words, why, advance) {
+  if (advance === 'across' && edit.replaces) {
+    // Every text is as it was, and so is this one. What was written in place of the others is named.
+    const { raw, at, lost } = edit.replaces, letters = lost(words, box.selectionEnd);
+    box.value = raw;
+    box.setSelectionRange(at, at);
+    [edit.refused, edit.lines, edit.replaces] = [undefined, undefined, undefined];
+    edit.notDone?.(advance, why, letters);
+    if (deepActiveElement(box) !== box) edit.send?.();
+    return;
+  }
   if (advance === 'above' || advance === 'below' || (advance === 'pasted' && words === edit.pasted?.raw)) {
     edit.refused = undefined;
     edit.notDone?.(advance, why, edit.pasted?.words);

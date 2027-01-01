@@ -130,7 +130,16 @@ function wordsIn(range) {
 
 /** The words that are marked, as plain text: that is what a browser copies out of a text box too. A line break between
  * two texts makes a paragraph of each when they are pasted here (../element/paste-words.js). @param {Range[]} ranges */
-export const wordsOver = (ranges) => ranges.map(wordsIn).filter((words) => words.trim()).join('\n');
+const wordsOver = (ranges) => ranges.map(wordsIn).filter((words) => words.trim()).join('\n');
+
+/** @param {ClipboardEvent} ev @param {Range[]} ranges @returns {boolean} whether the clipboard has those words now */
+export function putWords({ clipboardData: data }, ranges) {
+  const words = wordsOver(ranges);
+  try {
+    data?.setData('text/plain', words);
+    return data?.getData('text/plain') === words;
+  } catch { return false; }
+}
 
 /** What stands among the texts that are marked, and isn't copied with them.
  * @param {HTMLElement} canvas @param {Range[]} ranges @param {HTMLTextAreaElement} box

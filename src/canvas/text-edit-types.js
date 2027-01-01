@@ -1,7 +1,8 @@
 // What an open text is told by who opened it (text-edit.js).
 /** @typedef {import('./late-letters.js').Late} Late */
 /** Whether Enter goes on, 'under' from the end of the words; or the text it is joined with, the one 'above' or 'below';
- * or several lines were 'pasted' in it. @typedef {'above' | 'below' | 'pasted'} Change
+ * or several lines were 'pasted' in it; or what is marked 'across' several texts goes.
+ * @typedef {'above' | 'below' | 'pasted' | 'across'} Change
  * @typedef {boolean | 'under' | Change} Advance */
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
@@ -21,6 +22,8 @@
  *   undoes?: () => boolean, type?: string, joins?: (side: 'above' | 'below', words: string) => boolean,
  *   notDone?: (what: Change, why: string, words?: string) => void, front?: string,
  *   pasted?: { words: string, raw: string, from: number, to: number, at: number }
+ *   across?: ReturnType<typeof import('../element/across-change.js').across>,
+ *   replaces?: import('../element/across-change.js').Replaces
  * } & import('./kept-text.js').Follows} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
@@ -38,6 +41,7 @@
  * said no to that, or to what was pasted. `front`: what stands before the words in the text they were joined to.
  * `pasted`: the lines that were put in (`words`), the text as it was then (`raw`), from letter `from` to `to` in it,
  * and at which letter of the last paragraph they end (`at`).
+ * `across`: what a key does to words marked over several texts, and `replaces`: what is on its way of that.
  * `undoes`: it is still the same page, so if the text was deleted, Undo brings back the `words` it had.
  */
 export {};

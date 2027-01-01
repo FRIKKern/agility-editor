@@ -3,7 +3,7 @@
 import { wouldCover } from '../src/canvas/covered.js';
 import { LOCKED, NO } from '../src/canvas/refused-text.js';
 import { stepName } from '../src/model/block-said.js';
-import { LEFT_OUT, ONLY_COPIED } from '../src/element/across-keys.js';
+import { LEFT_OUT, notChanged, NOTHING, STAYS } from '../src/element/across-keys.js';
 import { dropWords } from '../src/element/drop-words.js';
 import { notDone, WHY } from '../src/element/join-plan.js';
 import { landingSaid, moveSaid, moveShort, refusedSaid } from '../src/element/move-said.js';
@@ -31,9 +31,14 @@ export function moveSentences(add) {
     add(text, /^Not (joined|pasted): .+\.$/, { short, beside: true });
   }
   // Words marked over several texts.
-  for (const [[text, how], keeps] of /** @type {const} */ ([[ONLY_COPIED, /^Nothing was changed\..*Press Esc to write/],
+  for (const [[text, how], keeps] of /** @type {const} */ ([[NOTHING, /^Nothing was changed\..* Esc to write/],
     [LEFT_OUT.picture, /^Only the words were copied/], [LEFT_OUT.text, /^Copied, .*without .*isn’t saved/]])) {
     add(text, keeps, how);
+  }
+  for (const why of [...Object.keys(STAYS), NO, LOCKED]) for (const letters of ['', 'Warm water from the harbour']) {
+    const [text, short] = notChanged(why, letters);
+    add(text, letters ? /^Not written: “Warm water from the harbour”\./ : /^Nothing was changed: .+\.$/,
+      { short, beside: true });
   }
   const heading = stepName(/** @type {any} */ (BLOCKS.find(({ id }) => id === 'm')));
   const AT = [12, 12, 13, 24], clear = page({ m: [22, 12, 23, 24] }), alone = page({ m: AT });

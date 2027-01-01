@@ -2,28 +2,31 @@
 // what is marked can be copied. The open text stays the one place that is written in. Once the pointer is nearest to
 // another text the editor owns the marking (../canvas/across-mark.js): the box goes unseen under a stand-in for its
 // words, and keeps them, the focus and the browser's own drag, which goes on if the pointer comes back.
-// Nothing can be written over or deleted this way yet, so while it stands no key, paste or cut changes a letter. A
-// letter leaves it standing and the author is told. Were it let go instead, the next letters would be written where the
-// drag began, which can be far from where the author looks.
+// A key, a cut or a paste does to what is marked as in one text (across-change.js). Where it can't, no letter changes,
+// the marking stands and the author is told why. Were it let go, the next letters would be written where the drag
+// began, which can be far from where the author looks.
 import { letterAt, letterInBox } from '../canvas/caret-at.js';
 import {
-  canMark, column, leftOut, mark, moved, nearest, putOver, rangesOver, standIn, unmark, wordsOver,
+  canMark, column, leftOut, mark, moved, nearest, putOver, putWords, rangesOver, standIn, unmark,
 } from '../canvas/across-mark.js';
 import { COMPOSING } from '../canvas/composing.js';
-import { does, LEFT_OUT, ONLY_COPIED } from './across-keys.js';
+import { changeAcross, pastedLines, seenIn } from './across-change.js';
+import { does, LEFT_OUT, NOTHING } from './across-keys.js';
 import { sayMarked } from './canvas-said.js';
 import { apple } from './edit-hint.js';
 import { keySaid, sayKey } from './key-note.js';
 import { MODIFIERS } from './key-run.js';
+import { pasteWords } from './paste-words.js';
 
 /** @typedef {import('../canvas/across-mark.js').Part} Part */
 /** `at`: the letter the button went down before, in `words`, which the box had then. `copy`: the stand-in, while the
  * editor owns the marking. `left`: the pointer has been out of the box. `point`: where it was last, in the window.
  * `far`: the other texts that are marked, the nearest first, and `to` the letter in the last one's words. `down`: they
- * stand below. `ranges`: what is marked. `told`: how many texts a screen reader has heard of.
+ * stand below. `ranges`: what is marked. `told`: how many texts a screen reader has heard of. `seen`: the page as the
+ * author marked it.
  * @typedef {{ box: HTMLTextAreaElement, id: number, words: string, at?: number, copy?: HTMLElement, left?: boolean,
  *   point?: [number, number], far: string[], to?: { at?: number, words: string }, down: boolean, ranges: Range[],
- *   told: number }} Press */
+ *   told: number, seen: import('./across-plan.js').Marking['seen'] }} Press */
 
 const BOX = '[data-slot="agility-text"]';
 
@@ -45,7 +48,7 @@ export function selectAcross(canvas) {
     press.box.style.opacity = '';
     press.box.readOnly = false;
     if (press.told) sayMarked(canvas, press.told = 0);
-    if (keySaid(canvas) === ONLY_COPIED[0]) sayKey(canvas, '');
+    if (keySaid(canvas) === NOTHING[0]) sayKey(canvas, '');
   }
   /** The caret is where the button went down. */
   function end() {
@@ -102,7 +105,18 @@ export function selectAcross(canvas) {
   function no(ev) {
     ev.preventDefault();
     ev.stopImmediatePropagation();
-    sayKey(canvas, ...ONLY_COPIED);
+    sayKey(canvas, ...NOTHING);
+  }
+
+  /** What is marked goes, and `lines` stand in its place. @param {Event} ev @param {string[]} lines
+   * @param {() => boolean} [first] */
+  function change(ev, lines, first) {
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    const send = press && changeAcross(canvas, press, lines, first);
+    if (!send) return;
+    end();
+    send();
   }
 
   /** @param {KeyboardEvent} ev */
@@ -118,16 +132,30 @@ export function selectAcross(canvas) {
       return;
     }
     const what = does(ev, mac);
-    if (what === 'no') no(ev); else if (what) end();
+    if (typeof what !== 'string') change(ev, what);
+    else if (what === 'no') no(ev);
+    else if (what === 'ends') end();
+    else if (what) {
+      // A browser may send `cut` and `paste` only to a text that takes letters.
+      press.box.readOnly = false;
+      win.setTimeout(rest);
+    }
   }
 
   /** @param {ClipboardEvent} ev */
   function copy(ev) {
     if (!draw() || !press || !ev.clipboardData) return;
     ev.preventDefault();
-    ev.clipboardData.setData('text/plain', wordsOver(press.ranges));
+    putWords(ev, press.ranges);
     const out = leftOut(canvas, press.ranges, press.box);
     if (out) sayKey(canvas, ...LEFT_OUT[out]);
+  }
+  /** @param {ClipboardEvent} ev */
+  function cut(ev) { if (draw()) change(ev, [''], () => putWords(ev, press?.ranges ?? [])); }
+  /** @param {ClipboardEvent} ev */
+  function paste(ev) {
+    const lines = draw() && pastedLines(pasteWords(ev));
+    if (lines) change(ev, lines); else if (press?.copy) no(ev);
   }
 
   /** From when the editor owns the marking, not from when the button is up: a button let go outside a frame may never
@@ -142,7 +170,8 @@ export function selectAcross(canvas) {
     }, hear);
     win.addEventListener('keydown', key, hear);
     win.addEventListener('copy', copy, hear);
-    for (const type of ['cut', 'paste']) win.addEventListener(type, no, hear);
+    win.addEventListener('cut', cut, hear);
+    win.addEventListener('paste', paste, hear);
     box.addEventListener('beforeinput', no, hear);
     // The window is left, and the marking stands.
     box.addEventListener('blur', () => { if (canvas.ownerDocument.hasFocus?.() !== false) end(); }, hear);
@@ -185,7 +214,7 @@ export function selectAcross(canvas) {
     }
     press.far = [to.id];
     press.to = { at: letterAt(to.host, x, y), words: to.host.textContent ?? '' };
-    draw();
+    if (draw()) press.seen = seenIn(box, press.far, press.down);
   }
 
   /** @param {PointerEvent} ev */
@@ -216,7 +245,7 @@ export function selectAcross(canvas) {
     if (!box.matches(BOX) || ev.pointerType !== 'mouse' || ev.isPrimary === false || ev.button) return;
     if (ev.shiftKey || ev.altKey || ev.ctrlKey || ev.metaKey || !canMark(canvas)) return;
     end();
-    press = { box, id: ev.pointerId, words: box.value, far: [], down: true, ranges: [], told: 0 };
+    press = { box, id: ev.pointerId, words: box.value, far: [], down: true, ranges: [], told: 0, seen: { ids: '' } };
     const hear = { signal: (drag = new win.AbortController()).signal, capture: true };
     win.addEventListener('pointermove', move, hear);
     win.addEventListener('scroll', follow, hear);
