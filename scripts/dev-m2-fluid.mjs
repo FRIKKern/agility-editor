@@ -1,10 +1,14 @@
 import { deepEqual, equal, ok, throws } from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { FRAMES } from '../judge/browser/measure.mjs';
 import { prove, startDevServer } from './dev.mjs';
 import { resolveAsset } from './lib/barkui-serve.mjs';
 import { freePort, startTestChrome } from './lib/chrome.mjs';
 import { fluidSections } from './lib/fluid-sections.mjs';
+import { writeOneFile } from './lib/one-file.mjs';
 
 function checkBoxes({ section, rev }, { bundle, findings }) {
   equal(bundle.rev, rev);
@@ -45,7 +49,8 @@ function shiftEmptyBox(assets, pathname) {
 }
 
 // Browsers that measure at once, each with a server of its own, as a server has one draft. With one browser this was
-// the longest job in CI. They ask for each of the editor's files once, not again for every page (scripts/dev.mjs).
+// the longest job in CI. They ask for each of the editor's files once, not again for every page, and get its scripts as
+// one file, as the tests do (scripts/dev.mjs).
 const AT_ONCE = 3;
 process.env.AGILITY_KEEP_FILES = '1';
 
@@ -62,6 +67,10 @@ async function plantEmpty(context, section, port) {
 
 test('every pinned Fluid section imports and matches /live within 1px', { timeout: 810000 }, async (context) => {
   deepEqual(FRAMES.map(({ w: width }) => width), [320, 480, 768, 1280, 1440]);
+  const own = mkdtempSync(join(tmpdir(), 'fluid-page-'));
+  context.after(() => rmSync(own, { recursive: true, force: true }));
+  process.env.AGILITY_ONE_FILE = join(own, 'page.json');
+  await writeOneFile(process.cwd(), process.env.AGILITY_ONE_FILE);
   const sections = await fluidSections(), left = [...sections.entries()];
   let measured = 0, blocks = 0, empty = 0, worst = 0;
   const emptyMax = FRAMES.map(() => 0);
