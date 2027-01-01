@@ -97,7 +97,7 @@ test('no two long jobs share a place', () => {
   for (const job of long) assert.deepEqual(long.filter((j) => j.place === job.place), [job], job.name);
 });
 
-test('jobs wait in one line per place, a PR push cancels only its own older run, and main never cancels', async () => {
+test('jobs wait in one line per place, a PR push cancels its own older run, and on main the newest waits', async () => {
   const { readFileSync } = await import('node:fs');
   const { parse } = await import('../scripts/lib/yaml-subset.mjs');
   const pr = parse(readFileSync('.github/workflows/pr.yml', 'utf8'));
@@ -109,6 +109,9 @@ test('jobs wait in one line per place, a PR push cancels only its own older run,
   }
   assert.match(pr.concurrency.group, /github\.event\.pull_request\.number/);
   assert.equal(String(pr.concurrency['cancel-in-progress']), 'true');
-  assert.match(main.concurrency.group, /github\.run_id/);
+  // No `queue: max` here: GitHub then keeps one run waiting, the newest. A second attempt is in a group of its own.
+  assert.deepEqual(Object.keys(main.concurrency), ['group', 'cancel-in-progress']);
+  assert.equal(main.concurrency.group,
+    "${{ github.workflow }}-${{ github.run_attempt == 1 && 'newest' || github.run_id }}");
   assert.equal(String(main.concurrency['cancel-in-progress']), 'false');
 });

@@ -7,10 +7,13 @@ on:
     branches: [main]
 permissions:
   contents: read
-# Every main commit keeps its run: one group per run, so no run waits on or replaces another. A shared group, even
-# without cancel-in-progress, cancels a pending run when the next push arrives (two main runs on 2026-12-12).
+# One main run at a time, and it always gets to its end. Meanwhile only the newest push waits; the ones before it are
+# skipped, and GitHub shows their runs as "cancelled". Cancelled here means skipped, not tested: never read it as green.
+# The run after a skipped commit runs everything (scripts/ci-lean.mjs), so what that commit changed is tested there. To
+# get an answer for a skipped commit, when main is red or something is released from it, re-run its run: every later
+# attempt has a group of its own, so it neither waits for another run nor replaces one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.run_id }}
+  group: ${{ github.workflow }}-${{ github.run_attempt == 1 && 'newest' || github.run_id }}
   cancel-in-progress: false
 jobs:
   plan:
