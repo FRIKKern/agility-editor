@@ -67,6 +67,14 @@ test('a part fails when one of its tests does, and says how long each file took'
   assert.equal(run(root, 'good.test.mjs', 'bad.test.mjs').status, 1);
 });
 
+test('a part runs its tests also when the editor\'s files can\'t be put together, and says so', (t) => {
+  const own = "import { test } from 'node:test'; import assert from 'node:assert';\n"
+    + "test('a', () => assert.equal(process.env.AGILITY_ONE_FILE, undefined));";
+  const { status, stdout, stderr } = run(folder(t, { 'a.test.mjs': own, 'scripts/dev.mjs': '' }), 'a.test.mjs');
+  assert.equal(status, 0, stdout + stderr);
+  assert.match(stderr, /the editor's files could not be put together/);
+});
+
 test('a red test is run and red also in a folder whose name Node reads as a pattern', (t) => {
   for (const dir of ['[id]', '[[...path]]', '{a,b}', '{a..c}', 'x(1)', '@(a)', '+(a)', '!(a)', 'a*b', 'a?b', '!a', '#a',
     '[!a]', '[a', 'a b']) {
@@ -149,9 +157,53 @@ test('a draft that changes the file of a job of its own runs that job', () => {
   assert.deepEqual(near(['scripts/part.mjs'], tree).own, ['own job'], 'also through a file that only the job reaches');
   for (const file of ['m2-traces', 'm2-captures', 'dev-m2-fluid', 'text-owner', 'm4-starters-build']) {
     const own = nearParts([`scripts/${file}.mjs`], JOBS)?.own;
-    assert.ok(own === undefined || own.length === 1, `${file}: ${own}`);
-    assert.ok(JOBS.some(({ run: line }) => line.split(' ').includes(`scripts/${file}.mjs`)), file);
+    const names = JOBS.filter(({ run }) => run.split(' ').includes(`scripts/${file}.mjs`)).map(({ name }) => name);
+    assert.ok(names.length, file);
+    if (own) assert.deepEqual(own, names, file);
   }
+});
+
+const check = 'scripts/checks/example.mjs', helper = 'scripts/checks/lib/helper.mjs';
+const checks = { ...tree, all: [...tree.all, check, helper], jobs: JOBS, read: file => tree.read(file) ?? '' };
+
+test('a check that no test reaches leaves the tests near the other changes alone', () => {
+  assert.deepEqual(near([check, 'src/a.js'], checks).chosen, near(['src/a.js'], checks).chosen);
+});
+
+test('a draft still runs a test that imports a check', () => {
+  const read = (file) => file === 'src/z.test.mjs' ? `import '../${check}';` : checks.read(file);
+  assert.deepEqual(near([check], { ...checks, read }).chosen, ['src/z.test.mjs']);
+});
+
+const checkFile = name => `scripts/checks/${name}.mjs`;
+
+test('a draft changing pins runs the tests that start the check runner', () => {
+  const chosen = nearParts([checkFile('pins')], JOBS)?.parts.flat();
+  for (const name of ['check', 'check-signals', 'pr-scope']) assert.ok(chosen?.includes(`test/${name}.test.mjs`), name);
+});
+
+test('a busy draft cannot drop the tests that reach a changed check', () => {
+  const chrome = checkFile('chrome-elements'), count = checkFile('renderer-count');
+  const read = file => file === 'src/a.js' ? `import '../${chrome}';` : checks.read(file);
+  const data = { ...checks, all: [...checks.all, chrome, count], read, budget: 3 };
+  const changed = [count, chrome, 'src/z.test.mjs'];
+  assert.match(String(near(changed, data).everything), /longer than a draft may/);
+});
+
+test('a helper below checks or a removed check still needs a full run when no test reaches it', () => {
+  for (const file of [helper, 'scripts/checks/removed.mjs']) {
+    assert.equal(near([file], checks).everything, `no test reaches ${file}`);
+  }
+});
+
+test('a draft changing only an unreached check plans just the checks job', (t) => {
+  const cwd = folder(t, { [check]: '', 'changed.z': check + '\0' });
+  const { status, stdout, stderr } = spawnSync(process.execPath,
+    [join(process.cwd(), 'scripts/ci-list.mjs'), 'plan', 'changed.z'],
+    { cwd, encoding: 'utf8', env: { ...env, DRAFT: 'true', GITHUB_OUTPUT: '' } });
+  assert.equal(status, 0, stderr);
+  const matrix = JSON.parse(stdout.split('\n')[0].slice('matrix='.length));
+  assert.deepEqual(matrix.include.map(job => job.name), ['checks']);
 });
 
 test('where the tests near a change can not be told, a draft runs everything, and says why', () => {

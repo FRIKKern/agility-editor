@@ -36,7 +36,7 @@ export const blocks = () => /** @type {any[]} */ ([{ id: 'h1', type: 'heading', 
 export async function author(port, at, start = {}) {
   const { blocks: list = blocks(), fields = [], values, width = 1440, agent, broken } = start;
   const content = { section: sectionOf(list), fields, ...(values && { values }) };
-  const server = await (at === 'page' ? ownPage(content, agent) : appPage(content));
+  const server = await (at === 'page' ? ownPage(content, agent, !!broken) : appPage(content));
   if (broken) server.broken(broken);
   const tab = await openTab(port).catch(async (error) => { await server.close(); throw error; });
   const { send, evaluate } = tab, keys = keyboard(tab);
@@ -58,6 +58,8 @@ export async function author(port, at, start = {}) {
   try {
     await follow();
     await resize(width);
+    // The cases share a browser, and this server may have the port of one before it, whose scripts Chrome still keeps.
+    await send('Network.clearBrowserCache');
     await send('Page.navigate', { url: server.url });
     await ready();
   } catch (error) { await close(); throw error; }

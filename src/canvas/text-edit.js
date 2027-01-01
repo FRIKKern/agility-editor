@@ -3,9 +3,11 @@
 
 import { deepActiveElement } from './canvas-focus.js';
 import { cannotBeEmpty } from './cannot-be-empty.js';
-import { cleanText, linesNow, linesOf, paragraphsIn, splitsLine } from './clean-text.js';
+import {
+  cleanText, joinsWith, linesNow, linesOf, paragraphsIn, splitPlace, splitsLine,
+} from './clean-text.js';
 import { COMPOSING, markComposing } from './composing.js';
-import { endsBy, endText } from './end-text.js';
+import { endsBy, endText, stepBy } from './end-text.js';
 import { sayRefused } from './hands.js';
 import { staysOpen } from './kept-text.js';
 import { goesOnIn, lateLetters, sentAs, takeUp } from './late-letters.js';
@@ -69,8 +71,9 @@ export function editText(node, edit, draft, more) {
   };
   const cancelDraft = () => { close(true); edit.resume?.(); };
   /** `sent`: the paragraphs it is, more than one when it is split. `caret`: where in the last one.
-   * @param {boolean} refocus @param {boolean | 'under'} [advance] @param {string[]} [sent] @param {number} [caret] */
-  const end = async (refocus, advance = false, sent = undefined, caret = 0) => {
+   * @param {boolean} [refocus] @param {import('./text-edit-types.js').Advance} [advance] @param {string[]} [sent]
+   * @param {number} [caret] */
+  const end = async (refocus = false, advance = false, sent = undefined, caret = 0) => {
     if (!open) return;
     // Drawn away after a no: it is put back, and sent from there if it is to be.
     if (!box.isConnected && stay.back()) {
@@ -81,10 +84,11 @@ export function editText(node, edit, draft, more) {
       if (!open) return;
     }
     // The exact input first: the host can replace the canvas even before returning.
+    const join = advance === 'above' || advance === 'below';
     const pieces = sent ?? paragraphsIn(box.value, edit.lines, !!advance);
     // Letters that come before the answer go in where the caret is.
     if (!sent && pieces.length > 1) caret = box.selectionStart - pieces.slice(0, -1).join('\n').length - 1;
-    const raw = box.value, value = cleanText(pieces[0], multiline);
+    const raw = box.value, value = join ? raw : cleanText(pieces[0], multiline);
     const below = pieces.slice(1).map((piece) => cleanText(piece, true)), tail = below.some(Boolean) ? below : [];
     /** @type {[number, number] | undefined} */ let place;
     let words = raw, lines = !multiline && pieces.length > 1 && !pieces[0].includes('\n')
@@ -93,14 +97,14 @@ export function editText(node, edit, draft, more) {
     /** @type {Late | null} */ let next = null;
     open = false; // a commit renders, and the render's blur must not end the box a second time
     // A repaint's blur or a visit never deletes a block: only a paragraph the author has emptied goes.
-    const remove = !value && edit.empty && (advance
+    const remove = !join && !value && edit.empty && (advance
       || (!refocus && box.isConnected && edit.empty === 'commit' && !!cleanText(edit.words, multiline)));
-    let why = value || edit.field === 'caption' || edit.sample || remove
+    let why = join || value || edit.field === 'caption' || edit.sample || remove
       ? edit.commit(value, advance, tail, refocus) : '';
     if (typeof why !== 'string') {
       asked = true;
       edit.refused = undefined;
-      late = lateLetters(box, { pieces, advance: !!advance, caret, multiline,
+      late = lateLetters(box, { pieces, advance: !!advance && !join, caret, multiline,
         goesOn: !!(edit.paragraph || edit.title), held: edit.held });
       why = await why;
       if (why) ({ words, place, lines } = late.refused());
@@ -121,28 +125,27 @@ export function editText(node, edit, draft, more) {
       }
       if (retry) {
         if ((!open || draft !== undefined) && stay.takesCaret(retry)) retry.focus({ preventScroll: true });
-        sayRefused(retry, edit, value, words, why);
+        sayRefused(retry, edit, value, words, why, advance);
         return;
       }
       say(`${label} not saved: ${why}. Dropped: ${cleanText(words, multiline)}`);
       edit.shut?.(cleanText(words, multiline));
     }
-    else sentAs(box, pieces, edit.ids);
+    else sentAs(box, pieces, edit.ids, edit.front, canvas, edit.continuation);
     if (!why) edit.over?.();
     close(refocus && !advance && !next);
     if (next && !edit.goOn?.(next)) edit.lost(next);
   };
   const finish = (/** @type {Parameters<typeof end>} */ ...how) => { ending = end(...how); return ending; };
   edit.late = () => !!late?.touched();
-  edit.send = () => finish(false);
+  edit.send = finish;
   box.addEventListener('keydown', (ev) => {
     if (late) { late.key(ev); return; }
     if (ev.isComposing || ev.keyCode === 229 || !open) return; // 229: still composing (Safari)
     // The fresh box has no native undo yet. After typing, the browser has.
-    const letter = ev.key.toLowerCase(), again = letter === 'y' && ev.ctrlKey && !ev.shiftKey;
-    if (!typed && box.value === edit.words && (ev.metaKey || ev.ctrlKey) && !ev.altKey
-      && (letter === 'z' || again)) {
-      if (ev.repeat || edit.step(ev.shiftKey || again ? 'redo' : 'undo')) ev.preventDefault();
+    const step = !typed && box.value === edit.words && stepBy(ev);
+    if (step) {
+      if (ev.repeat || edit.step(step)) ev.preventDefault();
       return;
     }
     if (ev.key === 'Escape') {
@@ -159,19 +162,19 @@ export function editText(node, edit, draft, more) {
       else finish(true, true);
       return;
     }
+    const side = edit.joins && joinsWith(ev, edit.lines, box);
+    if (side) {
+      ev.preventDefault();
+      if (edit.joins?.(side, box.value)) finish(true, side);
+      return;
+    }
     if (ev.key !== 'Enter' || ev.altKey) return;
     if (ev.repeat) { ev.preventDefault(); return; }
     const advance = !ev.metaKey && !ev.ctrlKey && !ev.shiftKey;
     if (advance && splitsLine(edit.lines, box)) return;
-    const { selectionStart: at, selectionEnd, value } = box;
-    let split = 0;
-    if (multiline && !ev.metaKey && !ev.ctrlKey) {
-      if (!edit.paragraph || ev.shiftKey || at !== selectionEnd) return;
-      if (at < value.length && (edit.empty !== 'commit' || value.trim())) {
-        if (!value.slice(0, at).trim() || !value.slice(at).trim()) return;
-        split = at;
-      }
-    }
+    const { selectionEnd, value } = box;
+    const split = multiline && !ev.metaKey && !ev.ctrlKey ? splitPlace(ev, edit, box) : 0;
+    if (split < 0) return;
     ev.preventDefault();
     // An empty first text has nothing to split. An empty title goes on to it.
     if (edit.sample && multiline && advance && !value.trim()) return;
@@ -228,7 +231,7 @@ export function editText(node, edit, draft, more) {
   const last = edit.atStart && !starter && draft === undefined ? 0 : box.value.length;
   box.setSelectionRange(starter && draft === undefined ? 0 : last, last);
   if (more) {
-    if (more.box) goesOnIn(more.box, more.base ?? 0, box);
+    if (more.box) goesOnIn(more.box, more.base ?? 0, box, more.front);
     const same = cleanText(more.was, multiline) === cleanText(box.value, multiline);
     const { pieces, caret } = takeUp(box, more, same), on = !more.left && !more.done;
     // Enter in a title that waited went on from its end.

@@ -79,7 +79,7 @@ export function backToText(canvas, ctrl, open, side, own) {
     if (!box.isConnected || 'asks' in box.dataset) return;
     const { selected } = ctrl, at = deepActiveElement(canvas), left = at !== box;
     /** @type {any} */ (editor).refreshValues();
-    goBack(canvas, ctrl, open, from);
+    goBack(canvas, ctrl, open, from, side);
     // Left, but not finished before the button is up again: the letter is taken over, and the author stays where they
     // went.
     const next = left && textIn(canvas);
@@ -92,7 +92,7 @@ export function backToText(canvas, ctrl, open, side, own) {
   const back = (taken = false) => {
     owed = taken && box?.isConnected && box.hasAttribute(COMPOSING);
     done();
-    if (!owed && (taken || box)) goBack(canvas, ctrl, open, from);
+    if (!owed && (taken || box)) goBack(canvas, ctrl, open, from, taken && side);
   };
   /** The step is through, or was refused. A text that is finished first has an answer of its own: if that is a no, the
    * text is still open with its words, and no step is taken. */
@@ -117,7 +117,7 @@ export function backToText(canvas, ctrl, open, side, own) {
 
 /** The text that is certain, and the place in it. @param {Page} now @param {string | undefined} landed the block the
  * step chose @param {Place} from
- * @returns {{ id: string, place: number, mode?: 'draft' }[]} the first that opens counts */
+ * @returns {{ id: string, place: number, mode?: 'draft', from?: number }[]} the first that opens counts */
 function places(now, landed, { id, draft, text, at, page, added }) {
   const was = (/** @type {string} */ other) => wordsOf(blockOf(page, other));
   const own = wordsOf(blockOf(now, id)), below = blockOf(now, id)?.type === 'paragraph';
@@ -170,8 +170,8 @@ function stayAt(canvas, ctrl, text, at, selected) {
 export const putBack = (box) => byPage.has(box);
 
 /** @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {Open} open
- * @param {Place | { pageNo: number, added?: string }} from */
-function goBack(canvas, ctrl, open, from) {
+ * @param {Place | { pageNo: number, added?: string }} from @param {'undo' | 'redo' | '' | false} side the step taken */
+function goBack(canvas, ctrl, open, from, side) {
   if (from.pageNo !== ctrl.history().page || textIn(canvas) || !canFocusCanvas(canvas)) return;
   const now = ctrl.rawSection, landed = ctrl.selected.length === 1 ? ctrl.selected[0] : undefined;
   const openIn = (/** @type {string} */ target, /** @type {'draft' | undefined} */ mode) => {
@@ -203,11 +203,13 @@ function goBack(canvas, ctrl, open, from) {
     next.dispatchEvent(new Event('input', { bubbles: true }));
     return;
   }
-  for (const { id: target, place, mode } of places(now, landed, from)) {
+  const kept = side && ctrl.history().caretAfter(side) || [];
+  for (const { id: target, place, mode, from: start } of [kept, places(now, landed, from)].flat()) {
     const next = openIn(target, mode);
     if (!next) continue;
     // Sample words are marked, for the next letter to replace.
-    if (next.selectionStart === next.selectionEnd) putCaret(next, place);
+    if (start !== undefined) next.setSelectionRange(start, place);
+    else if (next.selectionStart === next.selectionEnd) putCaret(next, place);
     return;
   }
   noText(canvas);

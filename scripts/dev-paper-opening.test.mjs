@@ -1,8 +1,11 @@
 // In Chrome: a page that never opens is still found, and the red line says which step it stood on. In the Paper app the
 // author is told when a file of the editor's is lost or stops, instead of reading "Opening…" for ever.
-import { match, ok, rejects } from 'node:assert/strict';
+import { equal, match, ok, rejects } from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { test } from 'node:test';
+import { openTab } from '../src/element/chrome-harness.mjs';
 import { freePort } from '../test-support/chrome-env.mjs';
+import { until } from '../test-support/dev-editor-tab.mjs';
 import { author } from '../test-support/text-owner-author.mjs';
 import { findChrome, startTestChrome } from './lib/chrome.mjs';
 
@@ -33,4 +36,31 @@ test('a page that never opens is found, with the step it stood on', { skip: !fin
         match(error.message, red, name);
         return true;
       }, name)));
+  });
+
+// Cases one after another share a browser. The next one's server may get the port of one before it, and was then given
+// the scripts that Chrome kept from there: the app ran the page's.
+test('a case starts with no file that Chrome kept from the one before', { skip: !findChrome(), timeout: 120000 },
+  async (t) => {
+    const port = await freePort();
+    let asked = 0;
+    const server = createServer((req, res) => {
+      if (req.url === '/kept.js') asked++;
+      res.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'max-age=3600' }).end('1;');
+    });
+    await new Promise((done) => server.listen(0, '127.0.0.1', () => done(undefined)));
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    ok(await startTestChrome(t, port));
+    const { send, evaluate } = await openTab(port);
+    const url = `http://127.0.0.1:${/** @type {any} */ (server.address()).port}/`;
+    await send('Page.navigate', { url });
+    await until(() => evaluate(`document.readyState === 'complete' && location.href === '${url}'`), url);
+    const ask = () => evaluate(`fetch('/kept.js').then((res) => res.text())`);
+    await ask();
+    await ask();
+    equal(asked, 1, 'Chrome keeps it');
+    const a = await author(port, 'app');
+    await a.close();
+    await ask();
+    equal(asked, 2, 'and a new case empties that');
   });

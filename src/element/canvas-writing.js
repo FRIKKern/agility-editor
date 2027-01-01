@@ -9,7 +9,7 @@ import { showEditHint } from './edit-hint.js';
 import { sayKey, sayReplaced } from './key-note.js';
 import { emptyText, inlineOf, noText } from './open-samples.js';
 import { BUSY, LOCKED, meetOthers, UNSAVED, whyShut, wordsIn } from './others-words.js';
-import { textSteps } from './text-steps.js';
+import { joiner, textSteps } from './text-steps.js';
 
 export { backToText } from './back-to-text.js';
 export { drawSamples, openSamples } from './open-samples.js';
@@ -91,13 +91,14 @@ export function canvasWriter(canvas, ctrl, say, wait) {
         canvas.focus({ preventScroll: true });
       }
     };
-    /** @param {string} value @param {boolean | 'under'} [advance] whether Enter goes on; 'under': from the end of
-     *   the words, so to a text right under them @param {string[]} [tail]
+    const joins = joiner(canvas, ctrl, () => ({ id, field, words: edit.words, multiline, continuation }));
+    /** @param {string} value @param {import('../canvas/text-edit-types.js').Advance} [advance] @param {string[]} [tail]
      * @returns {string | Promise<string>} */
     const commit = (value, advance = false, tail = []) => {
       goesOn(id, 'end');
-      const remove = !value && removable;
-      if (!value && !remove && !sample && field !== 'caption') return '';
+      const side = typeof advance === 'string' && advance !== 'under' && advance;
+      const remove = !side && !value && removable;
+      if (!value && !side && !remove && !sample && field !== 'caption') return '';
       const changed = value !== cleanText(edit.words, multiline);
       if (!changed && !advance && !remove && !tail.length) return '';
       if (page !== ctrl.history().page) return 'the document was replaced';
@@ -109,6 +110,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       }
       if (ctrl.isReadOnly()) return LOCKED;
       if (ctrl.busy()) return BUSY;
+      if (side) return joins.join(side, value, edit, { goesOn: (to) => goesOn(to, 'end'), current, notDrawn,
+        open: (node) => open(node, '', 'end', true) }, tail);
       if (remove) {
         // Letters written meanwhile have no text to go on in, and are named. So is each one after them.
         edit.goOn = () => {
@@ -185,7 +188,7 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       type: continuation ? 'paragraph' : block.type, field: inlineField, multiline, paragraph, title: leads,
       continuation, label, words, starter, say, commit, wait,
       current, empty, resume, atStart: mode === 'start', reveal: undoable,
-      step: side => /** @type {any} */ (canvas).step(side),
+      ...(inlineField ? {} : joins), step: side => /** @type {any} */ (canvas).step(side),
       sample, back: above ? () => { if (ctrl.focusBlock(above)) resume(above); } : undefined,
       // On a page nobody has written on, one thing is said, and only of the title.
       hint: (box) => quiet ? undefined : showEditHint(canvas, box, multiline, paragraph,

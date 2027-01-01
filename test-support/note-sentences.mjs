@@ -1,6 +1,6 @@
 // Every sentence the note can say, with the fewer words it has for little room, taken from the code that says it.
-// `keeps`: what must be on the screen however little room there is. All of them fit in the room the bar keeps free, so
-// the page stays still. What canvas-input.js and canvas-writing.js give the canvas alert (`say`) is only read out.
+// `keeps`: what must be on the screen however little room there is. All of them fit in the bar, so the page stays
+// still. What canvas-input.js and canvas-writing.js give the canvas alert (`say`) is only read out.
 import { movedShown, otherPage, partPlace, partStuck } from '../src/canvas/article-said.js';
 import { stepArticle } from '../src/canvas/article-flow.js';
 import { kindIssue } from '../src/chrome/image-file.js';
@@ -31,7 +31,7 @@ export const PLACES = { 'article-keys.js': 9, 'lift-rules.js': 5, 'choose-blocks
   'controller.js': 1, 'key-note.js': 6, 'picture-drop.js': 11, 'picture-new.js': 4, 'palette-say.js': 1,
   'bp-agility.js': 1, 'one-click.js': 1, 'kept-letters.js': 2, 'clicks-left.js': 4, 'others-words.js': 8,
   'say-letters.js': 1, 'not-saved.js': 2, 'host-local.js': 2, 'locked-said.js': 1,
-  'late-answer.js': 1 };
+  'late-answer.js': 1, 'join-texts.js': 2 };
 
 /** @typedef {import('../src/chrome/said-fit.js').Fewer} Fewer
  * @typedef {{ text: string, how?: Fewer, keeps: RegExp }} Said */
