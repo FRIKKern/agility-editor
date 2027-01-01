@@ -180,7 +180,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
     },
     onReplace: (patch, on) => fieldsOver(editor, patch, on),
     imageIssue: ({ id, set }) => {
-      const section = editor.section;
+      const { section } = editor;
       if (!section) return '';
       const blocks = section.blocks.map((block) => block.id === id ? { ...block, ...set } : block);
       const payload = draftPayload({ ...section, blocks }, editor.fields, getDraft()?.rev, undefined, editor.values);
@@ -188,7 +188,7 @@ export function mountBlockInspector({ doc, editor, inspector: aside, getDraft })
       return /^data:/i.test(String(set.src)) ? DRAFT_IMAGE_TOO_LARGE : DRAFT_SIZE_HELP;
     },
     onShowBinding: () => focusBinding(doc),
-    linkPage: () => ({ sectionId: editor.section?.id, blocks: editor.section?.blocks ?? [] }),
+    linkPage: () => ({ sectionId: editor.section?.id, blocks: editor.section?.blocks ?? [], getDraft }),
   });
   const { panel } = inspector;
   // The heading names the region once.
