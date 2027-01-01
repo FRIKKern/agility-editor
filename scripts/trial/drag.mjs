@@ -1,12 +1,20 @@
 // The trial of a drag from the open text out over the drawn paragraphs, in Chrome, Firefox and Safari with the mouse of
 // WebDriver. Ends red if a case fails, or a browser did not run. Pictures and numbers: drag-trial-out/.
 //   node scripts/trial/drag.mjs [Chrome|Firefox|Safari]...
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolveAsset } from '../lib/barkui-serve.mjs';
-import { startDevServer } from '../dev.mjs';
 import { CASES, drag, FRAMED, ON, OUT, plain } from './cases.mjs';
 import { PHOTO } from './page.mjs';
 import { BROWSERS, startBrowser } from './webdriver.mjs';
+
+// The dev server needs the locked packages. In CI they are installed here, as the repository's own run does it.
+if (process.env.CI && !existsSync('node_modules')) {
+  const done = spawnSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], { stdio: 'inherit' });
+  if (done.status !== 0) throw new Error(`npm ci ended with ${done.status ?? done.error?.message}`);
+}
+const { startDevServer } = await import('../dev.mjs');
 
 /** @typedef {import('./cases.mjs').Browser} Browser */
 
