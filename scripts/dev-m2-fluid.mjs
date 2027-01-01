@@ -44,8 +44,8 @@ function shiftEmptyBox(assets, pathname) {
   return { ...asset, body };
 }
 
-// Browsers that measure at once, each with a server of its own, as a server has one draft. With one browser this was the
-// longest job in CI.
+// Browsers that measure at once, each with a server of its own, as a server has one draft. With one browser this was
+// the longest job in CI.
 const AT_ONCE = 3;
 
 test('every pinned Fluid section imports and matches /live within 1px', { timeout: 810000 }, async (context) => {
