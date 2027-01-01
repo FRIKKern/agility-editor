@@ -1,13 +1,14 @@
 // The editor's files as one, for the tests in CI. The dev page asks for some 750 files, one by one, and that is most
 // of what it costs Chrome to open it. Here its scripts are put together in the order the page runs them, with nothing
 // taken out. Each file's own address gives its names from the one, so a test that imports a file in the page gets the
-// one the page runs, not a second copy. A file the page asks for only when it needs it, as a panel, is left as it is.
+// one the page runs, not a second copy. A file the page asks for only when it needs it is left as it is.
 import { writeFileSync } from 'node:fs';
 import { posix } from 'node:path';
 import { loadBarkuiAssets, PARTS, resolveAsset } from './barkui-serve.mjs';
 
 const ONE = '/one-file.js';
-/** Set before the address of a file the page asks for later: one it has already may be asked for so too. */
+/** Set before the address of a file the page asks for later: one it has already may be asked for so too. Taken out
+ * again only where it is asked for: the editor's own code has `later:` in it. */
 const LATER = 'later:';
 const ENTRIES = ['/barkui/boot.js', '/src/element/standalone.js'];
 
@@ -47,8 +48,10 @@ export async function oneFile(assets) {
         moduleParsed({ id, exports }) { if (id !== ONE) names.set(id, exports ?? []); },
       }],
     });
-    try { return (await bundle.generate({ format: 'es' })).output[0].code.replaceAll(LATER, ''); }
-    finally { await bundle.close(); }
+    try {
+      const { output: [{ code }] } = await bundle.generate({ format: 'es' });
+      return code.replaceAll(`import('${LATER}`, "import('");
+    } finally { await bundle.close(); }
   };
   const run = ENTRIES.map((url) => `import ${JSON.stringify(url)};`).join('\n');
   await build(run);
