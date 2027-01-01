@@ -98,3 +98,66 @@ test('an app that locks the page too keeps the buttons off when the contract is 
   ok(!editor.readOnly);
   deepEqual(off(), ON);
 });
+
+const RESET = 'Reset to derived layout', PIN = 'Pin frame';
+const number = (host, name) => host.querySelector(`[data-slot=agility-place-inspector] input[name=${name}]`);
+
+for (const back of BACK) {
+  test(`Layout works after ${back ?? 'removing the contract'} without choosing the block again`, async (t) => {
+    const { host, editor, button, contract } = await paragraph(t);
+    editor.frame = 'compact';
+    await quiet();
+    button('Layout').click();
+    const action = back === null ? PIN : RESET;
+    if (action === PIN) button(RESET).click();
+    editor.select([]);
+    await contract('9.9');
+    ok(button('Layout').closest('[hidden]'));
+    editor.focusBlock('h1');
+    await quiet();
+    if (button('Layout').getAttribute('aria-expanded') !== 'true') button('Layout').click();
+    const off = () => ['row', 'col', 'rowSpan', 'colSpan'].map(name => number(host, name).readOnly);
+    deepEqual(off(), OFF);
+    equal(button(action).closest('[hidden]'), null);
+    equal(button(action).hasAttribute('data-disabled'), true);
+    const before = editor.section;
+    button(action).click();
+    deepEqual(editor.section, before);
+    editor.accept = () => ({ rev: '5', field_revs: {} });
+    await contract(back);
+    deepEqual(editor.selected, ['h1']);
+    deepEqual([...off(), button(action).hasAttribute('data-disabled')], [...ON, false]);
+    button(action).click();
+    await quiet();
+    equal(!!editor.section.layout.frames.compact.pin, action === PIN);
+  });
+}
+
+test('a number typed before the contract changes stays until Apply layout', async (t) => {
+  const { host, editor, button, contract } = await paragraph(t);
+  editor.frame = 'compact';
+  await quiet();
+  button('Layout').click();
+  const span = number(host, 'colSpan');
+  span.focus();
+  span.value = '6';
+  span.dispatchEvent(new view.Event('input', { bubbles: true }));
+  await contract('9.9');
+  deepEqual([span.value, span.readOnly, button('Apply layout').hasAttribute('data-disabled')], ['6', true, true]);
+  await contract('0.1');
+  ok(editor.apply({ op: 'patch-block', id: 'h1', set: { text: 'Clouds' } }, 'Change text'));
+  await quiet();
+  deepEqual([span.value, span.readOnly, doc.activeElement === span], ['6', false, true]);
+  deepEqual(editor.section.layout.frames.compact.places.p1.area, [3, 1, 6, 9]);
+  button('Apply layout').click();
+  await quiet();
+  deepEqual(editor.section.layout.frames.compact.places.p1.area, [3, 1, 6, 7]);
+});
+
+test('a new field begun for the chosen block keeps its name when the contract comes back', async (t) => {
+  const { contract, type } = await paragraph(t);
+  const stands = type('Field name');
+  await contract('9.9');
+  await contract('0.2');
+  stands();
+});

@@ -78,7 +78,7 @@ async function page(t, contract = '0.1') {
   await it.press(PIN);
   assert.equal(it.pinned(), true);
   editor.contract = contract;
-  // Another contract counts as another page, and what is typed goes with the old one: the panel hears of it first.
+  // Choose the block afresh under the contract that will answer the steps.
   await it.choose('p2');
   await it.choose('p1');
   editor.accept = () => new Promise((yes, refuse) => {

@@ -107,7 +107,7 @@ export class BpAgility extends ReflectedAttrs {
   attributeChangedCallback(name, old, now) {
     if (old === now || (name === 'contract' && (old ?? '0.1') === this.contract)) return;
     let rerender = name === 'frame';
-    if (['doc-id', 'dataset', 'contract'].includes(name)) rerender = this.#ctrl.rebind();
+    if (['doc-id', 'dataset', 'contract'].includes(name)) rerender = this.#ctrl.rebind(name);
     else if (rerender || (name === 'readonly' && this.readOnly)) {
       if (rerender) this.#ctrl.finishKeyRun();
       else rerender = this.#ctrl.cancelKeyRun();

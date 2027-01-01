@@ -160,13 +160,13 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
     return false;
   });
   publishNumbers(editor, getDraft, place, finish, (words) => told.gone(words, held));
-  let shown = '', era = told.page();
+  let shown = '', era = told.load();
   /** Numbers that are typed belong to their block in the view they were typed in: they stay there whoever moves it, and
    * when either is left they go in, or are named. Nothing typed for a page that is replaced may touch the new one. */
   const sync = () => {
-    const [id, other] = editor.selected, now = `${id} ${other} ${editor.frame}`, replaced = era !== told.page();
+    const [id, other] = editor.selected, now = `${id} ${other} ${editor.frame}`, replaced = era !== told.load();
     if (replaced) {
-      era = told.page();
+      era = told.load();
       place.discard();
     }
     const find = (/** @type {string | undefined} */ which) =>
@@ -211,7 +211,7 @@ export function mountPlaceFields(doc, editor, panel, readOnly, create = createPl
   editor.addEventListener('bp-agility:select', sync);
   editor.addEventListener('bp-agility:ops', sync);
   const Observer = doc.defaultView?.MutationObserver;
-  const attributeFilter = ['frame', 'readonly', 'draft-saving'];
+  const attributeFilter = ['frame', 'readonly', 'draft-saving', 'contract'];
   if (Observer) new Observer(sync).observe(editor, { attributes: true, attributeFilter });
   sync();
   return Object.assign(sync, {

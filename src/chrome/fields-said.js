@@ -113,9 +113,11 @@ function make(editor) {
     if (over() || waits || (history && gone.size)) show();
     waits = '';
   });
+  const history = () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.();
   return {
-    /** Which page is open: a new number only when it is replaced. What belonged to the old one never touches it. */
-    page: () => (/** @type {any} */ (editor))[STANDALONE_HISTORY]?.().page,
+    /** Pending steps belong to one contract. Unapplied numbers and new fields stay with the document. */
+    page: () => history()?.page,
+    load: () => history()?.load,
     step: () => stepping,
     /** Words that aren't in the page or a field any more. @param {string | (() => string)} words or what says them for
      * as long as it is true @param {unknown} [what] they were in */

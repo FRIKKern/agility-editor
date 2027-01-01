@@ -93,7 +93,7 @@ export function mountBindingPanel(editor, parent, {
   /** What changed the page. An app can answer an Undo later (`accept`), and then only its event tells. The editor tells
    * which block is chosen before that: null until it does. @type {string | null} */
   let cause = '';
-  const kept = keptFields(doc, { ...said, step: () => said.step() || cause }, (id) => {
+  const kept = keptFields(doc, { ...said, page: said.load, step: () => said.step() || cause }, (id) => {
     const block = selectedBlock({ section: editor.section, selected: [id], values: editor.values }, fields);
     return block && { ...block, stored: JSON.stringify(flow.target(id)) };
   });

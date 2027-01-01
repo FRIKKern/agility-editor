@@ -16,7 +16,7 @@ import { stepLabel } from './step-label.js';
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
   /** @type {string[]} */ let selected = [];
-  let rev = editorRev(), epoch = 0, page = 0, selGen = 0;
+  let rev = editorRev(), epoch = 0, page = 0, load = 0, selGen = 0;
   const choice = choiceTeller(host, () => selGen);
   const request = createSubmission(host, () => epoch, choice.emit, failed => input.settled(failed));
   const { busy, settle, submit, error } = request;
@@ -38,7 +38,7 @@ export function createController(host) {
   });
 
   function reset() {
-    epoch += 1; page += 1; selGen += 1;
+    epoch++; page++; load++; selGen++;
     choice.reset(); proof.clear();
     history = editorHistory(request);
     keys = createKeyboardLift(host);
@@ -174,7 +174,7 @@ export function createController(host) {
     }, input.clear);
   }
 
-  // On the server already. A new epoch, the same page.
+  // Remote edit, same page.
   function receive({ prevRev, rev: next, actor, patch }) {
     if (!request.local() || locked() || !section || rev !== prevRev) return false;
     stop();
@@ -183,7 +183,7 @@ export function createController(host) {
     return syncView(++epoch, true);
   }
 
-  /** `over`: after a save or a publish (host-local.js, `turn`). Held keys go on.
+  /** `over`: save or publish. Held keys go on.
    * @param {unknown} v @param {() => void} [over] */
   function setRev(v, over) {
     const next = editorRev(v);
@@ -206,7 +206,7 @@ export function createController(host) {
     },
     get section() { return structuredClone(section); },
     get rawSection() { return section; },
-    history: () => ({ ...history, receive, epoch, page, setRev, request, moving: request.moving || run.label }),
+    history: () => ({ ...history, receive, epoch, page, load, setRev, request, moving: request.moving || run.label }),
     pointerContext(/** @type {string} */ id) {
       if (!section || !selected.includes(id) || locked() || keys.lifted()) return null;
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
@@ -242,8 +242,9 @@ export function createController(host) {
       if (section) setSelection(toggleSelection(section, selected, id));
     },
     cancelLift, dropLift, drag: input.drag,
-    rebind() {
-      epoch += 1; page += 1; proof.clear(); request.clear(true); input.clear();
+    rebind(name = '') {
+      if (name !== 'contract') load++;
+      epoch++; page++; proof.clear(); request.clear(true); input.clear();
       return stop();
     },
     setSection(/** @type {unknown} */ value) {
