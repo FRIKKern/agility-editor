@@ -68,14 +68,16 @@ function projected(data, c) {
     }
     let output = block;
     if (depth && (block.type || own.data.binding)) {
-      if (!block.type) put(block, 'type', slot === 'title' ? 'heading' : slot === 'media' ? 'figure'
-        : slot === 'action' ? 'action' : 'paragraph');
+      if (!block.type) put(block, 'type', slot === 'title' ? 'text' : slot === 'media' ? 'figure'
+        : slot === 'action' ? 'action' : data.type === 'table' ? 'text' : 'paragraph');
       if (own.data.binding) put(block, 'binding', own.data.binding);
       const shown = liveReaderBlock(block, undefined);
       if (!shown) return;
       if (own.data.binding) {
         output = copy(c.read(shown).data);
         delete output.binding;
+        // The field's words take the place of a stored list, also where its items are read.
+        if (data.type === 'table' && output.type === 'list') put(output, 'items', [output.text ?? output.content]);
       }
     }
     apply(set, seen, [value, output]);
@@ -106,37 +108,29 @@ function pictures(root, value, c) {
   return label;
 }
 
-/** Keep inline runs together. Only a bare cell of strings, none with a space at an end, is a plain list.
+/** Keep inline runs together. Blocks stand apart, and a list's items take its markers.
  * @param {unknown} value @param {Ctx} c @param {boolean} [cell] */
 function lineWords(value, c, cell = false) {
-  const own = c.read(value), data = own.data;
+  const data = c.read(value).data;
   const blocks = c.read(data.blocks).kind === 2;
   const source = blocks ? data.blocks : data.heading ?? data.text ?? data.content
     ?? data.inline ?? data.runs ?? data.children ?? value;
   if (typeof source === 'string') return words(source);
   const items = many(source, c), parts = [];
-  let plain = cell && own.kind === 2 && items.length > 1;
-  for (let i = 0; plain && i < items.length; i++) plain = typeof items[i] === 'string' && !/^\s|\s$/.test(items[i]);
-  let text = '';
   for (let i = 0; i < items.length; i++) {
     const item = items[i], d = c.read(item).data;
-    if (plain) {
-      const word = words(item);
-      if (word) text += (text ? ', ' : '') + word;
-      continue;
-    }
     const list = cell && d.type === 'list' && d.text == null && d.content == null && listOf(item);
     if (list) {
       const lines = listLines(list);
-      let marked = '';
+      let marked = words(item);
       for (let j = 0; j < lines.length; j++) marked += ' ' + lines[j].marker + ' ' + lines[j].text;
-      if (marked) put(parts, parts.length, marked + ' ');
+      if (marked) put(parts, parts.length, ' ' + marked + ' ');
     } else {
       const separate = blocks || d.type === 'paragraph' || d.type === 'heading';
       put(parts, parts.length, separate ? [' ', item, ' '] : item);
     }
   }
-  return plain ? text : words(parts);
+  return words(parts);
 }
 
 /** Adjacent text runs share a line. Each intervening block keeps its own place and renderer.

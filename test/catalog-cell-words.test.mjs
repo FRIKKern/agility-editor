@@ -28,7 +28,7 @@ function both(t, block) {
 }
 
 const allergens = ['Milk', 'Soy'];
-const fromField = (block, fallback) => ({ ...block, binding: { field: 'food', mode: 'text', fallback } });
+const fromField = (block, fallback) => ({ ...block, binding: { field: 'food', mode: 'text', ...(fallback && { fallback }) } });
 const priced = [{ text: 'Pre' }, fromField({ text: 'Old' }, 'paid'), { text: '!' }];
 for (const [name, cell, expected] of [
   ['pieces of one sentence', ['Book ', 'a seat'], 'Book a seat'],
