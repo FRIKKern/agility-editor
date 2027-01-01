@@ -55,3 +55,43 @@ test('when the only block is omitted, the section title can supply the heading',
   ok(renderLive(page, 'wide', '').includes('>Train times</h1>'));
   deepEqual(readerProofNotes(page, [], false).headingWarnings, []);
 });
+
+const train = { id: 'times', type: 'heading', level: 1, heading: 'Train times' };
+function trip(block) {
+  const section = createM1Page();
+  section.blocks[0].binding = { field: 'title', fallback: 'Bus ride' };
+  section.blocks[1] = { ...block, id: 'p1' };
+  return { section, fields, values: { title: '' } };
+}
+
+for (const block of [
+  { type: 'columns', columns: [[train]] },
+  { type: 'card', slots: { body: [train] } },
+  { type: 'tabs', tabs: [{ label: 'Schedule', blocks: [train] }] },
+]) {
+  test(`a heading inside ${block.type} supplies the live h1`, () => {
+    const page = trip(block);
+    ok(renderLive(page, 'wide', '').includes('>Train times</h1>'));
+    deepEqual(readerProofNotes(page, [], false).headingWarnings, []);
+  });
+}
+
+test('a column that draws nothing leaves the section title as the live h1', () => {
+  const page = trip({ type: 'columns', columns: [[{ id: 'blank', type: 'paragraph', text: '' }]] });
+  page.section.blocks.length = 2;
+  for (const frame of Object.values(page.section.layout.frames)) {
+    const { h1, p1 } = frame.places;
+    frame.places = { h1, p1 };
+  }
+  page.section.title = 'Routes';
+  ok(renderLive(page, 'wide', '').includes('>Routes</h1>'));
+  deepEqual(readerProofNotes(page, [], false).headingWarnings, []);
+});
+
+test('a level two heading still leaves the main heading field to fill in', () => {
+  const page = trip({ ...train, level: 2 });
+  const html = renderLive(page, 'wide', '');
+  ok(html.includes('>Train times</h2>') && !html.includes('</h1>'));
+  const measured = [{ id: 'p1', kind: 'heading', level: 2 }];
+  deepEqual(readerProofNotes(page, measured, true).headingWarnings, advice);
+});
