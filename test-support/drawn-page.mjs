@@ -32,7 +32,13 @@ export function draw(win, canvas, { most = 40 } = {}) {
   const box = (/** @type {number} */ left, /** @type {number} */ top, /** @type {number} */ width,
     /** @type {number} */ height) => ({ left, top, width, height, right: left + width, bottom: top + height });
   win.Range.prototype.getClientRects = function rects() {
-    const text = this.startContainer, words = text.data, { startOffset: a, endOffset: b } = this;
+    const text = this.startContainer, { startOffset: a0, endOffset: b0 } = this;
+    // Words with marks stand in several texts, one after the other on the same lines.
+    let host = text.parentElement, before = 0;
+    while (/^(a|em|strong)$/.test(host.localName)) host = host.parentElement;
+    const parts = document.createTreeWalker(host, 4), words = host.textContent;
+    for (let at = parts.nextNode(); at && at !== text; at = parts.nextNode()) before += at.data.length;
+    const a = a0 + before, b = b0 + before;
     const top = bandOf(text.parentElement), rtl = RIGHT_TO_LEFT.test(words);
     return linesOf(words, most).flatMap(([from, to], n) => {
       // The space a line breaks at isn't drawn.
@@ -97,9 +103,9 @@ export function mouse(win, quiet, pointerType = 'mouse') {
   };
   const down = async (/** @type {any} */ at, /** @type {Place} */ place, more = {}) => {
     if (send(at, 'pointerdown', place, more) && at.isConnected) {
-      const on = at.closest('[tabindex], button:not([disabled]), textarea');
+      const on = at.closest('[tabindex], button:not([disabled]), textarea, [data-slot=agility-text]');
       on?.focus();
-      if (on?.localName === 'textarea') caret(on, place);
+      if (on?.matches('[data-slot=agility-text]')) caret(on, place);
     }
     await quiet();
   };
