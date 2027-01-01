@@ -22,7 +22,7 @@ export const NINE = [
   ['1', 'Backspace and Delete take nothing away', twice('Compact is pressed with an empty form'), { dead: true },
     /not emptied/],
   ['1', 'a text counts as unsaved once it is touched', twice('a text that is typed back to what it was'),
-    line('kept-text.js', '(box).value !== edit.words;', "(box).value !== edit.words || !('untouched' in box.dataset);"),
+    line('marked-words.js', 'text.value !== edit.words', "text.value !== edit.words || !('untouched' in box.dataset)"),
     /nothing to lose/],
   ['2', 'right: a save never makes the page read-only', page('Undo during a save takes the last step at once',
     'Undo in the bar can be pressed during a save', 'Undo during a save, then words in another paragraph',

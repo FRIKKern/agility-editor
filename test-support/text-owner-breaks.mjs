@@ -11,7 +11,8 @@ const APP = 'baseline = before;', BLUR_APP = line('sdk.js', APP, `${APP} documen
 const NO_UNDO = line('controller.js', 'undo: input.undo,', 'undo: () => false,');
 const NO_REDO = line('controller.js', 'redo: input.redo,', 'redo: () => false,');
 const SILENT = line('sdk.js', 'const unsaved = () =>', 'const unsaved = () => false &&');
-export const DROPPED = { files: [['text-edit.js', 'if (!focused()) finish(false);', 'if (!focused()) close(false);'],
+export const DROPPED = { files: [['text-edit.js', 'if (!focused() && !fromLine(box)) finish(false);',
+  'if (!focused() && !fromLine(box)) close(false);'],
   ['text-edit.js', 'if (!wait(held)) finish(false);', 'if (!wait(held)) close(false);']] };
 const EXTRA = line('text-edit.js', 'cleanText(pieces[0], multiline)',
   "cleanText(pieces[0], multiline) || (edit.continuation ? 'x' : '')");
@@ -98,7 +99,7 @@ export const BREAKS = [
   ...each(EXTRA, /the page/, ...twice('Enter twice and Escape during a save leave nothing behind')),
   ...each(HALF, /the page/,
     ...twice('Enter in the middle, and writing on in the second half while it is saved')),
-  ...each(line('text-edit.js', "if (ev.key === 'Escape') {", "if (ev.key === 'Home') return void ev.preventDefault();\n"
+  ...each(line('text-keys.js', "if (ev.key === 'Escape') {", "if (ev.key === 'Home') return void ev.preventDefault();\n"
     + "    if (ev.key === 'Escape') {"), /the page/, ...twice('Home during a save, and words in front')),
   ...each(ONE_COLUMN, /cut short/, ...twice('a move sideways by key with nothing to save'),
     'a move sideways by key is held while a save is answered, page'),

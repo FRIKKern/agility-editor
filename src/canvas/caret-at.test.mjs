@@ -52,9 +52,11 @@ test('a character of several code units is never split', (t) => {
   for (let x = 0; x <= size + 2; x += 0.25) equal([0, 1, 1 + size, 2 + size].includes(at(x)), true, `at ${x}`);
 });
 
-test('where the place can’t be told: no words, formatted words, a page that isn’t drawn', (t) => {
+test('formatted words have places too, and where one can’t be told: no words, a page that isn’t drawn', (t) => {
   equal(drawn(t, '<p></p>').at(1), undefined);
-  equal(drawn(t, '<p>Some <em>more</em></p>').at(1), undefined);
+  const { at } = drawn(t, '<p>Some <em>more</em></p>');
+  deepEqual([at(1), at(5), at(7)], [1, 5, 7]);
+  equal(drawn(t, '<p>Some <code>more</code></p>').at(1), undefined);
   const { host } = drawn(t, '<p>Some</p>');
   delete host.ownerDocument.defaultView['Range'].prototype.getClientRects;
   equal(letterAt(host, 1, 1), undefined);
