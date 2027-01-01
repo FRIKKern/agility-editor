@@ -111,6 +111,7 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
 // both for hints, binding actions and errors. Only the line changes this arrangement (panel-line-fields.js).
 const SETTINGS = new Set(['level', 'anchor', 'src', 'href', 'form-submit', 'list-start']);
 const TITLES = new Set(['heading', 'title', 'form-title', 'metricFigure']);
+const COLUMN = '15rem';
 
 /** @param {HTMLElement} field @param {boolean} [number] one of Layout's four numbers */
 export function fillField(field, number = false) {
@@ -128,6 +129,8 @@ export function fillField(field, number = false) {
   Object.assign(input.style, { inlineSize: '100%', minInlineSize: '0', paddingInline: '.5rem',
     fontSize: title ? '1.125rem' : row ? '.875rem' : '.9375rem' });
   if (title) input.style.fontWeight = '600';
+  // Keep the picture's fields in their group so the closed line can still take Alt text alone.
+  if (input.name === 'alt' || input.name === 'caption') field.style.flex = `1 1 ${COLUMN}`;
   if (!row) return;
   const width = number ? 'min(53%,5.25rem)' : 'min(38%,6.25rem)';
   Object.assign(field.style, { display: 'grid', alignItems: 'center', gridTemplateColumns: width + ' minmax(0,1fr)' });
@@ -138,7 +141,7 @@ export function fillField(field, number = false) {
 }
 
 /** As many columns as there is room for: a list's items and a form's fields. */
-export const COLUMNS = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))';
+export const COLUMNS = `display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,${COLUMN}),1fr))`;
 const GAP = 'gap:var(--agility-gap-s, calc(var(--ui-spacing)*2))';
 
 /** @param {Document} doc @param {string} kind */

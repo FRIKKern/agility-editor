@@ -18,7 +18,8 @@ export function namePanel(editor, panel) {
   }
   const place = /** @type {HTMLElement} */ (panel.querySelector('[data-slot=agility-place-inspector]'));
   if (place) {
-    Object.assign(place.style, { display: 'flex', flexWrap: 'wrap', gap: '.5rem', width: '100%' });
+    Object.assign(place.style, { display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start',
+      gap: '.5rem', width: '100%' });
     const status = /** @type {HTMLElement} */ (place.querySelector('[data-slot=agility-place-status]'));
     Object.assign(status.style, { flexBasis: '100%', margin: '0', fontSize: '.8125rem',
       color: 'var(--bark-inverse-muted-pressed, var(--ui-foreground))' });

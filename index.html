@@ -90,8 +90,8 @@
       & [data-slot=agility-place-tools] [aria-expanded] { justify-content: space-between; }
       & :is(input,textarea) {
         background: var(--ui-background);
-        &:focus { background: var(--bark-highlight); outline: 2px solid var(--ui-ring-border);
-          outline-offset: -2px; box-shadow: none; }
+        &:read-only { background: var(--bark-highlight); }
+        &:focus { outline: 2px solid var(--ui-ring-border); outline-offset: -2px; box-shadow: none; }
       }
     }
     .inspector:has(> [data-slot=agility-difference-return]:not([hidden])) { scroll-padding-block-start: 4rem; }
