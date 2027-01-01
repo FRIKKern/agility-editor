@@ -6,7 +6,7 @@ import { open, quiet, view } from '../test-support/held-article.mjs';
 const yes = { rev: '2', field_revs: {} };
 const title = 'Heading “Title”';
 
-async function drop(t, contract, way, accept) {
+async function drop(t, contract, way, accept, turn = true) {
   const { editor, canvas, node } = open(t, 4);
   editor.contract = contract;
   editor.accept = accept;
@@ -30,7 +30,7 @@ async function drop(t, contract, way, accept) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const tick = async ms => { t.mock.timers.tick(ms); await quiet(); };
   await hand.up(canvas, to);
-  await tick(1);
+  if (turn) await tick(1);
   return { editor, heard, seen, tick, note, bar: () => note.parentElement.hidden ? '' : note.textContent };
 }
 
@@ -87,3 +87,52 @@ for (const end of ['replace', 'remove']) test(`${end} before the announcement`, 
   await tick(100);
   deepEqual([note.textContent, heard], ['', []]);
 });
+
+for (const contract of ['0.1', '0.2']) {
+  for (const way of ['move', 'resize', 'group']) for (const ms of [90, 110, 140, 200]) {
+    test(`${contract} ${way}: only a wait still under way is read out (yes at ${ms} ms)`, async t => {
+      const gate = Promise.withResolvers();
+      const { bar, heard, tick } = await drop(t, contract, way, () => gate.promise);
+      const wait = `Dropping ${way === 'group' ? '2 blocks' : title}. The page waits for an answer.`;
+      equal(bar(), wait);
+      await tick(Math.min(ms, 100) - 1);
+      if (ms > 100) await tick(Math.min(ms, 150) - 100);
+      if (ms > 150) await tick(ms - 150);
+      const before = ms > 150 ? [wait] : [];
+      deepEqual(heard, before);
+      gate.resolve(yes);
+      await quiet();
+      const answer = bar();
+      equal(!!answer, way === 'move');
+      await tick(300);
+      deepEqual(heard, answer ? [...before, answer] : before);
+    });
+  }
+
+  for (const [action, ms] of [['Undo', 0], ['Undo', 30], ['choose', 30]]) {
+    test(`${contract} group: ${action} at ${ms} ms has the last word`, async t => {
+      const gate = Promise.withResolvers(), undo = Promise.withResolvers();
+      const replies = [gate.promise, undo.promise];
+      const { editor, bar, tick, seen, heard } = await drop(t, contract, 'group', () => replies.shift(), false);
+      if (ms) await tick(ms);
+      if (action === 'choose') editor.focusBlock('b3');
+      else view.document.activeElement.dispatchEvent(new view.KeyboardEvent('keydown',
+        { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }));
+      await quiet();
+      const newer = action === 'choose' ? '' : contract === '0.1'
+        ? 'Cannot use Undo while the editor is locked.' : 'Undo after saving.';
+      equal(bar(), newer);
+      seen.length = 0;
+      await tick(1);
+      await tick(100);
+      await tick(50);
+      deepEqual([bar(), seen, heard.filter(text => text !== newer)], [newer, [], []]);
+      gate.resolve(yes);
+      await quiet();
+      equal(bar(), newer);
+      undo.resolve({ ...yes, rev: '3' });
+      await quiet();
+      if (newer && contract === '0.2') equal(bar(), 'Undid: moved selected blocks.');
+    });
+  }
+}
