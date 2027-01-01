@@ -1,9 +1,8 @@
 import {
   deepActiveElement, endForm, fieldsWait, intoForm, isTextInput, liveBlock, paintArea, pastFields, pressOn, putForm,
-  resolvePlaces, selectionFocusTarget,
+  inText, resolvePlaces, selectionFocusTarget,
   syncSelection as syncBlocks,
 } from '../canvas/grid.js';
-export { inText } from '../canvas/canvas-focus.js';
 import { frameChosen } from '../canvas/chosen-frame.js';
 import { moveSpace } from '../canvas/moved-space.js';
 import { CANVAS_KEYS, canvasBlocks, isRovingKey, rovingTarget, syncRoving } from '../canvas/roving.js';
@@ -25,7 +24,7 @@ import { isDeleteKey } from './keyboard.js';
 /** @param {unknown} v @returns {v is Node} */
 export const isNode = (v) => Boolean(v && typeof v === 'object' && typeof /** @type {any} */ (v).nodeType === 'number');
 
-export { isTextInput };
+export { inText, isTextInput };
 
 /** Whether the chosen block is no longer in the page. @param {Controller} ctrl */
 const chosenGone = (ctrl) => {

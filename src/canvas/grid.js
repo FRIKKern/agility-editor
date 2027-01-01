@@ -21,7 +21,7 @@ export {
 export { canvasLabel, displayBlock, figureHtml, formHtml, proseHtml, REFUSED_SLOT, unshownFrame };
 export { blockLabel } from '../model/block-name.js';
 export {
-  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, isTextInput,
+  canFocusCanvas, deepActiveElement, drawingWaits, hasCanvasFocus, inText, isTextInput,
   endForm, fieldsWait, intoForm, keepRoom, liveBlock, pastFields, pressOn, putForm, selectionFocusTarget,
 } from './canvas-focus.js';
 export { DIVIDER_STYLE } from './block-content.js';
@@ -71,7 +71,7 @@ const renderGen = saved.newWeakMap();
 /** @param {HTMLElement} canvas @returns {number | undefined} */
 const genOf = (canvas) => apply(weakGet, renderGen, [canvas]);
 
-/** Removes old children one by one, all but `kept`, stopping if a nested render ran. */
+/** Removes old children, all but `kept`, stopping if a nested render ran. */
 function clearOld(/** @type {HTMLElement} */ canvas, /** @type {number} */ gen, kept = null) {
   const live = canvas.childNodes, count = live.length;
   /** @type {ChildNode[]} */ const old = [];

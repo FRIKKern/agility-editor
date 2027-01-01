@@ -65,7 +65,8 @@ async function measure(window, long, theme) {
     const air = parseFloat(style.paddingLeft);
     pen.font = style.font;
     const spare = input.clientWidth - 2 * air - pen.measureText(input.placeholder).width;
-    return { edge, frame: [row.outlineStyle, row.outlineWidth, style.boxShadow, style.outlineStyle].join(' '), air, spare,
+    return { edge, frame: [row.outlineStyle, row.outlineWidth, style.boxShadow, style.outlineStyle].join(' '),
+      air, spare,
       marked: marked.length === rows.length && marked.every((each, i) => Math.abs(each.left - rows[i].left) < 1
         && Math.abs(each.top - rows[i].top) < 1 && Math.abs(each.width - rows[i].width) < 1),
       lines: rows.length, margin: innerWidth - right, size, tabs, roved, over: over || hits(),
