@@ -69,7 +69,7 @@ test('Italic speaks twice when the second selection is partly italic, then annou
   const off = mark('Italic', 0, 7);
   equal(shown().querySelector('em'), null);
   equal(shown().textContent, words);
-  deepEqual([one, both, off], ['Italics applied to “One”.', 'Italics applied to “One two”.',
+  deepEqual([one, both, off], ['Italics applied to “One”.', 'Italics applied to “two”.',
     'Italics removed from “One two”.']);
 });
 
@@ -85,7 +85,43 @@ test('Apply link distinguishes a new address, the same address, removal and an a
   const removed = apply(), plain = apply();
   equal(shown().querySelector('a'), null);
   equal(shown().textContent, words);
-  deepEqual([added, same, removed, plain], ['Link applied to “two”.', '', 'Link removed from “two”.', '']);
+  deepEqual([added, same, removed, plain], ['Link applied to “two”.', 'No link changes.',
+    'Link removed from “two”.', 'No link changes.']);
+});
+
+test('only the words that changed are named, and none when others stand between them', t => {
+  const { mark, shown, write, link } = editing(t, 'For information about the next train see Timetable');
+  const apply = (from, to) => mark('Apply link', from, to), other = 'https://example.org/new';
+  write(link, href);
+  apply(41, 50);
+  write(link, '');
+  equal(apply(0, 50), 'Link removed from “Timetable”.');
+  equal(shown().querySelector('a'), null);
+  write(link, href);
+  apply(0, 3);
+  write(link, other);
+  apply(4, 15);
+  write(link, href);
+  equal(apply(0, 21), 'Link applied to “information about”.', 'one address is replaced and some words get their first');
+  write(link, other);
+  equal(apply(0, 21), 'Link changed for “For information about”.');
+  write(link, href);
+  apply(4, 15);
+  write(link, other);
+  equal(apply(0, 15), 'Link changed for “information”.');
+  write(link, href);
+  apply(4, 15);
+  equal(apply(0, 21), 'Link changed.', 'the words in the middle had this address already');
+  mark('Italic', 4, 15);
+  equal(mark('Italic', 0, 21), 'Italics applied.');
+  equal(mark('Italic', 0, 21), 'Italics removed from “For information about”.');
+});
+
+test('a space alone is not named', t => {
+  const { mark } = editing(t);
+  mark('Italic', 0, 3);
+  mark('Italic', 4, 7);
+  equal(mark('Italic', 0, 7), 'Italics applied.');
 });
 
 test('writing and browser Undo clear the last result, and Apply paragraph keeps the formatted words', t => {
