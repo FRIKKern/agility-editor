@@ -8,9 +8,9 @@ import { VISUALLY_HIDDEN } from './visually-hidden.js';
  * words after what happened are about keys, and by touch `touch` stands for them, or else `short`. `beside`: it never
  * waits for lost words to be read, but stands beside them (said-order.js). `whole`: an error with its reason. Nothing
  * stands for it, and it takes the room it needs: in Agility's own row, under it (said-hang.js). `lost`: what it quotes
- * are the author's own words, and they stand nowhere now.
+ * are the author's own words, and they stand nowhere now. `pending`: whether a wait still needs reading out.
  * @typedef {{ shown?: string, short?: string, keys?: boolean, touch?: string, beside?: boolean,
- *   whole?: boolean, lost?: boolean }} Fewer */
+ *   whole?: boolean, lost?: boolean, pending?: () => boolean }} Fewer */
 
 /** @type {Map<string, string>} */
 const shorts = new Map();

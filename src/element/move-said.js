@@ -125,29 +125,37 @@ export function moveShort(section, frame, ids, fields, before, lifted = false, o
   return { short: `Row ${row}, column ${column}.` };
 }
 
+// A pointer wait owns the note only until the next words or choice.
+export const pointerWaits = new WeakMap();
+
 /** @param {import('./host-local.js').SayNote} say @param {string} text
- * @param {string} [more] where it lands @param {{ short: string }} [how] */
-export function dropSaid(say, text, more = '', how) {
+ * @param {string} [more] where it lands @param {{ short: string }} [how] @param {HTMLElement} [editor] */
+export function dropSaid(say, text, more = '', how, editor) {
   const short = `${text.replace('Dropped', 'Dropping')}.`, asks = `${short} The page waits for an answer.`;
   let late = false, done = false;
+  const current = () => !editor || pointerWaits.get(editor) === pending;
+  const pending = () => !done && current();
+  if (editor) pointerWaits.set(editor, pending);
   /** @type {ReturnType<typeof setTimeout>} */ let timer;
   function show() {
-    if (done) return;
+    if (!pending()) return;
     late = true;
-    say?.(asks, { short, quiet: true });
+    say?.(asks, { short, quiet: true, pending });
   }
   return {
     asked(hand = false) {
       if (done) return;
       // Even an immediate answer under 0.2 goes through promises. Give it this turn before showing a pointer wait.
       if (hand) setTimeout(show, 0); else show();
-      timer = setTimeout(() => say?.(asks, { short, over: asks }), 100);
+      timer = setTimeout(() => { if (pending()) say?.(asks, { short, over: asks, pending }); }, 100);
     },
-    stop() { clearTimeout(timer); },
+    stop() { done = true; clearTimeout(timer); },
     /** @param {boolean} taken @param {boolean} [here] whether the layout it was dropped in is still shown */
     ended(taken, here) {
       done = true;
       clearTimeout(timer);
+      if (!current()) return;
+      if (editor) pointerWaits.delete(editor);
       if (taken || late) say?.(!taken ? '' : more && here ? `${text}. ${more}` : text,
         late ? { ...(here && how), over: asks } : how);
     },

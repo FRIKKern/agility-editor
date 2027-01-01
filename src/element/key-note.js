@@ -1,9 +1,7 @@
-// The words a keyboard lift, move or drop says, and how an open text ends: a polite status in the bar's own place for
-// words, there, empty, from the first selection sync, so screen readers hear its first words.
-// It empties when the selection changes or the section is replaced, or when focus goes on to something outside the
-// canvas; what can't have been read yet can stand longer (still-said.js). A mouse gives Undo and Redo the focus as it
-// goes down, and they answer as it comes up: until then the old words stand, or the page would show through where they
-// hung (../chrome/said-hang.js).
+// A polite status, empty from the first selection sync so readers hear its first words.
+// A new selection, page or focus outside clears it, except for unread words (still-said.js).
+// Undo and Redo take focus on press and answer on release. Keep the old words between them
+// so the page doesn't show through (../chrome/said-hang.js).
 import { stopMark } from '../canvas/chosen-frame.js';
 import { letForm } from '../canvas/open-form.js';
 import { stepName } from '../model/block-said.js';
@@ -12,6 +10,7 @@ import { fieldsSaid } from '../chrome/fields-said.js';
 import { withShort } from '../chrome/said-fit.js';
 import { emptySaid, putSaid, saidPlace, sayIn, stopSaid } from '../chrome/said-place.js';
 import { announce } from './canvas-said.js';
+import { pointerWaits } from './move-said.js';
 import { saidNow, stillSaid, untilRead } from './still-said.js';
 
 /** `said`: what sayKey was last given. `turn`: a new number when it speaks, and when the page is replaced.
@@ -36,7 +35,9 @@ function noteOf(canvas) {
     canvas.addEventListener('focusout', (ev) => {
       const next = /** @type {Element | null} */ (/** @type {FocusEvent} */ (ev).relatedTarget);
       // A re-render blurs to nowhere; only focus that lands outside the canvas ends what the note says.
-      if (!next || canvas.contains(next) || !note.textContent) return;
+      if (!next || canvas.contains(next)) return;
+      if (!note.textContent || !next.closest?.(STEPS)) pointerWaits.delete(canvas.parentElement);
+      if (!note.textContent) return;
       // A button takes it away, so that it never lies over what that opens.
       if (!next.closest?.('ui-button') && stillSaid(entry)) return;
       const { turn } = entry, win = canvas.ownerDocument.defaultView;
@@ -79,6 +80,7 @@ export function sayKey(canvas, text, { section = null, words = false, quiet = fa
   }
   // A text that says nothing of how it ends takes nothing away.
   if (help && !text && standing(canvas)) return;
+  if (!fewer.pending) pointerWaits.delete(canvas.parentElement);
   const entry = noteOf(canvas);
   Object.assign(entry, { section, frame: canvas.dataset.frame, said: text }, saidNow(entry.note, later));
   if (text) entry.turn++;
@@ -192,6 +194,7 @@ export function endReplaced(canvas) {
 export function syncKeyNote(canvas, selected, section = null) {
   if (!canvas.parentNode) return;
   const entry = noteOf(canvas), ids = selected.join('\0');
+  if (ids !== entry.ids) pointerWaits.delete(canvas.parentElement);
   const moved = entry.section && (section !== entry.section || canvas.dataset.frame !== entry.frame);
   if (entry.note.textContent && (ids !== entry.ids || moved || entry.gone) && !stillSaid(entry)) sayIn(entry.note, '');
   entry.ids = ids;

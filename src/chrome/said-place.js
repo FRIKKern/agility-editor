@@ -1,10 +1,7 @@
-// The one place where the page says something: how saving went, what the author just did, what else to know.
-// It is last in the bar, beside the buttons or under them, and has its height also when nothing is said.
-// - The first in ORDER that speaks is shown; of answers, the newest.
-// - A part with focus is never covered.
-// - What stands is shown together, when nothing goes before it.
-// - What is covered is `hidden`, and comes back.
-// - One live region reads each message once, also one that is covered. The parts are not live.
+// Last in the bar, beside or below its buttons. It keeps its height when empty.
+// ORDER picks the first speaker and the newest of the answers. Focus stays visible.
+// Standing messages show together when first. Covered parts can return.
+// One live region reads even covered words, once. A drop may have ended while its wait was queued.
 import { followHands } from '../canvas/hands.js';
 import { fitPart, forTouch, write } from './said-fit.js';
 import { keepInSight } from './said-in-sight.js';
@@ -19,7 +16,8 @@ export { ORDER } from './said-order.js';
  * @typedef {{ box: HTMLElement, nodes: HTMLElement[], kind: () => Kind, speaks: () => boolean, fits: boolean,
  *   empty?: () => void, until?: () => number, beside?: boolean, fewer?: Fewer, given?: string, last?: string,
  *   at: number }} Part */
-/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: [string, Part][], tall: number, stood?: boolean,
+/** @typedef {{ parts: Part[], aloud: HTMLElement, queue: [string, Part, (() => boolean)?][],
+ *   tall: number, stood?: boolean,
  *   turn: number, width: number, timers: Set<ReturnType<typeof setTimeout>>, again?: ReturnType<typeof setTimeout>,
  *   hangs?: boolean, frame?: number, stop?: () => void, sight?: ReturnType<typeof keepInSight> }} Place */
 /** @type {WeakMap<HTMLElement, Place>} */
@@ -132,9 +130,11 @@ export function settleSaid(node) {
  * @param {Place} place @param {string} words @param {Part} part */
 function readOut(place, words, part) {
   const { aloud } = place;
-  if (!place.stop || place.queue.push([words, part]) > 1) return;
+  if (!place.stop || place.queue.push([words, part, part.fewer?.pending]) > 1) return;
   later(place, () => {
-    const said = place.queue.splice(0).map(([text]) => {
+    const current = place.queue.splice(0).filter(([, , pending]) => !pending || pending());
+    if (!current.length) return;
+    const said = current.map(([text]) => {
       const one = aloud.ownerDocument.createElement('p');
       one.textContent = text;
       return one;

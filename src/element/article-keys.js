@@ -112,7 +112,8 @@ export function editorKeys(host, run, commit, read, callbacks) {
       if (!section || locked) return;
       if (!list.length) { say(label, planned?.how); return; }
       const name = () => ids.length > 1 ? `${ids.length} blocks` : partName(section, ids, host.getFields?.());
-      const drop = hand && !callbacks.request.local() ? dropSaid(say, `Dropped ${name()}`) : null;
+      const drop = hand && !callbacks.request.local()
+        ? dropSaid(say, `Dropped ${name()}`, '', undefined, host.editor) : null;
       // The pointer has its own answer below, even when the page says it all.
       const stop = () => {
         if (stopDrop === stop) stopDrop = undefined;
