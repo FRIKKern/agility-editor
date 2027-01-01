@@ -14,6 +14,7 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { casesOf, titleOf } from '../test-support/text-owner-cases.mjs';
 import { against } from '../test-support/text-owner-list.mjs';
+import { writeOneFile } from './lib/one-file.mjs';
 
 const TODAY = 'test-support/text-owner-today';
 const { values: { known, only } } = parseArgs({ options: { known: { type: 'boolean' }, only: { type: 'string' } } });
@@ -23,8 +24,12 @@ const out = kept ? resolve(kept, 'text-owner') : mkdtempSync(join(tmpdir(), 'tex
 const lines = join(out, 'lines.jsonl');
 mkdirSync(out, { recursive: true });
 rmSync(lines, { force: true });
+// Most cases open Agility's own page, each from a server of its own. They get its scripts as one file, as the tests do.
+const own = mkdtempSync(join(tmpdir(), 'text-owner-page-')), page = join(own, 'page.json');
+await writeOneFile(process.cwd(), page);
 const run = spawnSync(process.execPath, ['--test', '--test-reporter=tap', 'scripts/text-owner-run.mjs'],
-  { stdio: 'inherit', env: { ...env, TEXT_OWNER_OUT: out } });
+  { stdio: 'inherit', env: { ...env, TEXT_OWNER_OUT: out, AGILITY_KEEP_FILES: '1', AGILITY_ONE_FILE: page } });
+rmSync(own, { recursive: true, force: true });
 
 /** @type {import('../test-support/text-owner-list.mjs').Row[]} */
 const rows = existsSync(lines) ? readFileSync(lines, 'utf8').trim().split('\n').map((line) => JSON.parse(line)) : [];

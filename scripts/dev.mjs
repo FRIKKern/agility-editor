@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { judge } from '../judge/judge.mjs';
 import { incompleteMeasurementWords } from '../src/core/proof-issues.js';
 import {
-  injectBarkui, loadBarkuiAssets, MIME, PARTS, resolveAsset, stylesheets, withAssetBase,
+  injectBarkui, loadBarkuiAssets, MIME, PARTS, readOneFile, resolveAsset, stylesheets, withAssetBase,
 } from './lib/barkui-serve.mjs';
 import { chromeUp, findChrome, freePort, startChrome, stopOwnedChrome } from './lib/chrome.mjs';
 import { liveProofInput, readerProofNotes, renderLive } from './lib/dev-live-page.mjs';
@@ -126,9 +126,10 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
   const index = injectBarkui(await readFile(join(ROOT, 'index.html'), 'utf8'),
     { ...assets, css: [...assets.css, '/src/chrome/writing-page.css'] });
   const liveLinks = stylesheets(assets.baseCss);
-  // A test opens the page many times in one Chrome. With AGILITY_KEEP_FILES=1, which scripts/ci-tests.mjs sets, Chrome
-  // asks for each of the editor's files once. Not for an author, who may edit them, or a test with its own files.
+  // Tests open the page many times. With AGILITY_KEEP_FILES=1, from scripts/ci-tests.mjs, Chrome asks for each file
+  // once, and the scripts are one file. Not for an author, who may edit them, or a test with its own files.
   const kept = process.env.AGILITY_KEEP_FILES === '1' && readAsset === resolveAsset;
+  const one = kept ? readOneFile(ROOT) : undefined;
   const image = startImage();
   const page = devDocument(agent, start(), first);
   const site = devSite(page, liveLinks, first);
@@ -166,7 +167,7 @@ export async function startDevServer(port = 4173, runProof = prove, readAsset = 
         if (pathname === '/api/draft') return json(200, page.draft);
         if (agent && pathname === '/api/draft/events')
           return page.listen(res, req.headers['last-event-id'] ?? searchParams.get('after'));
-        const asset = readAsset(assets, pathname);
+        const asset = one?.[pathname] ?? readAsset(assets, pathname);
         if (asset) return send(200, asset.body, asset.type, kept ? { 'cache-control': 'max-age=3600' } : {});
       }
       if (req.method === 'PUT' && pathname === '/api/draft') {

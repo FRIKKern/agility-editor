@@ -67,6 +67,14 @@ test('a part fails when one of its tests does, and says how long each file took'
   assert.equal(run(root, 'good.test.mjs', 'bad.test.mjs').status, 1);
 });
 
+test('a part runs its tests also when the editor\'s files can\'t be put together, and says so', (t) => {
+  const own = "import { test } from 'node:test'; import assert from 'node:assert';\n"
+    + "test('a', () => assert.equal(process.env.AGILITY_ONE_FILE, undefined));";
+  const { status, stdout, stderr } = run(folder(t, { 'a.test.mjs': own, 'scripts/dev.mjs': '' }), 'a.test.mjs');
+  assert.equal(status, 0, stdout + stderr);
+  assert.match(stderr, /the editor's files could not be put together/);
+});
+
 test('a red test is run and red also in a folder whose name Node reads as a pattern', (t) => {
   for (const dir of ['[id]', '[[...path]]', '{a,b}', '{a..c}', 'x(1)', '@(a)', '+(a)', '!(a)', 'a*b', 'a?b', '!a', '#a',
     '[!a]', '[a', 'a b']) {

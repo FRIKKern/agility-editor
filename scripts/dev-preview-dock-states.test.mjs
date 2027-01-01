@@ -5,6 +5,7 @@
 // Set AGILITY_DOCK_EVIDENCE to a folder to keep screenshots.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { test } from 'node:test';
+import { filesApart } from './lib/barkui-serve.mjs';
 import { findChrome } from './lib/chrome.mjs';
 import { EDITOR, PAINT, waiter } from './lib/keyboard-journey.mjs';
 import { MORE } from '../src/chrome/preview-dock.js';
@@ -19,7 +20,7 @@ const empty = (/** @type {any} */ section) => {
   for (const frame of Object.values(section.layout.frames)) if (frame.places) frame.places = {};
 };
 // Planted in the open page, then a save: the region can't copy the saved page, so the preview can't be built.
-// Only preview-region.js's copy fails.
+// Only preview-region.js's copy fails, which the page can tell when it has the editor's files apart.
 const FAULT = `{ const copy = globalThis.structuredClone;
   globalThis.structuredClone = (value, ...rest) => {
     if (new Error().stack.includes('preview-region.js')) throw new TypeError('rows[3] is undefined');
@@ -71,9 +72,10 @@ const STATE = `(() => {
 
 for (const [width, height] of [[390, 844], [1440, 900]]) {
   for (const scheme of /** @type {const} */ (['light', 'dark'])) {
-    /** @param {import("node:test").TestContext} t @param {(section: any) => void} [edit] */
-    const open = async (t, edit) => {
-      const tab = await openEditor(t, width, scheme, edit, EVIDENCE);
+    /** @param {import("node:test").TestContext} t @param {(section: any) => void} [edit]
+     * @param {typeof filesApart} [read] */
+    const open = async (t, edit, read) => {
+      const tab = await openEditor(t, width, scheme, edit, EVIDENCE, read);
       await tab.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
       const wait = waiter(tab.evaluate);
       /** @param {string} value */
@@ -106,7 +108,7 @@ for (const [width, height] of [[390, 844], [1440, 900]]) {
     test(`a preview that can't be built says so as an error, with what to do, ${width} ${scheme}`, {
       skip: !findChrome(), timeout: 90000,
     }, async (t) => {
-      const { choose, evaluate, shot, wait } = await open(t);
+      const { choose, evaluate, shot, wait } = await open(t, undefined, filesApart);
       await evaluate(FAULT);
       await choose('email');
       ok(await evaluate(`${EDITOR}.apply({ op: 'patch-block', id: 'h1', set: { heading: 'Welcome back' } })`));
