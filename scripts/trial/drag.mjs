@@ -14,12 +14,17 @@ if (process.env.CI && !existsSync('node_modules')) {
   const done = spawnSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund'], { stdio: 'inherit' });
   if (done.status !== 0) throw new Error(`npm ci ended with ${done.status ?? done.error?.message}`);
 }
+const TSC = ['node_modules/typescript/bin/tsc', '-p', 'jsconfig.json'];
+const types = spawnSync(process.execPath, TSC, { stdio: 'inherit' });
+if (types.status !== 0) throw new Error(`tsc ended with ${types.status ?? types.error?.message}`);
 const { startDevServer } = await import('../dev.mjs');
 
 /** @typedef {import('./cases.mjs').Browser} Browser */
 
 /** A browser that takes longer is stopped, and what it did not get to has not passed. */
-const MOST_MS = 200_000;
+const MOST_MS = 260_000;
+/** In one run Chrome's click for "up over two" gave no caret. Here the two first cases are run this many times more. */
+const AGAIN = 10;
 const PIER = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 110" width="640" height="110">'
   + '<rect width="640" height="110" fill="#9cc3d5"/><rect y="64" width="640" height="14" fill="#6b4f3a"/></svg>';
 const INNER = `<!doctype html><title>The app in a frame</title><body style="margin:0;background:#ddd">
@@ -42,6 +47,11 @@ async function tryBrowser(name, origin) {
     /** @type {[string, () => Promise<any>][]} */
     const runs = CASES.map((one) => [one.name, () => drag(/** @type {Browser} */ (browser), name, origin, one)]);
     runs.push(['click, drag in a line, on and off', () => plain(/** @type {Browser} */ (browser), name, origin)]);
+    if (name === 'Chrome') for (let n = 1; n <= AGAIN; n++) for (const one of CASES.slice(0, 2)) {
+      const again = { ...one, name: `${one.name} again ${n}` };
+      runs.push([again.name, () => drag(/** @type {Browser} */ (browser), name, origin, again)]);
+    }
+    result.runs = runs.length;
     for (const [what, run] of runs) {
       try {
         if (Date.now() - began > MOST_MS) throw new Error(`did not run: ${MOST_MS / 1000} s were used`);
@@ -65,8 +75,8 @@ const server = await startDevServer(0, undefined, (assets, path) => path === FRA
     ? { type: 'image/svg+xml', body: Buffer.from(PIER) } : resolveAsset(assets, path));
 /** @type {any[]} */ const results = [];
 try { for (const name of names) results.push(await tryBrowser(name, server.url)); } finally { await server.close(); }
-const lines = results.map(({ name, version, cases, wrong, why }) => {
-  const yes = !wrong.length && cases.length === CASES.length + 1;
+const lines = results.map(({ name, version, runs, cases, wrong, why }) => {
+  const yes = !wrong.length && cases.length === runs;
   const shown = cases.find((/** @type {any} */ one) => one.picture && Boolean(one.wrong.length) !== yes)?.picture;
   return `${name} (${version}): ${yes ? 'YES' : `NO, ${why ?? wrong.join(', ')}`}. Picture: ${shown ?? 'none'}`;
 });

@@ -11,6 +11,10 @@ const same = (/** @type {any} */ a, /** @type {any} */ b) => JSON.stringify(a) =
 const fileOf = (/** @type {string[]} */ ...parts) => parts.join('-').toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
 /** @typedef {Awaited<ReturnType<typeof import('./webdriver.mjs').startBrowser>>} Browser */
+/** What a press that gave no caret would hit now, and what has the focus. */
+const WHERE = `const at = arguments[0], hit = document.elementFromPoint(at.x, at.y), on = document.activeElement;
+  return { hit: hit?.outerHTML.slice(0, 200), on: on?.outerHTML.slice(0, 200), window: document.hasFocus() };`;
+
 /** @param {Browser} browser @param {string} origin */
 function onPage(browser, origin) {
   const page = (/** @type {string} */ call, /** @type {any[]} */ ...args) =>
@@ -41,7 +45,13 @@ function onPage(browser, origin) {
       await page('center', at[0], other);
       await sleep(150);
       await browser.mouse([to(await spot(at)), down, up]);
-      await until(async () => { const now = await page('state'); return now.focus && now.id === at[0]; }, 'the caret');
+      await until(async () => { const now = await page('state'); return now.focus && now.id === at[0]; }, 'the caret')
+        .catch(async ({ message }) => {
+          await writeFile(`${OUT}/no-caret-${at[0]}-${Date.now()}.png`, await browser.shot());
+          const had = { state: await page('state'), heard: (await page('log')).log, spot: await spot(at),
+            ...await browser.run(WHERE, await spot(at)) };
+          throw new Error(`${message}: ${JSON.stringify(had)}`);
+        });
       await page('center', at[0], other);
       await sleep(700); // or the press that follows makes it a double click
       return page('state');
@@ -77,7 +87,9 @@ export async function drag(browser, name, origin, one) {
   const by = one.roll ? Math.round(end.y - (await spot([one.roll, WORDS[one.roll].split(' ')[0]])).y) : 0;
   end.y -= by;
   // The picture to compare with is of the page where it will stand.
-  if (by) must(await page('scroll', by) === by, `the page can’t scroll ${by} px`);
+  // Firefox counts the scroll in parts of a pixel.
+  const rolled = by && await page('scroll', by);
+  must(Math.abs(rolled - by) < 1, `the page scrolled ${rolled} px, not ${by}`);
   const before = await browser.shot();
   if (by) await page('scroll', -by);
   await page('log');
@@ -136,7 +148,7 @@ export async function drag(browser, name, origin, one) {
     .catch(async () => must(0, `the page holds other words: ${JSON.stringify(await stored(origin))}`));
   times.sort((/** @type {number} */ a, /** @type {number} */ b) => a - b);
   return { wrong, picture, selected: mid.across, want, back: one.via && [mid.from, mid.to], moves: moved.length, look,
-    upHeard: !unheard, scrolled: by,
+    upHeard: !unheard, scrolled: rolled,
     // As on main: where a browser can't fit the box to its words, its last row is cut, and that isn't the drag's.
     boxFitsWords: after.whole,
     ms: times.length ? { middle: Math.round(times[times.length >> 1]), most: Math.round(times.at(-1)) } : null };
