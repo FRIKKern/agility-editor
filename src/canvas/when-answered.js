@@ -16,7 +16,7 @@ export function whenAnswered(canvas, first, waits, land) {
   // given up without one. It lands once.
   let over = false;
   const answered = () => { if (!over && (!first.isConnected || !waits())) land(); };
-  const observer = new Observer(answered), told = () => { setTimeout(() => { if (!over) land(); }); };
+  const observer = new Observer(answered), told = () => { setTimeout(() => { if (!over) land(); }, 0); };
   const types = ['bp-agility:ops', 'bp-agility:error', 'bp-agility:given-up'];
   observer.observe(canvas, { childList: true });
   for (const type of types) editor?.addEventListener(type, told);

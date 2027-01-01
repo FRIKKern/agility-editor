@@ -9,7 +9,7 @@ import { stepName } from '../model/block-said.js';
 import { applyOp } from '../ops/place.js';
 import { closeGestureRows, collapseLiftOps } from './commit.js';
 import { MODIFIERS } from './key-run.js';
-import { landingSaid, moveSaid, moveShort, stuckSaid, stuckShort, unmoved } from './move-said.js';
+import { dropSaid, landingSaid, moveSaid, moveShort, stuckSaid, stuckShort, unmoved } from './move-said.js';
 
 export { createKeyRun } from './key-run.js';
 
@@ -64,35 +64,12 @@ export function createKeyboardLift({ getFields, onSay } = {}) {
   /** @type {{ short: string } | undefined} */ let landingHow;
   let waits = false; // what a drop says waits for its answer (`dropped`)
   /** @type {ReturnType<typeof dropSaid> | null} */ let drops = null;
-  /** @param {string} text @param {string} more where it lands @param {typeof landingHow} how */
-  function dropSaid(text, more, how) {
-    const short = `${text.replace('Dropped', 'Dropping')}.`, asks = `${short} The page waits for an answer.`;
-    let late = false, done = false;
-    /** @type {ReturnType<typeof setTimeout>} */ let timer;
-    return {
-      /** An app has yet to answer. That is seen at once, and read out only if the answer isn't there very soon. */
-      asked() {
-        if (done) return;
-        late = true;
-        onSay?.(asks, { short, quiet: true });
-        timer = setTimeout(() => onSay?.(asks, { short, over: asks }), 100);
-      },
-      stop() { clearTimeout(timer); },
-      /** @param {boolean} taken @param {boolean} [here] whether the layout it was dropped in is still shown */
-      ended(taken, here) {
-        done = true;
-        clearTimeout(timer);
-        if (taken || late) onSay?.(!taken ? '' : more && here ? `${text}. ${more}` : text,
-          late ? { ...(here && how), over: asks } : how);
-      },
-    };
-  }
   // A drop says where the block lands too, once the rows it left close under it, and what it now overlaps.
   const say = (/** @type {string} */ text, more = landing, how = landingHow) => {
     // How to go on after a lift is about keys. What was lifted comes first.
     const lifted = text.endsWith(LIFT_KEYS) && { short: text.slice(0, -LIFT_KEYS.length - 1), keys: true };
     const speak = () => onSay?.(more ? `${text}. ${more}` : text, lifted || how);
-    if (waits) drops = dropSaid(text, more, how); else if (text) speak();
+    if (waits) drops = dropSaid(onSay, text, more, how); else if (text) speak();
     waits = false;
   };
   /** Why a drop is not made, or null.

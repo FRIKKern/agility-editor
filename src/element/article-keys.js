@@ -11,7 +11,7 @@ import { handleMoveKey } from './keyboard.js';
 import { liftRules } from './lift-rules.js';
 import { moveWrites } from './move-writes.js';
 import { moveGesture } from './move-gesture.js';
-import { moveSaid, moveShort, refusedSaid } from './move-said.js';
+import { dropSaid, moveSaid, moveShort, refusedSaid } from './move-said.js';
 
 /** @import { Section } from '../model/types.js' */
 /** @import { Key } from './keyboard.js' */
@@ -36,7 +36,7 @@ export function editorKeys(host, run, commit, read, callbacks) {
   const chooser = blockChooser(say), rules = liftRules(host, () => read().allowed, say);
   // The blocks last moved. While a write runs, several blocks go on only if they are the ones already moving.
   let part = '';
-  /** @type {ReturnType<ReturnType<typeof read>['keys']['dropped']>} */ let last = null;
+  /** @type {(() => void) | undefined} */ let stopDrop;
 
   // Once its last write has landed the part rests, and a later save holds it back like any other.
   function rested() { if (!writes.saving && !writes.waiting) part = ''; }
@@ -105,16 +105,28 @@ export function editorKeys(host, run, commit, read, callbacks) {
     /** The pointer's step. No steps: `label` is why it was not made.
      * @param {any} ops one, or a list @param {string} label
      * @param {import('../canvas/pointer.js').Planned} [planned] they are the very steps the dashed box was drawn
-     * from */
-    drag(ops, label, planned) {
+     * from
+     * @param {boolean} [hand] a pointer release (width keys also use this path) */
+    drag(ops, label, planned, hand) {
       const { section, ids, frame, locked } = read(), list = [ops].flat();
       if (!section || locked) return;
       if (!list.length) { say(label, planned?.how); return; }
-      commit(section, label, list, '', planned ? 'planned' : true, { report(error) {
+      const name = () => ids.length > 1 ? `${ids.length} blocks` : partName(section, ids, host.getFields?.());
+      const drop = hand && !callbacks.request.local() ? dropSaid(say, `Dropped ${name()}`) : null;
+      // The pointer has its own answer below, even when the page says it all.
+      const stop = () => {
+        if (stopDrop === stop) stopDrop = undefined;
+        drop?.ended(false);
+        return '';
+      };
+      if (drop) stopDrop = stop;
+      const taken = commit(section, label, list, '', planned ? 'planned' : true, { report(error) {
+        stop();
         if (error) { refused(label, error); return; }
         const said = dropWords(section, read().section, frame, ids, list, label, planned, host.getFields?.());
         if (said) say(said.text, said.how);
-      } });
+      } }, stop);
+      if (drop && taken && read().busy) drop.asked(true);
     },
     /** A step by key, and a lift's drop. @param {Section} base @param {string} label
      * @param {Parameters<typeof commit>[2]} ops @param {any} refocus */
@@ -128,11 +140,11 @@ export function editorKeys(host, run, commit, read, callbacks) {
         },
       }, () => { drop?.ended(false); putBack(base, ids); return writes.drop(); });
       if (taken && read().busy) drop?.asked();
-      last = drop ?? last;
+      if (drop) stopDrop = drop.stop;
       return taken;
     },
     // Of a page that is gone, nothing waits.
-    clear() { last?.stop(); writes.clear(); chooser.reset(); },
+    clear() { stopDrop?.(); writes.clear(); chooser.reset(); },
     settled(/** @type {boolean} */ failed) { writes.settled(failed); rested(); },
     resume(/** @type {boolean} */ failed) { writes.resume(failed); rested(); },
     deselect() { gesture.end(); writes.cancelWaiting(); chooser.reset(); },

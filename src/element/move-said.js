@@ -124,3 +124,32 @@ export function moveShort(section, frame, ids, fields, before, lifted = false, o
   const [row, column] = resolvePlaces(section, frame)[ids[0]].area;
   return { short: `Row ${row}, column ${column}.` };
 }
+
+/** @param {import('./host-local.js').SayNote} say @param {string} text
+ * @param {string} [more] where it lands @param {{ short: string }} [how] */
+export function dropSaid(say, text, more = '', how) {
+  const short = `${text.replace('Dropped', 'Dropping')}.`, asks = `${short} The page waits for an answer.`;
+  let late = false, done = false;
+  /** @type {ReturnType<typeof setTimeout>} */ let timer;
+  function show() {
+    if (done) return;
+    late = true;
+    say?.(asks, { short, quiet: true });
+  }
+  return {
+    asked(hand = false) {
+      if (done) return;
+      // Even an immediate answer under 0.2 goes through promises. Give it this turn before showing a pointer wait.
+      if (hand) setTimeout(show, 0); else show();
+      timer = setTimeout(() => say?.(asks, { short, over: asks }), 100);
+    },
+    stop() { clearTimeout(timer); },
+    /** @param {boolean} taken @param {boolean} [here] whether the layout it was dropped in is still shown */
+    ended(taken, here) {
+      done = true;
+      clearTimeout(timer);
+      if (taken || late) say?.(!taken ? '' : more && here ? `${text}. ${more}` : text,
+        late ? { ...(here && how), over: asks } : how);
+    },
+  };
+}

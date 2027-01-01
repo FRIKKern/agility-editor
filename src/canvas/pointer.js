@@ -20,7 +20,7 @@ export { measureGrid };
 /** @typedef {import('../core/gesture/drag.js').DragOp | import('./article-flow.js').FlowOp} DragOp */
 /** `how`: what stands for the words in little room, for a drop that is not made.
  * @typedef {{ left?: number, how?: { short: string } }} Planned */
-/** @typedef {(ops: DragOp | DragOp[], label: string, planned?: Planned) => void} Commit */
+/** @typedef {(ops: DragOp | DragOp[], label: string, planned?: Planned, hand?: boolean) => void} Commit */
 
 const HANDLE = '[data-resize]';
 const THRESHOLD = 4;
@@ -215,7 +215,7 @@ export function createPointer(canvas, host) {
       }
       return;
     }
-    const store = () => storeDrop(active, host.commit);
+    const store = () => storeDrop(active, (ops, label, plan) => host.commit(ops, label, plan, true));
     if (held) held.letGo(store, () => !host.context(blockId)); else store();
   });
   const cancelPress = (/** @type {PointerEvent} */ ev) => { if (ev.pointerId === press?.id) cancel(); };
