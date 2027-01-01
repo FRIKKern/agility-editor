@@ -1,5 +1,14 @@
 // The two boxes of the "Edit paragraph" form (paragraph-editor.js): the words, and the address for Apply link.
 import { COMPOSING, markComposing } from '../canvas/composing.js';
+import { barPress } from './lent-undo.js';
+import { mountUndoKeys } from './undo-keys.js';
+
+/** Undo and Redo on the form's buttons, as the bar takes them. Both boxes keep their own. Without a bar the keys are
+ * left to the app. @param {Element} editor @param {HTMLElement} form */
+export function formUndoKeys(editor, form) {
+  mountUndoKeys(form, () => barPress(editor)?.('undo', true), () => barPress(editor)?.('redo', true),
+    () => Boolean(barPress(editor)));
+}
 
 const MARKUP = '<ui-textarea aria-label="Paragraph text"><textarea data-slot="textarea"></textarea></ui-textarea>'
   + '<ui-input aria-label="Link URL"><input data-slot="input" type="url"></ui-input>';

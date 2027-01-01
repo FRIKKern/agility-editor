@@ -194,12 +194,12 @@ test('with less room they are arrows in the same place, whatever is chosen, and 
   equal(i.button('Move up').getAttribute('aria-label'), 'Move up', 'and it is called the same');
 });
 
-test('in the column beside the page they are words in sight, after Apply and before Layout', async (t) => {
+test('in the column beside the page they are words in sight, under Place and size and before Layout', async (t) => {
   const i = panelPage(t), main = /** @type {HTMLElement} */ (i.doc.querySelector('main'));
   main.style.display = 'grid'; // as from 1660 px
   i.select('p1');
   const row = /** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-moves]'));
-  equal(row.previousElementSibling?.getAttribute('aria-label'), 'Apply', 'Tab from the last field comes to Apply');
+  equal(row.previousElementSibling?.textContent, 'Place and size');
   equal(/** @type {HTMLElement} */ (row.nextElementSibling).dataset.slot, 'agility-place-toggle');
   equal(row.closest('[hidden]'), null, 'Layout is closed, and they are there');
   equal(i.button('Move up').textContent, 'Move up');
@@ -218,7 +218,7 @@ test('with text so large that they have no room on a phone, they are words in th
   i.select('p1');
   i.narrower();
   const row = /** @type {HTMLElement} */ (i.doc.querySelector('[data-slot=agility-moves]'));
-  equal(row.previousElementSibling?.getAttribute('aria-label'), 'Apply', 'Tab from the last field comes to Apply');
+  equal(row.previousElementSibling?.textContent, 'Place and size');
   equal(/** @type {HTMLElement} */ (row.nextElementSibling).dataset.slot, 'agility-place-toggle');
   equal(i.button('Move up').textContent, 'Move up');
   // One goes under the other where the two are wider than the form. In the line they stand side by side.
@@ -235,5 +235,5 @@ test('on a phone the line has the name, the arrows, + Block and Details, and the
     .map((node) => node.getAttribute('aria-label') ?? node.textContent);
   deepEqual(names(), ['Paragraph', 'Move up', 'Move down', 'Details']); // + Block is not in this page
   i.press('Details');
-  deepEqual(names().slice(-6), ['Layout', 'Delete block', 'Paragraph', 'Move up', 'Move down', 'Details']);
+  deepEqual(names().slice(-7), ['Layout', 'Apply', 'Delete block', 'Paragraph', 'Move up', 'Move down', 'Details']);
 });

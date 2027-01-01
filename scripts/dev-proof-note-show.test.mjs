@@ -28,7 +28,7 @@ const blocks = [
 const LINES = [
   { start: 'intro has no value yet.', id: 'intro', field: 'Document field' },
   { start: 'Action “Read the growing guide” has no URL yet.', id: 'empty-link', field: 'Link URL' },
-  { start: 'Heading “Write a heading” still says its starter words.', id: 'title', field: 'Heading' },
+  { start: 'Heading “Write a heading” still says its starter words.', id: 'title', field: 'Text' },
 ];
 const NOTE = '#proof-surfaces';
 /** The Proof's state once a check has ended. @param {string} state */

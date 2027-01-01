@@ -10,7 +10,7 @@ import { storedWords } from '../model/word-keys.js';
 import { boxText, slice } from '../ops/paragraph-edit.js';
 import { createChromeButton } from './button.js';
 import { sayCancelled, sayForm } from './fields-said.js';
-import { formBoxes } from './paragraph-boxes.js';
+import { formBoxes, formUndoKeys } from './paragraph-boxes.js';
 import { locked, LOCKED } from './save-lock.js';
 
 export { composing } from './paragraph-boxes.js';
@@ -168,11 +168,12 @@ export function dropped(editor, id, edits, stored, address = '') {
   return () => { for (const beside of [false, true]) sayCancelled(editor, () => left(beside), address, id); };
 }
 
-/** @param {Document} doc @param {string} label of the box for the words */
-export function formParts(doc, label) {
-  const form = doc.createElement('div');
+/** @param {Element} editor @param {string} label of the box for the words */
+export function formParts(editor, label) {
+  const doc = editor.ownerDocument, form = doc.createElement('div');
   form.setAttribute('role', 'group');
   form.setAttribute('aria-label', 'Edit paragraph');
+  formUndoKeys(editor, form);
   form.style.cssText = 'display:grid;gap:.35rem;min-width:0;position:relative;z-index:1';
   const { input, link } = formBoxes(doc, label);
   form.append(/** @type {HTMLElement} */ (input.parentElement));

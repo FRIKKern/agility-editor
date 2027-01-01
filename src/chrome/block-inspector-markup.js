@@ -35,13 +35,14 @@ export const MARKUP = `
   <p data-slot="agility-block-empty">${EMPTY_HINT}</p>
   <div data-block-type="heading" hidden>
     <ui-field data-slot="field">
-      <ui-field-label data-slot="field-label">Heading</ui-field-label>
+      <ui-field-label data-slot="field-label">Text</ui-field-label>
       <ui-input>
-        <input data-slot="input" ${PAINT} name="heading" aria-label="Heading" required>
+        <input data-slot="input" ${PAINT} name="heading" aria-label="Text" required>
       </ui-input>
       <ui-field-description data-slot="field-description" hidden></ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.heading}</ui-field-error>
     </ui-field>
+    <h3 data-form>This heading</h3>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Level</ui-field-label>
       <ui-input>
@@ -107,6 +108,7 @@ export const MARKUP = `
       <ui-field-description data-slot="field-description" hidden></ui-field-description>
       <ui-field-error data-slot="field-error" hidden>${REQUIRED.label}</ui-field-error>
     </ui-field>
+    <h3 data-form>This action</h3>
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Link URL</ui-field-label>
       <ui-textarea>

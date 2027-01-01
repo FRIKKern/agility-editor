@@ -14,7 +14,8 @@ export { applyPatch, fieldsOver, wordsGone } from './words-gone.js';
 const FIELD = 'input:not([type=hidden]), textarea, ui-checkbox';
 const LOCKED = ':disabled, [disabled], [readonly], [read-only], [aria-disabled=true]';
 /** The last three can be in the panel's line. */
-const BUTTONS = '[data-slot=agility-block-actions], [data-slot=agility-place-toggle], [aria-label="Delete block"],'
+const BUTTONS = '[data-slot=agility-block-actions], [data-slot=agility-place-tools],'
+  + ' [data-slot=agility-place-toggle], [aria-label="Delete block"],'
   + ' ui-button[aria-label=Details]';
 let nextContext = 0;
 

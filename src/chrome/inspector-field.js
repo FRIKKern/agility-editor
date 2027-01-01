@@ -79,13 +79,13 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
     input.setAttribute('aria-label', label);
   }
   nameField(label);
-  if (!settings.type) fillField(field);
   input.addEventListener('input', refresh);
   watchInput?.(input);
   const binding = settings.binding && onShowBinding && createChromeButton(doc, 'Show document field', onShowBinding);
   if (binding) {
     field.appendChild(doc.createElement('div')).append(binding.host);
   }
+  fillField(field);
   return {
     field, input, nameField,
     /** @param {boolean} locked @param {string} bound @param {FieldTitles} [fields] @param {string} [hint] */
@@ -107,19 +107,41 @@ export function inspectorField(doc, name, label, { refresh, onShowBinding, watch
   };
 }
 
-/** Lets a field and its box take the width they are given, where a BarkUI field has one of its own.
- * @param {HTMLElement} field @param {string} [flex] beside others */
-export function fillField(field, flex) {
+// The author's own words get the width of the panel. A setting has its name beside its value, with room below
+// both for hints, binding actions and errors. Only the line changes this arrangement (panel-line-fields.js).
+const SETTINGS = new Set(['level', 'anchor', 'src', 'href', 'form-submit', 'list-start']);
+const TITLES = new Set(['heading', 'title', 'form-title', 'metricFigure']);
+const COLUMN = '15rem';
+
+/** @param {HTMLElement} field @param {boolean} [number] one of Layout's four numbers */
+export function fillField(field, number = false) {
+  const input = /** @type {HTMLInputElement} */ (field.querySelector('input, textarea, [data-slot=select-trigger]'));
+  const label = /** @type {HTMLElement} */ (field.querySelector('ui-field-label'));
+  const row = number || SETTINGS.has(input.name) || input.dataset.slot === 'select-trigger';
+  const title = TITLES.has(input.name);
   field.style.setProperty('--bark-field-width', '100%');
-  Object.assign(field.style, { inlineSize: flex ? 'auto' : '100%', maxInlineSize: 'none', minInlineSize: '0' });
-  if (flex) field.style.flex = flex;
-  for (const box of field.querySelectorAll('ui-input, ui-textarea, ui-select, input, textarea')) {
-    /** @type {HTMLElement} */ (box).style.inlineSize = '100%';
+  Object.assign(field.style, { minInlineSize: '0', maxInlineSize: 'none', gap: '.25rem .5rem' });
+  for (const box of field.querySelectorAll('ui-input, ui-textarea, ui-select')) {
+    Object.assign(/** @type {HTMLElement} */ (box).style, { inlineSize: '100%', minInlineSize: '0' });
   }
+  Object.assign(label.style, { fontWeight: '400', fontSize: row ? '.875rem' : '.8125rem',
+    color: 'var(--bark-inverse-muted-pressed, var(--ui-foreground))' });
+  Object.assign(input.style, { inlineSize: '100%', minInlineSize: '0', paddingInline: '.5rem',
+    fontSize: title ? '1.125rem' : row ? '.875rem' : '.9375rem' });
+  if (title) input.style.fontWeight = '600';
+  // Keep the picture's fields in their group so the closed line can still take Alt text alone.
+  if (input.name === 'alt' || input.name === 'caption') field.style.flex = `1 1 ${COLUMN}`;
+  if (!row) return;
+  const width = number ? 'min(53%,5.25rem)' : 'min(38%,6.25rem)';
+  Object.assign(field.style, { display: 'grid', alignItems: 'center', gridTemplateColumns: width + ' minmax(0,1fr)' });
+  for (const extra of field.querySelectorAll(':scope > :not(ui-field-label, ui-input, ui-textarea, ui-select)')) {
+    /** @type {HTMLElement} */ (extra).style.gridColumn = '1/-1';
+  }
+  if (number) Object.assign(field.style, { flex: '1 1 9rem', minInlineSize: 'min(100%,9rem)' });
 }
 
 /** As many columns as there is room for: a list's items and a form's fields. */
-export const COLUMNS = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr))';
+export const COLUMNS = `display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,${COLUMN}),1fr))`;
 const GAP = 'gap:var(--agility-gap-s, calc(var(--ui-spacing)*2))';
 
 /** @param {Document} doc @param {string} kind */
@@ -128,6 +150,6 @@ export function inspectorGroup(doc, kind) {
   node.dataset.blockType = kind;
   node.hidden = true;
   const stack = node.appendChild(doc.createElement('div'));
-  stack.style.cssText = `flex:1 1 100%;min-inline-size:0;${kind === 'form' ? COLUMNS : 'display:grid'};${GAP}`;
+  stack.style.cssText = `flex:1 1 100%;min-inline-size:0;display:grid;grid-template-columns:minmax(0,1fr);${GAP}`;
   return { node, stack };
 }

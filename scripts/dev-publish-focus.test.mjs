@@ -34,14 +34,16 @@ const READ = `(() => {
     band, hits, ring, answer };
 })()`;
 
-test('Publish request keeps the focused result and the start of its answer in view', { timeout: 90000 }, async (t) => {
+// One test for each theme: together they took most of the 90 seconds on a slow machine.
+const IN_VIEW = 'Publish request keeps the focused result and the start of its answer in view';
+for (const theme of ['light', 'dark']) test(`${IN_VIEW}, ${theme}`, { timeout: 90000 }, async (t) => {
   const { blocks, layout: { frames } } = startPage();
   const page = blocks.map(block => ({
     ...block, wide: frames.wide.places[block.id].area, compact: frames.compact.places[block.id].area,
   }));
   const tab = await lookTab(t, page, CAPTURES, { prove });
   const { evaluate, send } = tab, { press } = keyboard(tab);
-  const check = async (theme, state) => {
+  const check = async (state) => {
     await tab.open('/', `${EDITOR}?.readOnly === false`, theme);
     await evaluate('document.fonts.ready.then(() => true)');
     await evaluate(`${query(CHECK)}.focus()`);
@@ -56,38 +58,36 @@ test('Publish request keeps the focused result and the start of its answer in vi
   };
   const results = [];
   for (const [width, height] of [[320, 568], [390, 844], [1440, 900]]) {
-    for (const theme of ['light', 'dark']) {
-      await tab.view(width, theme, height);
-      for (const text of [32, 16]) {
-        await send('Page.setFontSizes', { fontSizes: { standard: text, fixed: text * 13 / 16 } });
-        await check(theme, /^Clean on Web/);
-        await press('Tab');
-        ok(await evaluate(is(HERE)), 'one Tab reaches Publish request');
-        await press('Enter');
-        await until(() => evaluate(`${query('#proof-next')}.textContent`), words => /ready to publish/.test(words));
-        await evaluate(PAINT);
-        const at = `${width}×${height} ${theme} ${text / 16 * 100}%`;
-        const result = await evaluate(READ);
-        t.diagnostic(`${at} ${JSON.stringify(result)}`);
-        results.push({ at, result });
-        if (CAPTURES) {
-          const { data } = await send('Page.captureScreenshot', { format: 'png' });
-          await writeFile(join(CAPTURES, `publish-${width}-${text}-${theme}.png`), Buffer.from(data, 'base64'));
-        }
+    await tab.view(width, theme, height);
+    for (const text of [32, 16]) {
+      await send('Page.setFontSizes', { fontSizes: { standard: text, fixed: text * 13 / 16 } });
+      await check(/^Clean on Web/);
+      await press('Tab');
+      ok(await evaluate(is(HERE)), 'one Tab reaches Publish request');
+      await press('Enter');
+      await until(() => evaluate(`${query('#proof-next')}.textContent`), words => /ready to publish/.test(words));
+      await evaluate(PAINT);
+      const at = `${width}×${height} ${theme} ${text / 16 * 100}%`;
+      const result = await evaluate(READ);
+      t.diagnostic(`${at} ${JSON.stringify(result)}`);
+      results.push({ at, result });
+      if (CAPTURES) {
+        const { data } = await send('Page.captureScreenshot', { format: 'png' });
+        await writeFile(join(CAPTURES, `publish-${width}-${text}-${theme}.png`), Buffer.from(data, 'base64'));
       }
     }
   }
-  await tab.view(320, 'dark', 568);
+  await tab.view(320, theme, 568);
   await send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
   await tab.seed(page.map(block => block.type === 'heading' ? { ...block, level: 3 } : block));
-  await check('dark', /^Blocked$/);
+  await check(/^Blocked$/);
   equal(await evaluate(`${query(PUBLISH)}.getAttribute('aria-disabled')`), 'true');
   await tab.seed([]);
-  await check('dark', /^Nothing to check/);
+  await check(/^Nothing to check/);
   equal(await evaluate(`${query('[data-slot=agility-publish] small')}.textContent`),
     'No blocks yet. Use Start again below.');
   equal(await evaluate(`${query(PUBLISH)}.getAttribute('aria-disabled')`), 'true');
-  equal(results.length, 12);
+  equal(results.length, 6);
   for (const { at, result } of results) {
     equal(result.focus, 'proof-status', at);
     ok(result.band >= 48, `${at} shows a band of the focused result`);

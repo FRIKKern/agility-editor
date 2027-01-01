@@ -1,8 +1,7 @@
-// The words Copy my edit takes (standalone-conflict.js): what the author has changed and no save has stored, as plain
-// text that can be pasted anywhere. One walk over what is stored takes every string it meets, in nested blocks too, but
-// for the settings in LEAVE. So a field nobody has thought of is copied, not lost.
+// Copy my edit takes unsaved words, including nested blocks and fields nobody has thought of.
 import { boundField, filledBlock, noValueText } from '../model/bound-display.js';
 import { goneText } from '../model/missing-field.js';
+import { skipCopies, skipProjection } from './copy-places.js';
 import { withoutPictures } from './without-pictures.js';
 
 /** @typedef {import('./standalone-shell.js').Section} Section */
@@ -82,17 +81,21 @@ function reader({ fields, values }) {
     }
     return links.map(([text, href]) => linked(text, href)).join('').trim();
   }
-  /** @param {any} value @param {string} [key] @returns {string[]} */
-  function lines(value, key = '') {
+  /** @param {any} value @param {string} [key] @param {any} [was] @returns {string[]} */
+  function lines(value, key = '', was) {
     if (typeof value === 'string') return [key === 'href' || key === 'src' ? address(value) : clean(value).trim()];
     if (typeof value === 'number') return ORDER.includes(key) ? [`${value}`] : [];
     if (isRun(value) || (Array.isArray(value) && ((key === 'runs' && inline(value)) || (value.some(isRun)
       && value.every((each) => typeof each !== 'object' || isRun(each)))))) return [line(value)];
-    if (Array.isArray(value)) return value.flatMap((each) => lines(each, key));
-    return isRecord(value) ? record(value) : [];
+    const block = key === 'blocks' || key === 'children';
+    if (Array.isArray(value)) {
+      const old = block && Array.isArray(was) && new Map(was.map(b => [b?.id, b]));
+      return value.flatMap((each, i) => lines(each, key, old ? old.get(each?.id) : was?.[i]));
+    }
+    return isRecord(value) ? record(value, was, block) : [];
   }
-  /** @param {any} stored @returns {string[]} */
-  function record(stored) {
+  /** @param {any} stored @param {any} was @param {boolean} block @returns {string[]} */
+  function record(stored, was, block) {
     const field = boundField(stored), node = { ...field ? filledBlock(stored, field, values, fields) : stored };
     if (field) {
       // Words that say a value is missing are nobody's.
@@ -105,7 +108,9 @@ function reader({ fields, values }) {
       if (empty.length && MEDIA.has(node.type)) for (const key of list('src alt poster')) delete node[key];
       if (isRecord(node.slots)) node.slots = { ...node.slots, body: undefined };
       if (LINKS.has(node.type) && node.binding.mode === 'text') delete node.label;
+      skipProjection(node);
     }
+    if (!inField && block) skipCopies(node, field ? undefined : was);
     node.href ??= linkOf(node);
     if (isRecord(node.attrs)) node.attrs = { ...node.attrs, href: undefined };
     const words = typeof node.href === 'string'
@@ -118,27 +123,30 @@ function reader({ fields, values }) {
     const shown = node.type === 'heading' ? node.heading ?? node.text ?? node.content
       : node.type === 'figure' || node.type === 'image' ? node.caption ?? node.text : undefined;
     const named = shown != null ? ['label', 'name'] : 'type' in node || 'label' in node ? ['name'] : [];
-    const take = (/** @type {string[]} */ keys) => keys.flatMap((key) => lines(node[key], key)).filter(Boolean);
+    const take = (/** @type {string[]} */ keys) =>
+      keys.flatMap(key => lines(node[key], key, was?.[key])).filter(Boolean);
     const all = take(Object.keys(node).filter((key) => !leaves(stored, key) && !named.includes(key))
       .sort((a, b) => place(a) - place(b)));
-    return field ? [...new Set(all)] : all.length ? all : take(named);
+    return field || all.length ? all : take(named);
   }
-  /** @param {any} value @param {boolean} [data] a document field's value */
-  function words(value, data = false) {
+  /** @param {any} value @param {boolean} [data] @param {any} [was] */
+  function words(value, data = false, was) {
     inField = data;
-    return typeof value === 'boolean' ? `${value}` : lines(value, 'value').filter(Boolean).join('\n');
+    if (typeof value === 'boolean') return `${value}`;
+    return lines(value, data ? 'value' : 'blocks', was).filter(Boolean).join('\n');
   }
   return { pictures, words };
 }
 
-/** The one block that differs from the saved page, or the whole page when no single block does (a move, a delete, or
- * several edits). @param {Section | null} page @param {Section} [saved] @param {ReturnType<typeof reader>} [read] */
+/** The one changed block, else the whole page.
+ * @param {Section | null} page @param {Section} [saved] @param {ReturnType<typeof reader>} [read] */
 export function unsavedText(page, saved, read = reader({})) {
-  const before = new Map(saved?.blocks.map((block) => [block.id, JSON.stringify(block)]));
+  const before = new Map(saved?.blocks.map((block) => [block.id, block]));
   const blocks = page?.blocks ?? [];
-  const changed = blocks.filter((block) => before.get(block.id) !== JSON.stringify(block));
-  const one = changed.length === 1 && read.words(changed[0]);
-  return one || blocks.map((block) => read.words(block)).filter(Boolean).join('\n\n');
+  const changed = blocks.filter((block) => !same(before.get(block.id), block));
+  const copy = (/** @type {any} */ block) => read.words(block, false, page?.id === saved?.id && before.get(block.id));
+  const one = changed.length === 1 && copy(changed[0]);
+  return one || blocks.map(copy).filter(Boolean).join('\n\n');
 }
 
 /** Each document field by its path, with those that only have a value. @param {Fields} page */

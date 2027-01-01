@@ -17,8 +17,8 @@ const READ = `(() => {
     > innerHeight + 200, name: at.getAttribute('name'), top: box.top, bottom: box.bottom };
 })()`;
 
-for (const [id, last] of [['h1', 'anchor'], ['img', 'src']]) {
-  test(`at 1280×600 Details stays put as the form of ${id} opens and closes`, {
+for (const [id, last] of [['h1', 'anchor'], ['img', 'src'], ['img', 'caption']]) {
+  test(`at 1280×600 Details stays put as the form of ${id} opens, focuses ${last} and closes`, {
     timeout: 90000, skip: !findChrome(),
   }, async (t) => {
     const { send, evaluate, click } = await openEditor(t, 1280, 'light', ({ blocks, layout: { frames } }) => {

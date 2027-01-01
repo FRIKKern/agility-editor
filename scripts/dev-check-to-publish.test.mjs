@@ -2,8 +2,8 @@
 // is at most 2 key presses from the result, where Show result goes: it carries one of its own, which presses the bar's.
 // The bar's stays beside Check page, so the header keeps its height and the canvas stays. A check that blocks
 // keeps focus on the result and hides the result's. On Web, Email and Terminal alike, the result's is one Tab from the
-// result and the bar's two from the top. At 1680, Tab from Layout, the block inspector's last control after Delete
-// block, onto Field name scrolls only as far as needed.
+// result and the bar's two from the top. At 1680, Tab from Delete block, the block inspector's last control
+// after Apply, onto Field name scrolls only as far as needed.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import { keyboard } from '../test-support/dev-editor-tab.mjs';
 import { lookTab, query, until } from '../test-support/look-tab.mjs';
 import { SHOW_RESULT } from '../test-support/show-result.mjs';
-import { PAINT, SEEN, is } from './lib/keyboard-journey.mjs';
+import { APPLY, PAINT, SEEN, is } from './lib/keyboard-journey.mjs';
 
 const CAPTURES = process.env.AGILITY_EVIDENCE_DIR;
 const EDITOR = query('bp-agility');
@@ -166,6 +166,8 @@ test('at 1680, Tab from Delete block scrolls Field name only as far as needed', 
   await press('Enter');
   for (let i = 0; i < 20 && !(await evaluate(is(LAYOUT))); i++) await press('Tab');
   ok(await evaluate(is(LAYOUT)), 'Tab reached Layout');
+  await press('Tab');
+  ok(await evaluate(is(APPLY)), 'then Apply');
   await press('Tab');
   ok(await evaluate(is(DELETE)), 'and then Delete block, the last in its row');
   const from = await evaluate('scrollY');

@@ -34,8 +34,8 @@ export function inspectorCapture({ send, evaluate }, panel, size, until) {
   };
 }
 
-// On Agility's own page a button in the panel is words alone (writing-page.css), and BarkUI's hover shows under the
-// pointer. The edge keeps its room, unseen.
+// On Agility's own page a button in the panel has a quiet face (--face in writing-page.css), and BarkUI's hover shows
+// under the pointer. The edge keeps its room, unseen.
 export async function checkAddItemStyle({ send, evaluate }, button, size, until) {
   const hoverAt = (x, y) => send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
   const selector = FIND(button);
@@ -96,14 +96,17 @@ export async function checkAddItemStyle({ send, evaluate }, button, size, until)
     probe.style.color = 'var(--ui-muted-hover)';
     button.append(probe);
     const hover = getComputedStyle(probe).color;
+    probe.style.color = 'var(--ui-muted)';
+    const face = getComputedStyle(probe).color;
     probe.remove();
-    return [button.matches(':hover'), style.backgroundColor, style.borderTopColor, style.borderTopWidth, hover];
+    return [button.matches(':hover'), style.backgroundColor, style.borderTopColor, style.borderTopWidth, hover, face];
   })()`);
   try {
     await hoverAt(0, 0);
-    const [, idle, border, width, hover] = await until(read, (state) => state?.[0] === false);
+    const [, idle, border, width, hover, face] = await until(read, (state) => state?.[0] === false);
     const unseen = 'rgba(0, 0, 0, 0)';
-    deepEqual([idle, border, width], [unseen, unseen, '1px']);
+    deepEqual([idle, border, width], [face, unseen, '1px']);
+    notEqual(idle, unseen);
     notEqual(hover, idle);
     const enter = async () => {
       const [x, y, covered] = await aim();
@@ -113,7 +116,7 @@ export async function checkAddItemStyle({ send, evaluate }, button, size, until)
     await until(enter, ({ covered, state }) => !covered && state?.[0] === true && state[1] === hover,
       'Add item uses the hover token');
     await hoverAt(0, 0);
-    await until(read, (state) => state?.[0] === false && state[1] === idle, 'Add item is words alone again');
+    await until(read, (state) => state?.[0] === false && state[1] === idle, 'Add item has its quiet face again');
   } finally {
     await size(1280);
   }

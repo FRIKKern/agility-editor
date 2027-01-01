@@ -7,12 +7,12 @@
  * @typedef {{ title: string, run: () => void, here?: () => boolean, open?: boolean }} LentStep */
 /** @typedef {'undo' | 'redo'} Side */
 /** @type {WeakMap<Element, { lend: (side: Side, step: LentStep | null, was?: LentStep) => void,
- *   press: (side: Side) => void }>} */
+ *   press: (side: Side, form?: boolean) => void }>} */
 const lent = new WeakMap();
 
 /** What is lent to one bar.
  * @param {Element} bar @param {() => import('./bar.js').BarState | null} now @param {() => void} sync draws the bar
- * @param {(side: Side) => void} press */
+ * @param {(side: Side, form?: boolean) => void} press */
 export function lentSteps(bar, now, sync, press) {
   /** The newest last. That one counts, and when it is taken back the one before it.
    * @type {Record<Side, LentStep[]>} */ const steps = { undo: [], redo: [] };
@@ -44,10 +44,15 @@ export function lendUndo(bar, step, side = 'undo') {
   return () => { if (step) lend?.(side, null, step); };
 }
 
+/** @param {Element} host */
+export function barPress(host) {
+  const bar = host.querySelector('[data-slot=agility-bar]');
+  return bar && lent.get(bar)?.press;
+}
+
 /** Undo (or Redo) as the bar in `host` takes it, the lent step included; a host without a bar does it on its own.
  * @param {Element & { undo: () => unknown, redo?: () => unknown }} host @param {Side} [side] */
 export function barUndo(host, side = 'undo') {
-  const bar = host.querySelector('[data-slot=agility-bar]');
-  const press = bar && lent.get(bar)?.press;
+  const press = barPress(host);
   press ? press(side) : side === 'undo' ? host.undo() : host.redo?.();
 }

@@ -21,11 +21,12 @@ const NOT_A_LIST = 'You can’t add questions to this form. What is stored in th
 const NEW = [{ name: 'form-label-new', label: 'Blank question', value: '', required: true },
   { name: 'form-placeholder-new', label: 'Blank question example', value: '' }];
 
-/** A form's own words, and its questions, which are added, moved and removed as a list's items are.
+/** The form's words and its questions.
  * @param {Document} doc @param {InspectorOptions} options */
 export function createFormInspector(doc, options) {
   const { node, stack } = inspectorGroup(doc, 'form');
-  const items = doc.createElement('div');
+  const items = doc.createElement('div'), titleLine = doc.createElement('h3');
+  titleLine.textContent = 'Questions';
   items.style.cssText = `${COLUMNS};grid-column:1/-1;gap:var(--agility-gap-m, calc(var(--ui-spacing)*4))`;
   const add = createChromeButton(doc, 'Add question', () => rows.addAfter(rows.length - 1));
   Object.assign(add.slot.dataset, { variant: 'outline', size: 'sm' });
@@ -157,7 +158,7 @@ export function createFormInspector(doc, options) {
           if (other) {
             boxes = own.map(makeBox);
             const [title, intro, send] = boxes.map(({ control }) => control.field);
-            stack.replaceChildren(...send ? [title, intro, items, note, add.host, send] : []);
+            stack.replaceChildren(...send ? [title, intro, titleLine, items, note, add.host, send] : []);
           }
           rows.draw();
         } finally { drawing = false; }
