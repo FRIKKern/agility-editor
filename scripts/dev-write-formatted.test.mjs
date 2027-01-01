@@ -21,8 +21,10 @@ async function open(t) {
   const tab = await openPage(t, 1440, { blocks: BLOCKS }), { evaluate, send, click, paint } = tab;
   const text = `document.querySelector('[data-slot=agility-text]')`;
   const press = async (/** @type {string} */ key, /** @type {string} */ code, modifiers = 0, letter = '') => {
+    // A sign has no number of its own: 33, for "!", is Page Up.
     const how = { key, code, modifiers, windowsVirtualKeyCode: key === 'Enter' ? 13 : key === 'Backspace' ? 8
-      : key === 'Escape' ? 27 : key.toUpperCase().charCodeAt(0), ...(letter && { text: letter }) };
+      : key === 'Escape' ? 27 : /^[a-z0-9 ]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : undefined,
+      ...(letter && { text: letter }) };
     await send('Input.dispatchKeyEvent', { type: letter ? 'keyDown' : 'rawKeyDown', ...how });
     await send('Input.dispatchKeyEvent', { type: 'keyUp', ...how, text: undefined });
     await paint();

@@ -62,9 +62,7 @@ test('on a real paragraph the line puts on a mark and a link, and the same words
   ok(me.seen(), 'the words are still selected after Undo');
   await me.mod('z', { shiftKey: true });
   await me.key('Escape');
-  ok(me.box() && !me.seen(), 'the first Escape takes the line away');
-  await me.key('Escape');
-  equal(me.box(), null);
+  equal(me.box(), null, 'one Escape ends the text, as where there is no line');
   equal(me.line(), null);
   const mine = me.stored().find((/** @type {any} */ each) => each.text === words);
   deepEqual(mine.marks.map((/** @type {any} */ mark) => mark.type).sort(), ['bold', 'link']);
@@ -97,6 +95,21 @@ test('a template’s words, all selected as they open, have no line until the au
   ok(!me.seen());
   await me.key('Escape');
   equal(me.box(), null, 'one Escape is enough');
+});
+
+test('Escape leaves the address, then the buttons, and then the text', async (t) => {
+  const me = await beside(t, LONG);
+  await me.open(45, 53);
+  await me.mod('k');
+  equal(document.activeElement, me.field());
+  await me.key('Escape');
+  ok(me.seen());
+  equal(document.activeElement, me.box());
+  deepEqual(me.place().slice(1), [45, 53]);
+  await me.key('Escape');
+  ok(me.box() && !me.seen());
+  await me.key('Escape');
+  equal(me.box(), null);
 });
 
 test('Cmd+K with nothing selected says what is missing, and no field comes', async (t) => {

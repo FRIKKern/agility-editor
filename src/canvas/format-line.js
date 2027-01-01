@@ -69,6 +69,8 @@ export function formatLine(formats) {
   line.append(bar, row, reason);
 
   let asking = false, removing = false, original = '', active = false, dragging = false, offset = 0, released;
+  /** The author has just left the address, and the next Escape leaves the buttons. Else it ends the text, as ever. */
+  let left = false;
   const buttons = ['Bold', 'Italic', 'Link'].map((name, i) => {
     const host = doc.createElement('ui-toolbar-button'), button = doc.createElement('button');
     button.dataset.slot = 'toolbar-button';
@@ -192,7 +194,7 @@ export function formatLine(formats) {
   line.addEventListener('keydown', e => {
     if (e.isComposing) return;
     if (e.key === 'Escape') {
-      if (asking) back();
+      if (asking) { back(); left = true; }
       else { formats.focus(); hide(); }
     } else if (e.key === 'Enter' && e.target === input) submit();
     else return;
@@ -213,7 +215,7 @@ export function formatLine(formats) {
   doc.addEventListener('keydown', e => {
     if (!active || asking || !formats.box().contains(/** @type {Node} */ (e.target))) return;
     if (e.altKey && e.key === 'F10' && !line.hidden) buttons.find(b => b.tabIndex === 0)?.focus();
-    else if (e.key === 'Escape' && !line.hidden) hide();
+    else if (e.key === 'Escape' && !line.hidden && left) hide();
     else return;
     e.preventDefault();
     e.stopPropagation();
@@ -253,6 +255,7 @@ export function formatLine(formats) {
   for (const panel of doc.querySelectorAll('.inspector')) resize?.observe(panel);
 
   const off = formats.onChange(why => {
+    left = false;
     if (why === 'close') dispose();
     else if (why === 'type') hide();
     else if (why === 'ask-link') ask();
