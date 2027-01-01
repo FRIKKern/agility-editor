@@ -1,0 +1,200 @@
+import { deepEqual, equal, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { JSDOM } from 'jsdom';
+import { formatLine } from '../src/canvas/format-line.js';
+
+function open(t, width = 1024) {
+  const { window: w } = new JSDOM('<main><div data-block-id="a"><p tabindex="0"></p></div></main><button></button>');
+  t.after(() => w.close());
+  w.innerWidth = width;
+  const doc = w.document, box = doc.querySelector('p'), calls = [];
+  const selection = [4, 8], state = { bold: false, italic: true, href: '', mixedLink: false };
+  let listener, y = 90, row = 40;
+  box.getBoundingClientRect = () => new w.DOMRect(100, y, 600, 100);
+  box.parentNode.getBoundingClientRect = box.getBoundingClientRect;
+  box.focus();
+  const change = why => listener?.(why);
+  const stop = formatLine({ doc, box: () => box, range: () => selection, state: () => state,
+    rect: () => selection[0] === selection[1] ? null : new w.DOMRect(170, y + row, 60, 20),
+    toggle(kind) { calls.push(kind); state[kind] = !state[kind]; change('mark'); },
+    focus() { box.focus(); calls.push([...selection]); },
+    link(href) {
+      calls.push(href);
+      if (href.startsWith('<')) return 'Not a link: ' + href;
+      state.href = href;
+      change('mark');
+      return '';
+    },
+    onChange(fn) { listener = fn; return () => { listener = null; }; },
+  });
+  const line = () => doc.querySelector('[data-slot=agility-format-line]');
+  const visible = () => !!line() && !line().hidden;
+  const key = (key, options) => doc.activeElement.dispatchEvent(
+    new w.KeyboardEvent('keydown', { key, cancelable: true, bubbles: true, ...options }));
+  const scroll = top => { y = top; doc.dispatchEvent(new w.Event('scroll')); };
+  const wrap = top => { row = top; w.dispatchEvent(new w.Event('resize')); };
+  return { w, doc, box, selection, state, line, visible, change, calls, key, scroll, wrap, stop, subscribed: () => !!listener };
+}
+
+test('the selection settles before the line follows it, and dismissal lasts until a new selection', t => {
+  const x = open(t);
+  x.box.dispatchEvent(new x.w.MouseEvent('pointerdown', { bubbles: true }));
+  x.change('select');
+  equal(x.visible(), false);
+  x.box.dispatchEvent(new x.w.MouseEvent('pointerup', { bubbles: true }));
+  ok(x.visible());
+  equal(x.line().style.left, '720px');
+  equal(x.line().style.top, '123px');
+  x.scroll(40);
+  equal(x.line().style.top, '73px');
+  x.change('type');
+  x.scroll(75);
+  equal(x.visible(), false);
+  x.change('select');
+  ok(x.visible());
+  x.doc.body.dispatchEvent(new x.w.MouseEvent('pointerdown', { bubbles: true }));
+  equal(x.visible(), false);
+  x.change('select');
+  x.selection[1] = 4;
+  x.change('select');
+  equal(x.visible(), false);
+  x.stop();
+  equal(x.subscribed(), false);
+  equal(x.line(), null);
+  equal(x.key('F10', { altKey: true }), true);
+});
+
+test('one tab stop, shortcuts, pressed marks and a return to the selected words', t => {
+  const x = open(t);
+  x.change('select');
+  const bar = x.line()?.querySelector('ui-toolbar[aria-label=Formatting]');
+  ok(bar);
+  const buttons = [...bar.querySelectorAll('[data-slot=toolbar-button]')];
+  deepEqual(buttons.map(b => b.tabIndex), [0, -1, -1]);
+  deepEqual(buttons.map(b => b.getAttribute('aria-pressed')), ['false', 'true', 'false']);
+  for (const b of buttons) ok(b.getAttribute('aria-keyshortcuts'));
+  const [bold, italic, link] = buttons;
+  ok(link.querySelector('svg'));
+  equal(x.key('F10', { altKey: true }), false);
+  equal(x.doc.activeElement, bold);
+  x.key('ArrowRight');
+  equal(x.doc.activeElement, italic);
+  equal(italic.tabIndex, 0);
+  x.key('ArrowLeft');
+  equal(x.doc.activeElement, bold);
+  bold.click();
+  equal(x.doc.activeElement, x.box);
+  equal(bold.getAttribute('aria-pressed'), 'true');
+  equal(italic.dispatchEvent(new x.w.MouseEvent('mousedown', { cancelable: true, bubbles: true })), false);
+  italic.click();
+  deepEqual(x.calls, ['bold', [4, 8], 'italic', [4, 8]]);
+});
+
+test('the address replaces the buttons, keeps refusals as text and saves or removes one link', t => {
+  const x = open(t);
+  x.change('select');
+  ok(x.visible());
+  x.line().querySelectorAll('[data-slot=toolbar-button]')[2].click();
+  const field = () => x.line().querySelector('input');
+  const action = () => x.line().querySelector('[data-slot=button]');
+  const edit = text => { field().value = text; field().dispatchEvent(new x.w.Event('input', { bubbles: true })); };
+  equal(field(), x.doc.activeElement);
+  equal(field().placeholder, 'Paste or type a link');
+  ok(field().getAttribute('aria-label'));
+  equal(action().textContent, 'Add');
+  equal(x.line().style.left, '720px');
+  equal(x.line().style.width, '240px');
+  edit('<img src=x>');
+  x.key('Enter');
+  equal(field(), x.doc.activeElement);
+  equal(field().value, '<img src=x>');
+  ok(x.line().textContent.includes('Not a link: <img src=x>'));
+  equal(x.line().querySelector('img'), null);
+  edit('farm.example/diary');
+  x.key('Enter');
+  deepEqual(x.calls.slice(-2), ['https://farm.example/diary', [4, 8]]);
+  equal(x.doc.activeElement, x.box);
+  x.change('ask-link');
+  equal(field().value, 'https://farm.example/diary');
+  equal(action().textContent, 'Remove');
+  edit('/visit');
+  equal(action().textContent, 'Save');
+  action().click();
+  equal(x.state.href, '/visit');
+  x.change('ask-link');
+  action().click();
+  deepEqual(x.calls.slice(-2), ['', [4, 8]]);
+  equal(x.doc.activeElement, x.box);
+});
+
+test('Escape cancels an address, then dismisses the buttons, without ending the text', t => {
+  const x = open(t);
+  x.change('ask-link');
+  equal(x.doc.activeElement.localName, 'input');
+  equal(x.key('Escape'), false);
+  ok(x.visible());
+  equal(x.doc.activeElement, x.box);
+  equal(x.key('Escape'), false);
+  equal(x.visible(), false);
+  deepEqual(x.calls, [[4, 8]]);
+  x.change('close');
+  equal(x.line(), null);
+  equal(x.subscribed(), false);
+});
+
+test('an adjacent block, a panel or a narrow margin leaves only the requested address below', t => {
+  const x = open(t, 870);
+  x.change('select');
+  ok(x.visible());
+  x.change('ask-link');
+  equal(x.line().style.width, '150px');
+  x.key('Escape');
+  const other = x.doc.querySelector('main').appendChild(x.doc.createElement('div'));
+  other.dataset.blockId = 'next';
+  other.getBoundingClientRect = () => new x.w.DOMRect(770, 100, 90, 80);
+  x.change('select');
+  equal(x.visible(), false);
+  other.removeAttribute('data-block-id');
+  other.className = 'inspector';
+  x.change('select');
+  equal(x.visible(), false);
+  other.className = '';
+  x.w.innerWidth = 780;
+  x.change('select');
+  equal(x.visible(), false);
+  x.change('ask-link');
+  equal(x.doc.activeElement.localName, 'input');
+  ok(x.box.parentNode.contains(x.doc.activeElement));
+  x.key('Escape');
+  equal(x.visible(), false);
+  equal(x.doc.activeElement, x.box);
+});
+
+test('retyping a link never turns Save into Remove, and an empty Add cannot remove mixed links', t => {
+  const x = open(t);
+  x.state.href = '/park';
+  x.change('ask-link');
+  const input = x.doc.activeElement;
+  input.value = '/park';
+  input.dispatchEvent(new x.w.Event('input'));
+  x.key('Enter');
+  equal(x.calls[0], '/park');
+  x.state.mixedLink = true;
+  x.change('ask-link');
+  equal(x.doc.activeElement.value, '');
+  x.key('Enter');
+  ok(!x.calls.includes(''));
+  equal(x.doc.activeElement, input);
+});
+
+test('after a reflow the line follows the selection to its new row, and never leaves the window', t => {
+  const x = open(t);
+  x.change('select');
+  x.w.innerHeight = 200;
+  x.wrap(100);
+  equal(x.visible(), false);
+  x.w.innerHeight = 400;
+  x.wrap(80);
+  ok(x.visible());
+  equal(x.line().style.top, '163px');
+});

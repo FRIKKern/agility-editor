@@ -1,0 +1,118 @@
+import { equal, ok } from 'node:assert/strict';
+import { test } from 'node:test';
+import { pressWhenStill } from '../test-support/chrome-env.mjs';
+import { journeyTab } from '../test-support/journey-tab.mjs';
+import { findChrome } from './lib/chrome.mjs';
+import { PAINT, waiter } from './lib/keyboard-journey.mjs';
+
+// Part B runs on the editor's actual article, with a real DOM selection standing in for the writer.
+async function measure(window, long, theme) {
+  const { document: doc, innerWidth, KeyboardEvent, requestAnimationFrame } = window;
+  const editor = doc.querySelector('bp-agility');
+  doc.documentElement.dataset.colorScheme = editor.scheme = theme;
+  const box = doc.querySelector('[data-block-id=p1] p');
+  box.textContent = long ? 'Tea and coffee at the farm. '.repeat(9) : 'Open today.';
+  box.tabIndex = 0;
+  box.focus();
+  await doc.fonts.ready;
+  const range = doc.createRange();
+  range.selectNodeContents(box);
+  window.getSelection().setBaseAndExtent(box.firstChild, 0, box.firstChild, box.textContent.length);
+  const rows = [...range.getClientRects()];
+  const last = rows.at(-1), right = box.getBoundingClientRect().right;
+  let change = (why) => { throw new Error('No subscription'); };
+  const stop = window.mountLine({ doc, box: () => box, rect: () => range.getBoundingClientRect(),
+    range: () => [0, box.textContent.length], state: () => ({ bold: true, italic: false, mixedLink: false, href: '' }),
+    focus: () => box.focus(), onChange(fn) { change = fn; return () => {}; } });
+  try {
+    change('select');
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const line = doc.querySelector('[data-slot=agility-format-line]');
+    if (!line || line.hidden) return { missing: true };
+    const bar = line.getBoundingClientRect();
+    const buttons = [...line.querySelectorAll('[data-slot=toolbar-button]')];
+    const tabs = buttons.map(b => b.tabIndex);
+    const hits = () => {
+      const r = line.getBoundingClientRect();
+      return [...doc.querySelectorAll('[data-block-id]')].some(block => {
+        const nodes = doc.createTreeWalker(block, 4);
+        const words = doc.createRange();
+        while (nodes.nextNode()) {
+          if (line.contains(nodes.currentNode)) continue;
+          words.selectNodeContents(nodes.currentNode);
+          for (const b of words.getClientRects()) {
+            if (b.width && b.height && b.right > r.left && b.left < r.right
+              && b.bottom > r.top && b.top < r.bottom) return true;
+          }
+        }
+        return false;
+      });
+    };
+    const over = hits(), size = buttons.map(b => Math.min(b.offsetWidth, b.offsetHeight));
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', altKey: true, bubbles: true }));
+    doc.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    const roved = doc.activeElement === buttons[1];
+    change('ask-link');
+    const input = line.querySelector('input'), field = line.getBoundingClientRect();
+    return { lines: rows.length, margin: innerWidth - right, size, tabs, roved, over: over || hits(),
+      x: bar.left - right, y: bar.top + 17 - (last.top + last.height / 2), height: bar.height,
+      address: doc.activeElement === input && field.left === bar.left && field.top === bar.top && field.height === 34
+        && field.right <= innerWidth && input.offsetWidth >= 24 };
+  } finally { stop(); }
+}
+
+test('the line and its address leave long and short article text clear, light and dark',
+  { skip: !findChrome(), timeout: 60000 }, async t => {
+    const { send, evaluate, server } = await journeyTab(t, { mouse: true });
+    await send('Page.navigate', { url: server.url });
+    await waiter(evaluate)(`document.readyState === 'complete'
+      && document.querySelector('bp-agility')?.readOnly === false
+      && document.querySelector('[data-block-id=p1] p')`);
+    await evaluate("import('/src/canvas/format-line.js').then(m => { window.mountLine = m.formatLine; })");
+    for (const width of [1440, 1280, 800]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height: 1050, deviceScaleFactor: 1, mobile: false });
+      await evaluate(PAINT);
+      await evaluate("document.querySelector('bp-agility').focusBlock('p1')");
+      for (const open of [false, true]) {
+        await waiter(evaluate)(`document.querySelector('.inspector').hasAttribute('data-open') === ${open}`);
+        await evaluate(PAINT);
+        for (const theme of ['light', 'dark']) for (const long of [false, true]) {
+          const result = await evaluate(`(${measure})(window, ${long}, '${theme}')`);
+          const name = JSON.stringify({ width, open, theme, long, ...result });
+          ok(!result.missing && !result.over && result.address && result.roved, name);
+          equal(result.lines > 1, long, name);
+          equal(result.height, 34, name);
+          ok(Math.abs(result.x - 20) < 1 && Math.abs(result.y) < 1, name);
+          ok(result.tabs.join() === '0,-1,-1' && Math.min(...result.size) >= 24, name);
+          if (long && theme === 'light') t.diagnostic(`${width}, details ${open}, margin ${result.margin}px`);
+        }
+        await evaluate("document.querySelector('[aria-label=Details] [data-slot=button]').click()");
+      }
+    }
+  });
+
+test('on a phone Add belongs to the link field, not the block underneath', { skip: !findChrome() }, async t => {
+  const tab = await journeyTab(t, { mouse: true });
+  const { send, evaluate, server } = tab;
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 840, deviceScaleFactor: 1, mobile: false });
+  await send('Page.navigate', { url: server.url });
+  await waiter(evaluate)(`document.readyState === 'complete' && document.querySelector('[data-block-id=p1] p')
+    && document.querySelector('bp-agility')?.readOnly === false`);
+  await evaluate(`import('/src/canvas/format-line.js').then(({ formatLine }) => {
+    document.querySelector('bp-agility').focusBlock('p1');
+    const box = document.querySelector('[data-block-id=p1] p');
+    box.tabIndex = 0;
+    box.focus();
+    formatLine({ doc: document, box: () => box, rect: () => box.getBoundingClientRect(), range: () => [0, 5],
+      state: () => ({ bold: false, italic: false, mixedLink: false, href: '' }), focus: () => box.focus(),
+      link(address) { window.saved = address; return ''; },
+      onChange(fn) { window.change = fn; return () => {}; } });
+    window.change('ask-link');
+  })`);
+  const line = '[data-slot=agility-format-line]';
+  await pressWhenStill(tab, line + ' input');
+  await send('Input.insertText', { text: 'farm.example/diary' });
+  await pressWhenStill(tab, line + ' [data-slot=button]');
+  equal(await evaluate('window.saved'), 'https://farm.example/diary');
+  equal(await evaluate('document.activeElement.localName'), 'p');
+});
