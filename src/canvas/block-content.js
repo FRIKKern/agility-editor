@@ -4,6 +4,7 @@ import { buildAction } from './action.js';
 export { appendActionHint } from './action.js';
 import { buildFigure } from './figure.js';
 import { buildForm } from './form.js';
+import { heroLines } from './lead.js';
 import { isAction } from './grid-read.js';
 import { structuredType } from './catalog-structured.js';
 import { buildCatalog, usesCatalog } from './page-render-catalog.js';
@@ -37,6 +38,14 @@ export function buildBlockContent(
     const rule = doc.createElement('hr');
     rule.style.cssText = DIVIDER_STYLE;
     return rule;
+  }
+  const hero = heroLines(block);
+  if (hero) {
+    const group = doc.createElement('div');
+    group.dir = 'auto';
+    group.dataset.hero = '';
+    group.append(buildHeading(doc, hero.head, label), buildProse(doc, hero.intro, '', fields, article));
+    return group;
   }
   if (block.type === 'heading' || typeof block.heading === 'string') return buildHeading(doc, block, label);
   if (block.type === 'image' || block.type === 'figure') return buildFigure(doc, block, p);

@@ -3,13 +3,30 @@
 // the page's text colour: at its size the proof's AAA bar (7:1, judge.mjs) rules out the muted token in light. Its
 // title takes its level's size, so it never looks like the page's lead below another heading.
 // A linked action gets extra padding. An action without a link stays plain. Both follow the page theme.
-import { isLead } from '../model/block-words.js';
+import { cleanWords, isLead } from '../model/block-words.js';
+import { boundField } from '../model/bound-display.js';
 import { isHeading } from '../model/reader-words.js';
 import { NEUTRAL_TYPE } from './reader-type.js';
 export { givenHeadings, readHeadings } from '../model/heading-sizes.js';
 
 /** @typedef {import('../model/types.js').Block} Block */
 /** @typedef {import('../model/heading-sizes.js').Headings} Headings */
+
+/** Only a stored Hero has a separate introduction here. A field has already filled content.
+ * @param {Block} block */
+export function heroLines(block) {
+  if (block.type !== 'hero') return;
+  const binding = /** @type {import('../model/binding.js').FieldBinding} */ (block.binding);
+  const { id, heading = binding ? undefined : block.title } = block;
+  const title = cleanWords(heading);
+  if (!title) return;
+  if (binding !== undefined && (!boundField(block) || (binding?.mode ?? 'text') !== 'text')) return;
+  const text = binding ? block.content : block.text ?? block.content;
+  const intro = cleanWords(text);
+  if (!intro || intro === title) return;
+  const head = block.heading === undefined ? { id, type: 'hero', heading, level: block.level } : block;
+  return { head, intro: { id, type: 'paragraph', text } };
+}
 
 const UNIT = 'var(--ui-spacing, 0.25rem)';
 // The room is padding, not margin, so each part's block still fits its content (dev-live-layout.test.mjs).

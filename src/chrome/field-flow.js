@@ -94,12 +94,13 @@ export function fieldFlow(editor, fields) {
     const next = write(id, field, value, action.mode);
     return editor.apply([op, delta(id, field.name, next.doc)], label);
   }
-  /** The block isn't filled from its field any more, and keeps what the field showed. If that was nothing, it has its
-   * own again; the field keeps its value. @param {string} id
+  /** Stop filling keeps what the field showed. A stored Hero with a heading keeps its own introduction as before.
+   * @param {string} id
    * @param {string} [label] */
   function stop(id, label) {
     const block = target(id), { doc } = state();
-    const set = block && drawsField(block, doc, fields) ? keptValue(block, doc) : null;
+    const hero = block?.type === 'hero' && typeof block.heading === 'string';
+    const set = block && !hero && drawsField(block, doc, fields) ? keptValue(block, doc) : null;
     const clear = { op: 'clear-block-binding', id };
     return editor.apply(set ? [clear, { op: 'keep-value', id, set }] : clear, label);
   }

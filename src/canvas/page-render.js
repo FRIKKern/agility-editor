@@ -13,7 +13,7 @@ import {
   PageIds, tokenVar,
 } from './page-parts.js';
 import { measureStyle } from './reader-type.js';
-import { givenHeadings, headingLevel, headingStyle, leadStyle, readHeadings, setStyle } from './lead.js';
+import { givenHeadings, headingLevel, headingStyle, heroLines, leadStyle, readHeadings, setStyle } from './lead.js';
 import { byText, narrowCss, PAGE, rowAir, SITE_CSS } from './page-css.js';
 import { catalogHtml, usesCatalog } from './page-render-catalog.js';
 
@@ -24,9 +24,7 @@ import { catalogHtml, usesCatalog } from './page-render-catalog.js';
 /** @typedef {import('./lead.js').Headings} Headings */
 /** @typedef {import('../core/page-shape.js').PageShape} PageShape */
 /**
- * What a site does with one page answer. 200: draw `html` with `css`. 404: no page has that id. 422: the answer
- * breaks the page shape, named by `findings`, and nothing is drawn. 500: the shape held but drawing it failed,
- * or `headings` can't be used.
+ * A site draws html with css on 200. Missing page: 404. Broken shape: 422. Drawing or headings failed: 500.
  * @typedef {{ status: 200, findings: Finding[], id: string, rev: string, draft: boolean, title: string, css: string,
  *   html: string, readingOrder: string[] } | { status: 404 | 422 | 500 | 502, findings: Finding[] }} RenderedPage
  */
@@ -62,12 +60,17 @@ export function blockHtml(block, fields, anchors, pageUrl, at = '', article = fa
     return href ? `<a ${slot} href="${escapeHtml(href)}">${escapeHtml(label)}</a>`
       : `<span ${slot}>${escapeHtml(label)}</span>`;
   }
+  const hero = heroLines(block);
+  if (hero) block = hero.head;
   const level = headingLevel(block);
   if (level) {
     const anchor = anchorOf(block);
     const id = !kid && anchors.has(anchor) ? ` id="${escapeHtml(anchor)}"` : '';
     const words = headingWords(block), css = measureStyle(words, headingStyle(block, level, set), 'plain', 'bold');
-    return `<h${level} ${mark}${id} dir="auto"${css}>${escapeHtml(words)}</h${level}>`;
+    const head = `<h${level} ${mark}${id} dir="auto"${css}>${escapeHtml(words)}</h${level}>`;
+    if (!hero) return head;
+    const intro = proseHtml(hero.intro, { mark: '', escape: escapeHtml, article });
+    return `<div dir="auto" data-hero>${head}${intro}</div>`;
   }
   if (block.type === 'figure' || block.type === 'image') return figureHtml(block, { mark, escape: escapeHtml });
   if (block.type === 'form')
@@ -139,11 +142,9 @@ export function pageTitle(shown, sections) {
 }
 
 /**
- * Draws one PAGE_QUERY answer, or says why not. Never throws and never draws a value that breaks the shape: null is
- * a 404, a broken shape a 422 with its findings. `frame` 'wide' or 'compact' draws one frame at every width;
- * anything else draws both, switched by text width. `slots` names each section's landmark by its place: 'header'
- * and 'footer' sections are drawn in a header and a footer around the main (a site's global sections), any other
- * in the main. Each landmark is a page element, so every rule reaches it. `headings`: the app's sizes (docs/SDK.md).
+ * Draws one PAGE_QUERY answer or reports why it can't. Never throws. A 'wide' or 'compact' frame fixes the width
+ * choice, otherwise text width selects it. Slots put each section in the header, footer or (by default) main.
+ * Each landmark gets the page rules. Headings take the app's sizes (docs/SDK.md).
  * @param {unknown} page @param {unknown} [options] @returns {RenderedPage}
  */
 export function renderPageShape(page, options) {

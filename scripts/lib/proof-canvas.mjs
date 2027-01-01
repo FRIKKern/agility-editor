@@ -65,7 +65,7 @@ async function captureCanvases(origin, port, { section, fields, values = {} }) {
         item.replaceChildren();
         continue;
       }
-      const content = item.querySelector('figure > img') ?? item.firstElementChild;
+      const content = item.querySelector('figure > img, :scope > [data-hero] > :first-child') ?? item.firstElementChild;
       content.dataset.block = item.dataset.blockId;
     }
     frames[frame] = canvas.outerHTML;
