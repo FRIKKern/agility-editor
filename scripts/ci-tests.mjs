@@ -105,16 +105,31 @@ function runTogether(files, root) {
   } finally { rmSync(own, { recursive: true, force: true }); }
 }
 
+/** Runs these files with the editor's own files put together for the pages they open (scripts/lib/one-file.mjs). When
+ * that can't be done the pages get the files as they are, which is slower, and one-file.test.mjs is red.
+ * @param {string[]} files @returns {Promise<number>} the exit code */
+async function runHere(files) {
+  const own = mkdtempSync(join(tmpdir(), 'ci-page-')), page = join(own, 'page.json');
+  delete process.env.AGILITY_ONE_FILE;
+  try {
+    if (existsSync('scripts/dev.mjs')) try {
+      await (await import('./lib/one-file.mjs')).writeOneFile(process.cwd(), page);
+      process.env.AGILITY_ONE_FILE = page;
+    } catch (error) { console.error("the editor's files could not be put together:", error); }
+    return runFiles(files);
+  } finally { rmSync(own, { recursive: true, force: true }); }
+}
+
 if (process.argv[1]?.endsWith('ci-tests.mjs')) {
   const [what, ...rest] = process.argv.slice(2);
   if (what === 'times') {
     const times = timesFrom(rest.map((log) => readFileSync(log, 'utf8')));
     if (!Object.keys(times).length) throw new Error('no file times in these logs');
     writeFileSync(TIMES, `${JSON.stringify(times, null, 1)}\n`);
-  } else if (what === 'files') process.exitCode = runFiles(rest);
+  } else if (what === 'files') process.exitCode = await runHere(rest);
   else {
     const [, part, count] = what?.match(/^(\d+)\/(\d+)$/)?.map(Number) ?? [];
     if (!(part >= 1 && part <= count)) throw new Error('say which part, as in 3/10');
-    process.exitCode = runFiles(deal(testFiles(), readTimes(), count)[part - 1]);
+    process.exitCode = await runHere(deal(testFiles(), readTimes(), count)[part - 1]);
   }
 }
