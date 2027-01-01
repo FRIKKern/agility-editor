@@ -88,7 +88,9 @@ function runTogether(files, root) {
     const names = files.map((file) => file.replace(/[[*?(]/g, '[$&]').replaceAll('{', '?'));
     const reports = ['tap', 'stdout', REPORTER, report].map((value, i) =>
       `--test-reporter${i % 2 ? '-destination' : ''}=${value}`);
-    const { status } = spawnSync(process.execPath, ['--test', ...reports, ...names], { cwd: root, stdio: 'inherit' });
+    const { status } = spawnSync(process.execPath, ['--test', ...reports, ...names], { cwd: root, stdio: 'inherit',
+      // Chrome keeps the editor's files from one page to the next in a test (scripts/dev.mjs).
+      env: { ...process.env, AGILITY_KEEP_FILES: '1' } });
     /** @type {Record<string, number>} */
     const ran = {};
     for (const line of existsSync(report) ? readFileSync(report, 'utf8').split('\n').filter(Boolean) : []) {
