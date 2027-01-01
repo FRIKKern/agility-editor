@@ -1,5 +1,8 @@
 // What an open text is told by who opened it (text-edit.js).
 /** @typedef {import('./late-letters.js').Late} Late */
+/** Whether Enter goes on, 'under' from the end of the words; or the text it is joined with, the one 'above' or 'below';
+ * or several lines were 'pasted' in it. @typedef {'above' | 'below' | 'pasted'} Change
+ * @typedef {boolean | 'under' | Change} Advance */
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,
@@ -7,14 +10,17 @@
  *   sample?: string, back?: () => void, step: (side: 'undo' | 'redo') => boolean,
  *   label: string, words: string, starter?: boolean, say: (text: string) => string,
  *   current: () => HTMLElement | null, hint: (box: HTMLTextAreaElement) => void,
- *   commit: (value: string, advance?: boolean | 'under', tail?: string[], asked?: boolean) =>
+ *   commit: (value: string, advance?: Advance, tail?: string[], asked?: boolean) =>
  *     string | Promise<string>, wait: (run: () => void) => boolean, asks: () => boolean,
  *   held: (words?: boolean) => void, late?: () => boolean, goOn?: (late: Late) => boolean,
  *   over?: () => void, ids?: (string | undefined)[], lost: (late: Late) => void,
  *   shutOut?: string, lines?: import('./clean-text.js').Lines,
  *   unsaved?: (why: string, words: boolean, how: string) => void,
- *   changed?: () => void, shut?: (lost?: string) => void, send?: () => void,
- *   undoes?: () => boolean, type?: string
+ *   changed?: () => void, shut?: (lost?: string) => void,
+ *   send?: (refocus?: boolean, advance?: Advance, sent?: string[], caret?: number) => void,
+ *   undoes?: () => boolean, type?: string, joins?: (side: 'above' | 'below', words: string) => boolean,
+ *   notDone?: (what: Change, why: string, words?: string) => void, front?: string,
+ *   pasted?: { words: string, raw: string, from: number, to: number, at: number }
  * } & import('./kept-text.js').Follows} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
@@ -28,6 +34,10 @@
  * text since. `shut`: the box is gone, and which words were `lost` with it, or the page has other words for it.
  * `send`: finishes the text as when it is left, in the box it stands in now. One that is put back is sent from there.
  * `type`: the kind of block the text is in.
+ * `joins`: whether the words can be joined with the text above or below. If not, it says why. `notDone`: the app
+ * said no to that, or to what was pasted. `front`: what stands before the words in the text they were joined to.
+ * `pasted`: the lines that were put in (`words`), the text as it was then (`raw`), from letter `from` to `to` in it,
+ * and at which letter of the last paragraph they end (`at`).
  * `undoes`: it is still the same page, so if the text was deleted, Undo brings back the `words` it had.
  */
 export {};

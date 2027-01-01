@@ -161,8 +161,9 @@ function split(flow, cursor, newId) {
  */
 export const splitFlowBlockAt = (flow, cursor, newId) => edit(flow, [cursor, newId], ['cursor', 'id'], split);
 
-/** @param {unknown} block @param {string} text */
-function canJoinRight(block, text) {
+/** Whether a block has no more than its words, `text`, and what the one it is joined to has of its own.
+ * @param {unknown} block @param {string} text */
+export function canJoinRight(block, text) {
   const keys = keysOf(block);
   for (let i = 0; i < keys.length; i++) {
     const value = own(block, keys[i]);

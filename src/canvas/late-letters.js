@@ -13,9 +13,10 @@ export { goesOnIn, sentAs } from './words-went.js';
 /** What stands in the text that goes on. `was`: as the step was sent, `text`: now. `cuts`: where the author pressed
  * Enter once more. `done`: they finished it too. `left`: they have gone on to something else.
  * @typedef {{ was: string, text: string, from: number, to: number, cuts: number[], done: boolean,
- *   left: boolean, line?: boolean, box?: HTMLTextAreaElement, base?: number }} Late `box`: where it stood, from
- * letter `base`. `line`: that was an empty line of its own, below the words that were sent, and the author is on it or
- * has written on it */
+ *   left: boolean, line?: boolean, box?: HTMLTextAreaElement, base?: number, front?: string }} Late `box`: where it
+ * stood, from letter `base`. `front`: what stands before it in the text it goes on in.
+ * `line`: that was an empty line of its own, below the words that were sent, and the author is on it or has written on
+ * it */
 /** `pieces`: the paragraphs that were sent, as they were written. `advance`: writing goes on below them, or in the
  * last one if there are more. `caret`: where in that one, below 0 if over it. `goesOn`: Enter gives a new paragraph.
  * `held`: says that a key did nothing, or nothing to the `words` on their way.

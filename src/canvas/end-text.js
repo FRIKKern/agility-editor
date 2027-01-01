@@ -20,6 +20,13 @@ export function endsBy(box, end) {
   box.addEventListener('input', () => { delete box.dataset.untouched; });
 }
 
+/** The step of the page that a key asks for. @param {KeyboardEvent} ev @returns {'undo' | 'redo' | ''} */
+export function stepBy(ev) {
+  const letter = ev.key.toLowerCase(), again = letter === 'y' && ev.ctrlKey && !ev.shiftKey;
+  if (!(ev.metaKey || ev.ctrlKey) || ev.altKey || !(letter === 'z' || again)) return '';
+  return ev.shiftKey || again ? 'redo' : 'undo';
+}
+
 /** The one the author is in. Another can be open still, with words that were refused. @param {Element} canvas */
 function textOn(canvas) {
   const all = [...canvas.querySelectorAll('[data-slot="agility-text"]')], focus = deepActiveElement(canvas);

@@ -2,6 +2,8 @@
 import { blockEditLabel, patchSet, replacesUnseen } from '../core/block-content.js';
 import { insertParagraphs, waiting } from './new-paragraphs.js';
 
+export { joiner } from './join-texts.js';
+
 /** @import { Block, Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** The text of a block, or a new paragraph below it (`continuation`). `value`: its words now, `changed` from the
@@ -9,8 +11,8 @@ import { insertParagraphs, waiting } from './new-paragraphs.js';
  * `advance`: Enter goes on, 'under' from the end of the words. `leads`: it leads into a paragraph below, as a heading
  * does, and `title` into the body of the article.
  * @typedef {{ field: string, value: string, changed: boolean, words: string, tail: string[], lines: boolean,
- *   advance: boolean | 'under', continuation: boolean, paragraph: boolean, leads: boolean, title: boolean
- * }} Finished */
+ *   advance: import('../canvas/text-edit-types.js').Advance, continuation: boolean, paragraph: boolean,
+ *   leads: boolean, title: boolean }} Finished */
 
 /** @param {Section} section @param {Block} now the block, as it is in `section` @param {Finished} text
  * @returns {{ ops: EditorOp[], ids: (string | undefined)[], first: Block | null | undefined, next: string,
