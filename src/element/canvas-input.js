@@ -36,7 +36,7 @@ const chosenGone = (ctrl) => {
 function deleteFromCanvas(canvas, ctrl, focusFromPanel = false, backspace = false) {
   const [id, other] = ctrl.selected;
   if (!id) return false;
-  if (other) {
+  if (other || (ctrl.lost && !focusFromPanel)) {
     sayKept(canvas, 'Delete works on one block at a time. Select one block to delete it.');
     return true;
   }
@@ -109,7 +109,7 @@ export function createCanvas(doc, ctrl) {
     const plain = !ev.shiftKey && !ev.metaKey && !ev.ctrlKey && !ev.altKey;
     const typing = ev.isComposing || ev.keyCode === 229;
     // Where the chosen block was deleted, the arrows scroll the page: the first block can be far away.
-    const away = ev.target === canvas && chosenGone(ctrl);
+    const away = ev.target === canvas && (ctrl.lost || chosenGone(ctrl));
     if (!ev.defaultPrevented && plain && !typing && !press.down && !away && !ctrl.lifted() && rove(canvas, ev)) return;
     if (!ev.defaultPrevented && plain && !typing && (ev.key === 'Enter' || ev.key === 'F2') && start(ev, ev.key)) {
       ev.preventDefault();
@@ -146,7 +146,7 @@ export function createCanvas(doc, ctrl) {
   return Object.assign(canvas, {
     insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
     step: (/** @type {'undo' | 'redo'} */ side) => pastFields(canvas.parentElement, side,
-      () => backToText(canvas, ctrl, open, side)),
+      () => backToText(canvas, Object.create(ctrl, { selected: { get: () => ctrl.focused } }), open, side)),
     /** Around the panel's own edit. When an app has yet to answer it, nothing is said. @param {() => boolean} edit */
     sayReplaced(edit) {
       let taken = false;
@@ -225,6 +225,7 @@ function handleCanvasKey(ev, ctrl, canvas) {
     if (deleteFromCanvas(canvas, ctrl, false, ev.key === 'Backspace')) ev.preventDefault();
     return;
   }
+  if (ctrl.lost) return;
   if (ctrl.handleKey(ev)) ev.preventDefault();
 }
 

@@ -46,6 +46,6 @@ export const sayMarked = (canvas, n) => {
 export function sayCount(canvas, n) {
   const status = countStatus(canvas), before = counts.get(canvas).n;
   counts.get(canvas).n = n;
-  if (n === before || (n < 2 && before < 2)) return;
+  if (n === before || (n < 2 && before < 2 && !status.textContent)) return;
   status.textContent = n ? `${n} block${n > 1 ? 's' : ''} selected` : 'No blocks selected';
 }

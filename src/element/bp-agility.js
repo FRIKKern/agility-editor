@@ -200,7 +200,7 @@ export class BpAgility extends ReflectedAttrs {
   #canFocus() { return canFocusCanvas(this.#canvas); }
 
   #focusSelected(/** @type {Element | null} */ prev = null) {
-    const ctrl = this.#ctrl, [id] = ctrl.selected;
+    const ctrl = this.#ctrl, [id] = ctrl.focused;
     if (!this.#canvas) return;
     const node = ctrl.hasBlock(id) ? selectionFocusTarget(this.#canvas, id, locked(this) ? null : prev) : this.#canvas;
     if (typeof node?.focus !== 'function') return;
@@ -224,7 +224,7 @@ export class BpAgility extends ReflectedAttrs {
     if (this.#renderDepth || !this.#inCanvas(ev.target)) return;
     const ctrl = this.#ctrl;
     const id = this.#liveBlockId(deepActiveElement(this.#canvas));
-    if (!id || ctrl.selected.includes(id)) { ctrl.finishKeyRun(); return; }
+    if (!id || ctrl.focused.includes(id)) { ctrl.finishKeyRun(); return; }
     if (ctrl.lifted() || ctrl.keyRunActive()) {
       const { epoch, selGen } = ctrl, focusGen = this.#focusGen;
       ctrl.dropLift(false);

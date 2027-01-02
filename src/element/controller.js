@@ -3,7 +3,7 @@ import { readStoredSection } from '../model/migrate-section.js';
 import { editorHistory, historyControls } from './editor-history.js';
 import { toggleSelection } from '../core/selection.js';
 import { availableFrames, effectiveFrame } from '../canvas/grid.js';
-import { choiceTeller, planStep, selectionAfter, tagOps } from './commit.js';
+import { choiceTeller, planStep, tagOps } from './commit.js';
 import { createSubmission, draw } from './host-local.js';
 import { createKeyboardLift, createKeyRun } from './keyboard.js';
 import { createProofState, editorRev } from './proof.js';
@@ -15,7 +15,7 @@ import { stepLabel } from './step-label.js';
 /** @param {import('./host-local.js').ControllerHost} host */
 export function createController(host) {
   /** @type {Section | null} */ let section = null;
-  /** @type {string[]} */ let selected = [];
+  /** @type {string[]} */ let selected = [], full = selected;
   let rev = editorRev(), epoch = 0, page = 0, selGen = 0;
   const choice = choiceTeller(host, () => selGen);
   const request = createSubmission(host, () => epoch, choice.emit, failed => input.settled(failed));
@@ -50,7 +50,7 @@ export function createController(host) {
   const stop = () => [run.clear(), cancelLift()].includes(true);
   const locked = () => host.isReadOnly() || busy();
   const activeFrame = () => effectiveFrame(section, host.getFrame());
-  const selObj = (ids = selected) => (section && ids.length ? { section: section.id, ids: [...ids] } : null);
+  const selObj = (ids = full) => section && ids.length ? { section: section.id, ids: [...ids] } : null;
 
   function syncView(reqEpoch, refocus, force = false) {
     const gen = selGen;
@@ -68,7 +68,7 @@ export function createController(host) {
     if (epoch !== at || selGen !== gen) return;
     if (changed) { input.deselect(); selGen += 1; }
     const mySelGen = selGen;
-    selected = [...ids];
+    full = selected = [...ids];
     history.select(selObj());
     if (changed && cancelLift()) host.onRender();
     else host.onSyncSelection();
@@ -94,30 +94,27 @@ export function createController(host) {
       reject(host.onEmit, err, 'apply-failed');
       return false;
     }
-    const at = epoch, reqSel = selGen, sel = selObj();
+    const at = epoch, pick = choice.plan(plan, arrange, target, refocus, selObj);
     return submit(ops, rev, (post, nextRev) => {
-      const ids = selectionAfter(plan, arrange, target);
-      section = history.gesture(base, label, plan,
-        { before: sel, after: ids ? selObj(ids) : sel, own: arrange || target, group: target?.group }).section;
-      const follow = ids && selGen === reqSel;
-      if (follow) selected = ids;
-      else if (target?.after) selected = selected.filter((id) => section.blocks.some((b) => b.id === id));
-      if (follow || target?.after) selGen++;
+      put(history.gesture(base, label, plan, pick.step).section, nextRev);
+      const follow = pick.follow(), back = pick.focus() || follow;
+      if (follow) full = pick.ids;
+      const next = pick.repair ? choice.keep(section, follow ? full : selected) : selected;
+      const change = next !== selected;
+      if (change) { selected = next; selGen++; }
       history.select(selObj());
-      rev = nextRev;
-      proof.clear();
       const gen = selGen;
-      if (!syncView(at, refocus || follow, follow && target?.focus)) return;
+      if (!syncView(at, back, follow && target?.focus)) return;
       target?.report();
-      if (follow || target?.after) choice.tell(post, selected, gen);
+      if (change) choice.tell(post, selected, gen);
       post('ops', { ops: structuredClone(ops), rev: nextRev });
     }, (post, err) => {
       section = base;
       if (request.core() && !arrange) host.onSyncChrome();
-      else if (!syncView(at, refocus)) return;
+      else if (!syncView(at, pick.focus())) return;
       reject(post, err, 'rejected');
     }, rollback, arrange ? label : '', (post, next = rev) => {
-      const stopped = stop(), late = history.late(base, section, label, plan, { before: sel, after: sel });
+      const stopped = stop(), late = history.late(base, section, label, plan, pick.late);
       if (late) { put(late, next); post('ops', { ops: structuredClone(ops), rev }); }
       if (late || stopped) syncView(at, stopped && 'key');
       return { shown: !!late, stopped };
@@ -157,7 +154,8 @@ export function createController(host) {
       res.commit();
       put(res.section, nextRev);
       if (res.selection !== undefined) {
-        selected = res.selection ? [...res.selection.ids] : [];
+        full = res.selection?.ids ?? [];
+        selected = choice.keep(section, full);
         selGen += 1;
       }
       history.select(selObj());
@@ -212,6 +210,8 @@ export function createController(host) {
       return { section, frame: activeFrame(), epoch, ids: selected, selGen,
         fields: host.getFields?.(), values: host.getValues?.(), flow: history.canReorder() };
     },
+    get lost() { return full !== selected; },
+    get focused() { return this.lost ? [] : [...selected]; },
     get selected() { return [...selected]; },
     get rev() { return rev; },
     set rev(v) { setRev(v); },
@@ -251,6 +251,7 @@ export function createController(host) {
       if (fault) { host.onEmit('error', error({ message: fault }, 'invalid-section')); return; }
       if (!request.seed(loaded?.field_revs)) return;
       section = loaded; selected = []; rev = editorRev(loaded?._rev);
+      full = selected;
       reset(); host.onRender();
     },
     /** @param {EditorOp | EditorOp[]} ops @param {import('./commit.js').FocusPlan} target */

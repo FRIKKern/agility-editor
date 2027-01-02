@@ -102,7 +102,7 @@ export function sayLetters(canvas, ctrl) {
   /** @param {Event} ev */
   const unseen = (ev) => {
     const [id] = ctrl.selected;
-    return ev.target === canvas && !!id && !selectionFocusTarget(canvas, id, null);
+    return ev.target === canvas && (ctrl.lost || (!!id && !selectionFocusTarget(canvas, id, null)));
   };
   /** The text went away, and no block has the focus. @param {Event} ev */
   const onCanvas = (ev) => ev.target === canvas && gathered.has(canvas);
@@ -158,5 +158,9 @@ export function sayLetters(canvas, ctrl) {
     if (!nowhere(ev)) return;
     const words = pasteWords(ev).trim();
     if (words) add(words, quoted(words));
+    else if (ctrl.lost && ev.target === canvas && ev.clipboardData?.files?.length) {
+      ev.preventDefault();
+      sayKey(canvas, 'Choose a block on the page first, then paste.');
+    }
   });
 }
