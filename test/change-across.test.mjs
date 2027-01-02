@@ -230,6 +230,14 @@ test('texts that don’t make one column stay', async (t) => {
   });
   await mark(me, 'a', 6, 'd', 7);
   await stays(me, /don’t stand in one column/, () => me.press('Backspace'));
+
+  // One under another, but with a picture beside the middle one.
+  const beside = await page(t, [p('a', A), p('b', B), picture, p('c', C)], ({ layout }) => {
+    layout.frames.wide.places = { a: { area: [1, 5, 2, 21] }, b: { area: [2, 5, 3, 12] },
+      img: { area: [2, 13, 3, 21] }, c: { area: [3, 5, 4, 21] } };
+  });
+  await mark(beside, 'a', 6, 'c', 6);
+  await stays(beside, /don’t stand in one column/, () => beside.press('Backspace'));
 });
 
 test('all of it: the next letter begins a new paragraph in its place', async (t) => {
