@@ -57,8 +57,8 @@ export function changeAcross(canvas, press, lines, first = () => true) {
   const how = 'asks' in box.dataset ? BUSY : edit?.lines?.on ? 'unsaved' : plan();
   const why = typeof how === 'string' ? how : first() ? '' : 'clipboard';
   if (why || typeof how === 'string') {
-    // It is marked as it is now, and the author is told to look.
-    press.seen = seenIn(box, far, down);
+    // It is marked as it is now, and the author is told to look. A no for another reason tells nothing of that.
+    if (why === 'changed') press.seen = seenIn(box, far, down);
     sayNo(canvas, ...notChanged(why, lines.join(' ')), true);
     return null;
   }

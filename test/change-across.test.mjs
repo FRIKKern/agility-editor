@@ -381,6 +381,15 @@ test('what somebody else has changed since it was marked doesn’t go before the
     await me.press('z', UNDO);
     deepEqual(me.editor.section, theirs, 'their step stands');
   }
+  // A key that does nothing for another reason hasn't told of it.
+  const me = await page(t, all());
+  await mark(me, 'c', 6, 'a', 6);
+  ok(me.editor.apply(steps[0][0]));
+  await quiet();
+  me.editor.readOnly = true;
+  await stays(me, /the editor is read-only/, () => me.press('Backspace'));
+  me.editor.readOnly = false;
+  await stays(me, /somebody else has changed what is selected/, () => me.press('Backspace'));
 });
 
 test('over another text that is open with refused words nothing is changed', async (t) => {
