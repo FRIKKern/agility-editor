@@ -53,5 +53,5 @@ display:block;[data-low]>&:not([data-resize=e]){display:none}}}
 [data-slot=agility-binding-panel]:not([hidden]),[data-slot=agility-field-creation]{
 display:grid;gap:var(--agility-gap-s,calc(var(--ui-spacing,.25rem)*2));justify-items:start}
 [data-slot=agility-surface-bar]{display:contents}
-::highlight(agility){background-color:var(--bark-selected);color:var(--ui-foreground)}
+::highlight(agility){background-color:Highlight;color:HighlightText}
 #reset-status:empty{display:none}[data-said]::before{content:attr(data-said)/""}
