@@ -169,7 +169,7 @@ async function measure(t, key) {
   ok(section, 'missing A11Y-1 page ' + key);
   const fields = key === 'rsvp' ? summary : [];
   const record = { key, page: section.blocks[0].heading, blocks: section.blocks.map((b) => b.id),
-    views: looks.map(([width, scheme]) => ({ look: width + ' ' + scheme })) };
+    views: looks.map(([width, scheme]) => /** @type {any} */ ({ look: width + ' ' + scheme })) };
   const failures = [];
   let readings = 0;
   const viewsAt = async (wide) => {

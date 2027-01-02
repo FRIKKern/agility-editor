@@ -142,7 +142,7 @@ export function saveReadings(editor, news) {
   }).join(', ');
 }
 
-/** What one surface of one view came to, for the test's own report. */
+/** What one surface of one view came to, for the test's own report. @param {any} row */
 export const tally = ({ samples, operated, text, boundary, focus, validation, inlineFocus }) => `${samples} text runs, `
   + `${operated.length} controls operated, text ${text}, boundary ${boundary}, focus ${focus}`
   + (inlineFocus ? `, error ${validation}, inline focus ${inlineFocus}` : '');
