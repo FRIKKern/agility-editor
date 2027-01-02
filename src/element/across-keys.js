@@ -20,12 +20,12 @@ export const STAYS = {
   filled: ['a text that is selected is filled from a field. See Details', 'a text is filled from a field'],
   marked: ['the text it ends in has formatting or links', 'a text has formatting or links'],
   hidden: ['a text that is selected has words or formatting that the page doesn’t show', 'hidden words would be lost'],
-  more: ['a text that is selected has more than its words, and that would be lost', 'it has more than words'],
+  more: ['a text that is selected has more than its words, and that would be lost', 'a text has more than words'],
   title: ['the page would lose its title', 'the title would be lost'],
   column: ['the texts don’t stand in one column', 'not in one column'],
   unsaved: ['a text that is selected has words that aren’t saved yet', 'a text isn’t saved yet'],
   changed: ['somebody else has changed what is selected. Look at it, and do it once more',
-    'someone changed it first'],
+    'others changed it. Try again'],
   rule: ['a text that is selected is used by a layout rule', 'a layout rule uses a text'],
   clipboard: ['the words couldn’t be copied', 'the words couldn’t be copied'],
 };
@@ -33,8 +33,9 @@ export const STAYS = {
  * @returns {[string, string]} */
 export function notChanged(why, letters = '') {
   const [reason, short] = STAYS[why] ?? [why, why.split(',')[0]];
-  const not = letters.trim() && `Not written: “${named(letters)}”.`;
-  return [`${not && `${not} `}Nothing was changed: ${reason}.`, not || `Nothing was changed: ${short}.`];
+  const not = letters.trim() && `Not written: “${named(letters)}”. `;
+  // Where there is little room, why matters more than which letters.
+  return [`${not}Nothing was changed: ${reason}.`, `Nothing was changed: ${short}.`];
 }
 
 const CARET = /^(Arrow\w+|Home|End)$/;

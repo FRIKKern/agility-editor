@@ -7,6 +7,7 @@ import { LEFT_OUT, notChanged, NOTHING, STAYS } from '../src/element/across-keys
 import { dropWords } from '../src/element/drop-words.js';
 import { notDone, WHY } from '../src/element/join-plan.js';
 import { landingSaid, moveSaid, moveShort, refusedSaid } from '../src/element/move-said.js';
+import { BUSY } from '../src/element/others-words.js';
 
 const WORDS = 'Warm water from the harbour and the old engine that drove the pump until last winter';
 // `m` is the one that moves. It is drawn over the blocks before it, and under those after it.
@@ -35,10 +36,12 @@ export function moveSentences(add) {
     [LEFT_OUT.picture, /^Only the words were copied/], [LEFT_OUT.text, /^Copied, .*without .*isn’t saved/]])) {
     add(text, keeps, how);
   }
-  for (const why of [...Object.keys(STAYS), NO, LOCKED]) for (const letters of ['', 'Warm water from the harbour']) {
-    const [text, short] = notChanged(why, letters);
-    // Long letters give way, as names do.
-    add(text, letters ? /^Not written: “Warm( water from the harbour|( \w+)*…)”\./ : /^Nothing was changed: .+\.$/,
+  for (const why of [...Object.keys(STAYS), NO, LOCKED, BUSY]) {
+    const [whole, short] = notChanged(why), [text] = notChanged(why, 'Warm water from the harbour');
+    add(whole, /^Nothing was changed: .+\.$/, { short, beside: true });
+    // Why always stands whole. Long letters give way, as names do, and are left out where there is little room.
+    const [all, few] = [whole, short].map((words) => words.replaceAll('.', '\\.'));
+    add(text, new RegExp(`^(Not written: “Warm( water from the harbour|( \\w+)*…)”\\. ${all}|${few})$`),
       { short, beside: true });
   }
   const heading = stepName(/** @type {any} */ (BLOCKS.find(({ id }) => id === 'm')));
