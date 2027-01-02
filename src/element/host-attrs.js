@@ -4,6 +4,7 @@
 
 import { unlocked } from '../canvas/kept-text.js';
 import { locked, supports } from '../chrome/save-lock.js';
+import { tellLetters } from '../canvas/letters.js';
 import { titlesChanged } from './history-view.js';
 import { drawFailed, STALE } from './host-local.js';
 import { sayStale } from './key-note.js';
@@ -18,6 +19,10 @@ export class ReflectedAttrs extends HTMLElement {
     'draft-saving'];
   /** @type {import('../model/bound-display.js').FieldTitles} */ #fields;
   /** @type {Record<string, unknown> | undefined} */ #values;
+  constructor() {
+    super();
+    tellLetters(this);
+  }
   refreshValues() {}
   get values() { return this.#values; }
   set values(doc) { this.#values = doc; this.#draw(); }

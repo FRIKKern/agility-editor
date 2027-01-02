@@ -449,6 +449,8 @@ after the answer: the author writes on meanwhile, so save again if a `bp-agility
 that. It is a lock: no other text opens, and what the author finishes waits in its text.
 When you lift the lock, the binding panel is ready for the block chosen while the page was locked.
 
+An app that also wants each letter before it is saved has `bp-agility:text`, in [SEAMS.md](SEAMS.md).
+
 ```js
 import { BpAgility } from '@agility/editor/element'; // Registers <bp-agility> in a DOM.
 import { barkparkDraft } from '@agility/editor/barkpark';

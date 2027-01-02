@@ -165,6 +165,19 @@ touched.
   when Undo or Redo made the batch, additive), `bp-agility:proof {bundle}` (seam 3),
   `bp-agility:error {code, message}` in 0.1. Contract 0.2 adds conflict details below. In both, an app that decides
   about each step (`accept`) gets one each time it says no, also when the same words are asked for again.
+- **Each letter:** `bp-agility:text {id, field, text, after?, content?}` comes for each change in a text that is open on
+  the canvas, before any of it is in the section. `text` is all that stands there now, as it is written: spaces and line
+  breaks aren't tidied yet. A new paragraph has no block until it is finished: its `id` is `null` and `after` is the
+  block it stands below. "Edit paragraph" also gives `content`, the same words with italics and links, and speaks when
+  only those change. A letter that is being composed (accents, Japanese, dictation) is told once it is finished, so a
+  change can hold more than one letter. On the canvas, an Enter that splits a paragraph or goes on in a new one, joining
+  two paragraphs, and pasting several lines into a paragraph are steps, not letters: what they change comes as
+  `bp-agility:ops`. A line break that only goes into the open text is a letter like any other, as with Enter in a quote
+  or in "Edit paragraph". But while your `accept` has a step to answer, lines below the words you were sent can be the
+  next paragraph: `ops` says which. If it says no to a heading with lines written below it, those lines stay in the
+  heading's text, and come as part of its `text`, until the heading is taken. `field` names the text, not where it is
+  stored: `ops` says that, and the words are stored when it comes, not before.
+  A text that is closed without a change, as with Cancel, tells nothing, so show the letters as not saved yet.
 - **No reset event:** Reset, Undo reset and Redo of Reset are the standalone page's, not the element's, so a host
   never gets one. The page sends the dev server the `rev` it last saw, `POST /api/reset {rev}` as `PUT /api/draft`
   does, and the server refuses a stale one with 409, so the page shows its save conflict.
