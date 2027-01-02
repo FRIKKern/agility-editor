@@ -3,7 +3,7 @@
 // word of the author's. Only the open text and its own block are read, never the page.
 import { COMPOSING } from './composing.js';
 import { editOf } from './kept-text.js';
-import { formIn } from './open-form.js';
+import { afterPress, formIn } from './open-form.js';
 import { textField } from './text-host.js';
 
 /** @typedef {HTMLElement & { emit?: (name: string, detail: object) => void }} Editor */
@@ -52,8 +52,20 @@ export function tellLetters(editor) {
     if (isWords(at)) setTimeout(() => tell(at));
   });
   // Italic and Apply link change the words' marks without a letter.
+  // Removing a mark can take the form back to its starting words. Count what it held just before this click.
+  const hadWords = new WeakSet();
+  editor.addEventListener('click', (ev) => {
+    const held = formIn(editor);
+    if (held?.form.contains(target(ev)) && held.words()[0]) hadWords.add(ev);
+  }, true);
   editor.addEventListener('click', (ev) => {
     const at = target(ev), held = formIn(editor);
-    if (held?.form.contains(at) && (held.words()[0] || last.has(held.form))) tell(at);
+    if (!held?.form.contains(at)) return;
+    // Queue behind the panel's newer words and the mark. The panel's words alone are already in the page.
+    const canvas = held.form.closest('[data-slot="agility-canvas"]');
+    if (held.older && held.waits?.() && canvas && afterPress(canvas, () => {
+      if (at.isConnected && held.words()[0]) tell(at);
+    })) return;
+    if (held.words()[0] || hadWords.has(ev)) tell(at);
   });
 }

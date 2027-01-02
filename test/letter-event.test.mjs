@@ -164,3 +164,86 @@ test('the address in “Edit paragraph” is no word until Apply link, and Cance
   assert.equal(told.length, 1);
   assert.equal(app.editor.section.blocks.find((/** @type {any} */ { id }) => id === 'p1').text, 'First paragraph');
 });
+
+const { mountBlockInspector } = await import('../src/chrome/block-inspector-row.js');
+const { portableParagraph } = await import('../src/model/paragraph-runs.js');
+const { mouse } = await import('../test-support/drawn-page.mjs');
+
+/** From the panel's field straight to a mark in the form. @param {import('node:test').TestContext} t */
+async function paragraph(t) {
+  const app = await mountAgilityEditor(host, { section: page() });
+  const { editor } = app, aside = host.appendChild(document.createElement('aside'));
+  t.after(() => { app.destroy(); aside.remove(); });
+  // jsdom has no style for the panel's ::before.
+  const style = window.getComputedStyle.bind(window);
+  t.mock.method(window, 'getComputedStyle', el => style(el));
+  mountBlockInspector({ doc: document, editor, inspector: aside, getDraft: () => null });
+  const told = [];
+  editor.addEventListener('bp-agility:text', ev => told.push(ev.detail));
+  const button = name => host.querySelector(`ui-button[aria-label="${name}"] [data-slot=button]`);
+  editor.focusBlock('p1');
+  button('Edit paragraph').click();
+  const form = editor.querySelector('[aria-label="Edit paragraph"][role=group]');
+  const box = form.querySelector('textarea');
+  const write = (at, value) => {
+    at.focus();
+    at.value = value;
+    at.dispatchEvent(new window.InputEvent('input', { bubbles: true }));
+  };
+  const press = (name, newer) => {
+    box.setSelectionRange(0, 5);
+    if (newer) write(aside.querySelector('textarea[name=text]'), newer);
+    const at = button(name), { send } = mouse(window, later), point = { x: 1, y: 1 };
+    at.tabIndex = 0;
+    send(at, 'pointerdown', point, { buttons: 1 });
+    at.focus();
+    send(at, 'pointerup', point);
+    at.click();
+  };
+  return { told, box, form, press, write, cancel: () => button('Cancel paragraph').click() };
+}
+
+for (const name of ['Italic', 'Apply link']) {
+  test(`${name} tells the app once, on the newer words waiting in the panel`, async t => {
+    const { told, box, form, press, write } = await paragraph(t);
+    const href = 'https://example.org/trips';
+    if (name === 'Apply link') write(form.querySelector('input'), href);
+    press(name, 'First trip');
+    await later();
+    assert.equal(box.value, 'First trip');
+    assert.equal(form.lastElementChild.textContent, name === 'Italic' ? 'Italics applied.' : 'Link applied.');
+    const mark = name === 'Italic' ? { italic: true } : { href };
+    assert.deepEqual(told, [{ id: 'p1', field: 'text', text: 'First trip',
+      content: portableParagraph([{ text: 'First', ...mark }, { text: ' trip' }]) }]);
+    // Taking the mark away is a change too, even though the form now matches the page.
+    if (name === 'Apply link') write(form.querySelector('input'), '');
+    press(name);
+    await later();
+    assert.equal(told.length, 2);
+    assert.deepEqual(told[1].content, portableParagraph([{ text: 'First trip' }]));
+  });
+}
+
+test('no mark is told when the selected words are gone from the newer paragraph', async t => {
+  const { told, box, press, write } = await paragraph(t);
+  write(box, 'First trip');
+  press('Italic', 'Another trip');
+  await later();
+  assert.equal(box.value, 'Another trip');
+  assert.deepEqual(told.map(event => event.text), ['First trip']);
+  box.click(); // Going back to select words is not an edit either.
+  assert.equal(told.length, 1);
+});
+
+for (const newer of ['', 'First trip']) {
+  test(`Cancel right after Italic tells only a mark already made (${newer || 'no waiting words'})`, async t => {
+    const { told, form, press, cancel } = await paragraph(t);
+    press('Italic', newer);
+    cancel();
+    await later();
+    assert.equal(form.isConnected, false);
+    if (newer) assert.deepEqual(told, []);
+    else assert.deepEqual(told, [{ id: 'p1', field: 'text', text: 'First paragraph',
+      content: portableParagraph([{ text: 'First', italic: true }, { text: ' paragraph' }]) }]);
+  });
+}
