@@ -495,6 +495,7 @@
  "test/text-block-marks.test.mjs": 7.2,
  "test/text-owner-last.test.mjs": 10.8,
  "test/text-owner-rest.test.mjs": 5.5,
+ "test/three-texts.test.mjs": 80,
  "test/typing-while-saving.test.mjs": 22.1,
  "test/unapplied-asks-app.test.mjs": 4,
  "test/unapplied-words.test.mjs": 10.3,
