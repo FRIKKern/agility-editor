@@ -4,7 +4,7 @@ import { NAME_REQUIRED } from './field-name-words.js';
 export const MARKUP = `
 <section data-slot="agility-binding-panel" aria-label="Fill from a field" hidden>
   <p data-slot="agility-current-binding" aria-live="polite" aria-atomic="true" tabindex="-1"
-    style="overflow-wrap:anywhere"
+    style="margin:0;overflow-wrap:anywhere"
     ><span></span><span></span><span></span></p>
   <ui-field data-slot="field">
     <ui-field-label data-slot="field-label">Document field</ui-field-label>
@@ -23,7 +23,7 @@ export const MARKUP = `
       </template>
     </ui-select>
   </ui-field>
-  <div data-slot="agility-binding-actions"></div>
+  <div data-slot="agility-binding-actions" style="display:flex;flex-wrap:wrap;gap:inherit"></div>
   <div data-slot="agility-field-creation" role="group" aria-label="New document field">
     <ui-field data-slot="field">
       <ui-field-label data-slot="field-label">Field name</ui-field-label>

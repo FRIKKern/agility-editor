@@ -9,6 +9,7 @@ import { keepForBlock } from './kept-letters.js';
 import { pasteLines, pasteWords } from './paste-words.js';
 import { isBlankPage, mayBeEmpty, sampleOf, START, titleOf } from '../model/new-page.js';
 import { sayLetters } from './say-letters.js';
+import { selectAcross } from './select-across.js';
 
 export { noText } from './say-letters.js';
 
@@ -131,5 +132,6 @@ export function openSamples(canvas, ctrl, open, release) {
     box.dispatchEvent(new win.InputEvent('input', { bubbles: true, data: words, inputType: 'insertFromPaste' }));
   });
   sayLetters(canvas, ctrl);
+  selectAcross(canvas);
   return { write, hold, keep: (trigger, id, answer, no) => keepForBlock(canvas, ctrl, open, trigger, id, answer, no) };
 }
