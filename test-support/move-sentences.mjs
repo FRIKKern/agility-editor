@@ -37,7 +37,8 @@ export function moveSentences(add) {
   }
   for (const why of [...Object.keys(STAYS), NO, LOCKED]) for (const letters of ['', 'Warm water from the harbour']) {
     const [text, short] = notChanged(why, letters);
-    add(text, letters ? /^Not written: “Warm water from the harbour”\./ : /^Nothing was changed: .+\.$/,
+    // Long letters give way, as names do.
+    add(text, letters ? /^Not written: “Warm( water from the harbour|( \w+)*…)”\./ : /^Nothing was changed: .+\.$/,
       { short, beside: true });
   }
   const heading = stepName(/** @type {any} */ (BLOCKS.find(({ id }) => id === 'm')));
