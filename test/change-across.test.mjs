@@ -189,6 +189,10 @@ const SHUT = [
   ['a quote with a name', { id: 'q', type: 'quote', text: 'Said.', attribution: 'The keeper' }, /more than its words/],
   ['words that hide others', p('o', 'Seen', { content: RUNS }), /words or formatting that the page doesn’t show/],
   ['the title', h('t', 'The title', { level: 1 }), /the page would lose its title/],
+  ['a list that shows only its heading', { id: 'l', type: 'list', heading: 'Bring', items: ['Towel', 'Socks'] },
+    /words or formatting that the page doesn’t show/],
+  ['a list with a text that isn’t drawn', { id: 'l', type: 'list', text: 'Bring', items: ['Towel', 'Socks'] },
+    /words or formatting that the page doesn’t show/],
 ];
 for (const [name, block, why] of SHUT) {
   test(`over ${name} nothing is changed, whatever the key, and it is said`, async (t) => {
@@ -356,6 +360,21 @@ for (const [name, act, shown, now, letters] of WAITS) for (const up of [true, fa
     }
   });
 }
+
+test('after a no, whoever heard the letters hears that they are gone, and nobody else hears anything', async (t) => {
+  for (const [keys, hears] of /** @type {[string[], boolean][]} */ ([[['x', 'Y', 'Z'], true],
+    [['Backspace', 'Y', 'Backspace'], true], [['x'], false], [['Backspace'], false]])) {
+    const me = await asked(t, all()), heard = /** @type {string[]} */ ([]);
+    await mark(me, 'a', 6, 'c', 6);
+    me.editor.addEventListener('input', () => { heard.push(me.box().value); });
+    for (const key of keys) await me.press(key);
+    equal(heard.length, keys.length - 1, 'the key that changes the marking is no letter in the text');
+    me.fail('no');
+    await me.answer();
+    me.fail('');
+    deepEqual([me.box().value, heard.slice(keys.length - 1)], [A, hears ? [A] : []], keys.join(' '));
+  }
+});
 
 test('on a locked page, or while an app has another step, nothing is changed, and the letter is named', async (t) => {
   const me = await asked(t, all());

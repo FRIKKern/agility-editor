@@ -64,7 +64,10 @@ export function changeAcross(canvas, press, lines, end, first = () => true) {
   }
   end();
   const { pieces, place, rest } = how;
-  edit.replaces = { raw, at, plan, lost: (words, caret) => added(rest, words, caret) };
+  const replaces = { raw, at, plan, heard: false,
+    lost: (/** @type {string} */ words, /** @type {number} */ caret) => added(rest, words, caret) };
+  edit.replaces = replaces;
+  box.addEventListener('input', () => { replaces.heard = true; }, { once: true });
   box.value = pieces.join('\n');
   const caret = box.value.length - pieces[pieces.length - 1].length + place;
   box.setSelectionRange(caret, caret);

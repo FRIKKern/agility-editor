@@ -14,9 +14,9 @@
  * before letter `place` in the last. `rest`: the same without what was written.
  * @typedef {{ pieces: string[], place: number, rest: string }} Left */
 /** A change of it on its way. `plan`: what it does to the page as it is now, or why it can't. `lost`: what the author
- * wrote, in the words that weren't taken.
- * @typedef {{ raw: string, at: number, plan: () => Left | string, lost: (words: string, caret: number) => string
- *   }} Replaces */
+ * wrote, in the words that weren't taken. `heard`: whether an input event has told of letters since.
+ * @typedef {{ raw: string, at: number, plan: () => Left | string, lost: (words: string, caret: number) => string,
+ *   heard: boolean }} Replaces */
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,

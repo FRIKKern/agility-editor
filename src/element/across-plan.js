@@ -28,17 +28,20 @@ const LOOKS = /^(id|type|align|level|anchor|tone|ordered|start|task|items|headin
 const oneLine = (/** @type {string} */ words) => words.replace(/\s+/g, ' ').trim();
 
 /** Whether all the words a block holds are those that are drawn. @param {Block} block */
-function allShown({ heading, text, content }) {
+function allShown({ type, items, heading, text, content }) {
   const held = [heading, text, content].filter((value) => value != null)
     .map((value) => oneLine(paragraphWords({ type: 'paragraph', text: value }) ?? `${value}`));
-  return new Set(held.filter(Boolean)).size < 2;
+  const words = new Set(held.filter(Boolean)).size;
+  // A list with a heading is drawn as the heading alone.
+  if (type === 'list') return heading == null && !words;
+  return words < 2 && ![items ?? []].flat().length;
 }
 /** Whether a block has no more than its words, and how they look. @param {Block} block @returns {boolean} */
 function noMore(block) {
   return Object.entries(block).every(([key, value]) => value == null || LOOKS.test(key))
     && [block.items ?? []].flat().every((/** @type {any} */ item) => typeof item !== 'object' || Array.isArray(item)
       || (item && (item.text == null || item.content == null) && [item.children ?? []].flat().every(
-        (/** @type {any} */ list) => list?.type === 'list' && noMore(list))));
+        (/** @type {any} */ list) => list?.type === 'list' && noMore(list) && allShown(list))));
 }
 /** Whether other words can be written in the block. @param {Block} block */
 const takes = (block) => !!FIELD[block.type] && (block.type === 'heading' || block.heading == null);
