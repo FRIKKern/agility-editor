@@ -4,6 +4,19 @@
  * or several lines were 'pasted' in it; or what is marked 'across' several texts goes.
  * @typedef {'above' | 'below' | 'pasted' | 'across'} Change
  * @typedef {boolean | 'under' | Change} Advance */
+/** What is marked over several texts. `raw`: the words of the open text, which the drag began in, before letter `at`.
+ * `far`: the other texts, the nearest first, and `down` if they stand below. `to`: the letter it ends before in the
+ * last of them, in the `words` that are drawn there. Without `at` all of that text is marked. `seen`: how the page was,
+ * and which blocks were marked, as the author saw it last.
+ * @typedef {{ raw: string, at: number, far: string[], down: boolean, to?: { at?: number, words: string },
+ *   seen: { page?: object | null, ids: string } }} Marking */
+/** What is left of it. `pieces`: the paragraphs, as the open text shows them until the app has answered, and the caret
+ * before letter `place` in the last. `rest`: the same without what was written.
+ * @typedef {{ pieces: string[], place: number, rest: string }} Left */
+/** A change of it on its way. `plan`: what it does to the page as it is now, or why it can't. `lost`: what the author
+ * wrote, in the words that weren't taken.
+ * @typedef {{ raw: string, at: number, plan: () => Left | string, lost: (words: string, caret: number) => string
+ *   }} Replaces */
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,
@@ -22,8 +35,7 @@
  *   undoes?: () => boolean, type?: string, joins?: (side: 'above' | 'below', words: string) => boolean,
  *   notDone?: (what: Change, why: string, words?: string) => void, front?: string,
  *   pasted?: { words: string, raw: string, from: number, to: number, at: number }
- *   across?: ReturnType<typeof import('../element/across-change.js').across>,
- *   replaces?: import('../element/across-change.js').Replaces
+ *   across?: (marking: Marking, ids: string, lines: string[]) => Left | string, replaces?: Replaces
  * } & import('./kept-text.js').Follows} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why

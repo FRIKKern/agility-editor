@@ -54,7 +54,7 @@ export function joiner(canvas, ctrl, text) {
      * @param {string[]} tail
      * @returns {string | Promise<string>} why not, or '' */
     join(side, raw, edit, { goesOn, current, open, notDrawn }, tail) {
-      const now = side === 'across' ? edit.replaces?.plan()
+      const now = side === 'across' ? /** @type {import('./across-plan.js').Across | string} */ (edit.replaces?.plan())
         : side === 'pasted' ? paste(raw, tail, edit.pasted) : plan(side, raw);
       if (!now) return NO;
       if (typeof now === 'string') return now;

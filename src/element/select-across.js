@@ -26,7 +26,7 @@ import { pasteWords } from './paste-words.js';
  * author marked it.
  * @typedef {{ box: HTMLTextAreaElement, id: number, words: string, at?: number, copy?: HTMLElement, left?: boolean,
  *   point?: [number, number], far: string[], to?: { at?: number, words: string }, down: boolean, ranges: Range[],
- *   told: number, seen: import('./across-plan.js').Marking['seen'] }} Press */
+ *   told: number, seen: import('../canvas/text-edit-types.js').Marking['seen'] }} Press */
 
 const BOX = '[data-slot="agility-text"]';
 

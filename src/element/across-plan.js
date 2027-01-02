@@ -15,17 +15,10 @@ import { insertParagraphs } from './new-paragraphs.js';
 
 /** @import { Block, Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
-/** What is marked. `raw`: the words of the open text, which the drag began in, before letter `at`. `far`: the other
- * texts, the nearest first, and `down` if they stand below. `to`: the letter it ends before in the last of them, in the
- * `words` that are drawn there. Without `at` all of that text is marked. `page` and `ids`: how the page was, and what
- * was marked, as the author saw it last.
- * @typedef {{ raw: string, at: number, far: string[], down: boolean, to?: { at?: number, words: string },
- *   seen: { page?: object | null, ids: string } }} Marking */
-/** `pieces`: the paragraphs that are left, as the open text shows them until the app has answered, and the caret before
- * letter `place` in the last. `rest`: the same without what was written. `mode`: a new paragraph is next, below `to`.
- * `step`: its name in the history.
- * @typedef {Omit<import('./join-plan.js').Join, 'ids'> & { pieces: string[], place: number, rest: string,
- *   mode?: 'draft', step: string, ids: (string | undefined)[] }} Across */
+/** @typedef {import('../canvas/text-edit-types.js').Marking} Marking */
+/** `mode`: a new paragraph is next, below `to`. `step`: its name in the history.
+ * @typedef {Omit<import('./join-plan.js').Join, 'ids'> & import('../canvas/text-edit-types.js').Left
+ *   & { mode?: 'draft', step: string, ids: string[] }} Across */
 
 /** The texts that can go, or take other words, and where they keep them. In a list nothing else is written. */
 const FIELD = /** @type {Record<string, string>} */ ({ __proto__: null, heading: 'heading', paragraph: 'text',

@@ -10,12 +10,8 @@ import { sayNo } from './key-note.js';
 import { BUSY } from './others-words.js';
 import { paragraphsOf } from './paste-words.js';
 
-/** @typedef {import('./across-plan.js').Marking} Marking */
+/** @typedef {import('../canvas/text-edit-types.js').Marking} Marking */
 /** @typedef {import('./across-plan.js').Across} Across */
-/** A change on its way. `raw`: the words of the open text before it, and `at` the letter the drag began before. `plan`:
- * what it does to the page as it is now. `lost`: what the author wrote, in the words that weren't taken.
- * @typedef {{ raw: string, at: number, plan: () => Across | string, lost: (words: string, caret: number) => string
- *   }} Replaces */
 
 /** The blocks that are marked, from the top. @param {HTMLTextAreaElement} box @param {string[]} far
  * @param {boolean} down */
