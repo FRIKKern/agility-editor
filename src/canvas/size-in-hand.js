@@ -4,7 +4,7 @@
 // else moves until it is let go. Its words break as they will, and a picture keeps its shape: its height comes from its
 // width. Only what is seen: nothing here is stored.
 import { articleFlow } from './article-order.js';
-import { seen, slide } from './held-blocks.js';
+import { seen, slide } from './glide.js';
 import { isCalm, MOTION } from './motion.js';
 import { whenAnswered } from './when-answered.js';
 

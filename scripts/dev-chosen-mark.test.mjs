@@ -1,7 +1,7 @@
 // In Chrome with a mouse: the mark round what is chosen. One thin line by mouse, a thicker one by keyboard. Three small
 // handles on one chosen block, whether the pointer is there or not, and none on several. Blocks chosen together share
 // one frame only when all inside it are chosen. A thin line comes with the mouse on a block's handle, and goes at a
-// key. A drag shows the dashed box alone, and the drop moves neither the page nor the panel. AGILITY_EVIDENCE_DIR keeps
+// key. A drag shows the open place alone, and the drop moves neither the page nor the panel. AGILITY_EVIDENCE_DIR keeps
 // pictures.
 import { deepEqual, equal, ok } from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
@@ -126,10 +126,11 @@ for (const width of [1440, 390]) for (const theme of ['light', 'dark']) {
     await mouse('mouseMoved', { x: from.x, y: to.y }, 1);
     await until(() => evaluate("document.querySelectorAll('[data-slot=agility-ghost]').length"), n => n === 1);
     await mark('dragging', { lines: [0] });
-    // It isn't pale in its place any more: it is in the hand, and its outline is where it was.
+    // It isn't pale in its place any more: it is in the hand, and the place it will get stands open.
     deepEqual(await evaluate(`(() => { const block = ${node('b5')};
       return [getComputedStyle(block).outlineStyle, getComputedStyle(block.firstElementChild).visibility,
-        document.querySelectorAll('[data-held] [data-block-id=b5]').length]; })()`), ['dashed', 'hidden', 1]);
+        document.querySelectorAll('[data-held] [data-block-id=b5]').length,
+        document.querySelectorAll('[data-slot=agility-place]').length]; })()`), ['none', 'hidden', 1, 1]);
     const held = await evaluate(place);
     await mouse('mouseReleased', { x: from.x, y: to.y });
     await until(() => evaluate(`${editor}.readOnly === false && ${editor}.rev !== '${rev}'`), Boolean);
