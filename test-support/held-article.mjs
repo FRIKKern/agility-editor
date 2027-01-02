@@ -37,7 +37,7 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0, hang = 0
     const id = this.closest('[data-block-id]')?.dataset.blockId;
     if (keys[0].transform) flights.push({ id, what: this.localName, from: keys[0].transform });
     if (keys.every((each) => each.backgroundColor === 'transparent')) clear.add(this.dataset.blockId);
-    const flight = { onfinish: () => {} };
+    const flight = { onfinish: () => {}, cancel: () => {} };
     setTimeout(() => flight.onfinish());
     return flight;
   });
@@ -83,6 +83,10 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0, hang = 0
       return own ? box(parseFloat(at.left) + dx, parseFloat(at.top) + dy, WIDE, highOf(own.dataset.blockId))
         : box(dx, dy, 24 * COLUMN, 0);
     }
+    if (this.dataset.slot === 'agility-ghost') {
+      const [left, top, width, height] = ['left', 'top', 'width', 'height'].map((name) => parseFloat(this.style[name]));
+      return box(left, top + TOP - scrolled, width, height);
+    }
     if (!own || !canvas.contains(own)) return box(0, 0, 0, 0);
     const { top, high: tall } = band(own.dataset.blockId);
     return box((Number(own.dataset.area.split(',')[1]) - 1) * COLUMN, top, WIDE, tall);
@@ -116,7 +120,7 @@ export function open(t, count, { high = [], accept, head = 0, foot = 0, hang = 0
   /** What the author sees: a line, and where; one that stands, and where; a frame; more of them; or nothing. */
   const shown = () => {
     const ghost = canvas.querySelector('[data-slot=agility-ghost]'), out = [];
-    const above = editor.querySelector('[data-above] > div'), line = ghost?.firstElementChild;
+    const above = editor.querySelector('[data-above] > [data-landing]'), line = ghost?.firstElementChild;
     if (above) {
       out.push(above.style.width === '3px' ? `side ${parseFloat(above.style.left) + 1.5}`
         : `line ${parseFloat(above.style.top) + 1.5}${above.style.position === 'fixed' ? ' at the edge' : ''}`);

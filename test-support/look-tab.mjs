@@ -49,10 +49,11 @@ export const BACKDROP = `(node) => { for (let at = node; at; at = at.parentEleme
  * A dev server holding `blocks` (each with its wide and compact area) and a tab on it.
  * @param {import('node:test').TestContext} t @param {{ id: string, wide: number[], compact: number[] }[]} blocks
  * @param {string} [captures]
- * @param {{ prove?: Function, mouse?: boolean }} [opts] `prove` (dev.mjs) lets Check page run
- * the proof; `mouse`: Chrome says it has one, where it otherwise says it has none, as a phone does
+ * @param {{ prove?: Function, mouse?: boolean, scrollbars?: boolean }} [opts] `prove` (dev.mjs) lets Check page run
+ * the proof; `mouse`: Chrome says it has one, where it otherwise says it has none, as a phone does; `scrollbars`: it
+ * draws them, where it otherwise hides them. The tab has a port and a Chrome of its own, `pid`, so nobody else gets it
  */
-export async function lookTab(t, blocks, captures, { prove, mouse } = {}) {
+export async function lookTab(t, blocks, captures, { prove, mouse, scrollbars } = {}) {
   const port = await freePort();
   const server = await startDevServer(0, prove && ((origin, draft) => prove(origin, draft, undefined, port)));
   let pid, tab;
@@ -74,7 +75,7 @@ export async function lookTab(t, blocks, captures, { prove, mouse } = {}) {
   };
   await seed(blocks);
   if (captures) await mkdir(captures, { recursive: true });
-  pid = await startTestChrome(t, port, { mouse });
+  pid = await startTestChrome(t, port, { mouse, scrollbars });
   tab = await openTab(port);
   const { send, evaluate, key } = tab;
 
@@ -126,5 +127,5 @@ export async function lookTab(t, blocks, captures, { prove, mouse } = {}) {
     if (!checked) await key(' ', 'Space');
     await until(() => evaluate(`${radio}?.getAttribute('aria-checked')`), (now) => now === 'true');
   };
-  return { ...tab, seed, view, open, capture, choose, pick };
+  return { ...tab, pid, seed, view, open, capture, choose, pick };
 }
