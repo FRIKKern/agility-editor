@@ -41,6 +41,8 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: node scripts/ci-lean.mjs
       - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-list.mjs plan
   run:
     needs: plan
@@ -48,10 +50,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
-    # Four jobs at a time over all runs, not two in each: every job in scripts/ci-list.mjs has a place from 1 to 4, and
-    # a place runs one job at a time, whichever run it is from. The others wait. `queue: max` lets up to 100 wait in
-    # each place; without it GitHub keeps one, and cancels it when the next comes. Only runs with these lines take
-    # part: a pull request into a branch with an older copy of this file runs beside the four.
+    # 24 jobs at a time over all runs: the plan gives every job a place from 1 to 24, and a place runs one job at a
+    # time, whichever run it is from. The others wait. The place is in the name, for the next plan to read
+    # (scripts/ci-places.mjs). `queue: max` lets up to 100 wait in each place; without it GitHub keeps one, and cancels
+    # it when the next comes. Only runs with these lines take part: a pull request into a branch with an older copy of
+    # this file runs beside them.
+    name: ${{ matrix.name }}, place ${{ matrix.place }}
     concurrency:
       group: agility-place-${{ matrix.place }}
       cancel-in-progress: false
