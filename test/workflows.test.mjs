@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
 import { lint } from '../scripts/checks/workflows.mjs';
 
 const SHA = '1'.repeat(40);
@@ -18,10 +19,14 @@ ${timeout}    env:
 ${steps}${extra}`;
 
 test('a safe workflow passes', () => assert.deepEqual(lint(wf()), []));
-test("this repository's workflows pass", () => {
+test("this repository's workflows pass", async () => {
+  const checked = [];
   for (const f of readdirSync('.github/workflows')) {
     assert.deepEqual(lint(readFileSync(`.github/workflows/${f}`, 'utf8')), [], f);
+    checked.push(f);
   }
+  assert.ok(checked.some((f) => /\.ya?ml$/.test(f)), 'no workflows checked');
+  assert.deepEqual(checked.sort(), (await readdir('.github/workflows')).sort());
 });
 
 const bad = {

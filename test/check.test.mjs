@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,6 +42,10 @@ test('every check passes on the tree and fails on its plant', () => {
   const r = run(root);
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.match(r.stdout, /check: all \d+ passed/);
+  const files = readdirSync(join(root, 'scripts/checks')).filter((f) => f.endsWith('.mjs'));
+  const ran = Array.from(r.stdout.matchAll(/^ok   (.+) \(/gm), (m) => m[1] + '.mjs');
+  assert.ok(files.length);
+  assert.deepEqual(ran.sort(), files.sort());
 });
 
 test('a slow check does not count against a fast sibling’s budget', () => copy((dir) => {
