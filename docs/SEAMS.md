@@ -170,10 +170,13 @@ touched.
   breaks aren't tidied yet. A new paragraph has no block until it is finished: its `id` is `null` and `after` is the
   block it stands below. "Edit paragraph" also gives `content`, the same words with italics and links, and speaks when
   only those change. A letter that is being composed (accents, Japanese, dictation) is told once it is finished, so a
-  change can hold more than one letter. Enter, joining two paragraphs and pasting several lines into one are steps, not
-  letters: what they change comes as `bp-agility:ops`. But while your `accept` has a step to answer, lines below the
-  words you were sent are the next paragraph. `field` names the text, not where it is stored: `ops` says that, and the
-  words are stored when it comes, not before.
+  change can hold more than one letter. On the canvas, an Enter that splits a paragraph or goes on in a new one, joining
+  two paragraphs, and pasting several lines into a paragraph are steps, not letters: what they change comes as
+  `bp-agility:ops`. A line break that only goes into the open text is a letter like any other, as with Enter in a quote
+  or in "Edit paragraph". But while your `accept` has a step to answer, lines below the words you were sent are the next
+  paragraph. If it says no to a heading with lines written below it, those lines stay in the heading's text, and come as
+  part of its `text`, until the heading is taken. `field` names the text, not where it is stored: `ops` says that, and
+  the words are stored when it comes, not before.
   A text that is closed without a change, as with Cancel, tells nothing, so show the letters as not saved yet.
 - **No reset event:** Reset, Undo reset and Redo of Reset are the standalone page's, not the element's, so a host
   never gets one. The page sends the dev server the `rev` it last saw, `POST /api/reset {rev}` as `PUT /api/draft`
