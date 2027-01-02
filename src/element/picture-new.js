@@ -16,6 +16,7 @@ import { UNSAVED } from './open-words.js';
 
 /** @typedef {import('../chrome/image-file.js').Chosen} Chosen */
 /** @typedef {import('./bp-agility.js').BpAgility} BpAgility */
+/** @typedef {import('./pasted-name.js').Name} Name of the file, in the text it was pasted in */
 
 const PANEL = '[data-slot=agility-block-inspector]', ALT = `${PANEL} [data-block-type=figure] [name=alt]`;
 /** As for a picture that takes another's place (../chrome/picture-jobs.js), in ms. */
@@ -72,8 +73,8 @@ export function newPictures(doc, editor, say) {
 
   /** Puts it in once the editor takes steps and no text is open. @param {() => string} after
    * @param {string} src @param {() => boolean} same whether the page is still the one it was dropped on
-   * @param {() => void} waits @returns {Promise<{ id?: string, why?: string }>} */
-  async function put(after, src, same, waits) {
+   * @param {() => void} waits @param {Name} [own] @returns {Promise<{ id?: string, why?: string, late?: any }>} */
+  async function put(after, src, same, waits, own) {
     const wait = () => new Promise((done) => win.setTimeout(done, ASK));
     for (let waited = 0; ;) {
       if (!same()) return {};
@@ -83,8 +84,8 @@ export function newPictures(doc, editor, say) {
       else if (!page.locked()) {
         const made = step(after(), src);
         if (!fits(made)) return { why: PAGE_FULL };
-        const { taken, no } = page.sends(() => editor.apply(made.ops, made.label), wait);
-        if (taken) return { id: made.id };
+        const { taken, no, late } = page.sends(() => editor.apply(own?.step(made.ops) ?? made.ops, made.label), wait);
+        if (taken) return { id: made.id, late };
         if (no) why = SAID_NO;
       }
       if (waited >= REFUSAL_WAIT) return { why };
@@ -104,12 +105,12 @@ export function newPictures(doc, editor, say) {
     alt?.select();
   }
 
-  /** @param {string} chosen the block it follows, which is chosen @param {File} file */
-  async function bring(chosen, file) {
+  /** @param {string} chosen the block it follows, which is chosen @param {File} file @param {Name} [own] */
+  async function bring(chosen, file, own) {
     const one = { at: chosen, before: ids() }, mark = page.mark(), since = did, stop = new win.AbortController();
     const same = () => page.mark() === mark && !stop.signal.aborted;
     // The block it follows may be deleted meanwhile: then it follows the one before that.
-    const after = () => ids().includes(one.at) ? one.at : belowWords(one.at, one.before, ids());
+    const after = () => own?.at() ?? (!own && ids().includes(one.at) ? one.at : belowWords(one.at, one.before, ids()));
     say(''); // what was said before would cover this
     tell(one, comingWords(file.name));
     page.undoes(stop.signal, () => {
@@ -118,12 +119,14 @@ export function newPictures(doc, editor, say) {
       say(undoneWords(file.name));
     });
     /** @type {Chosen} */ let made = {};
-    /** @type {{ id?: string, why?: string }} */ let became = {};
+    /** @type {Awaited<ReturnType<typeof put>>} */ let became = {};
     try {
       for (let tries = 1; tries <= TRIES; tries++) {
         // Again when another edit took the room meanwhile: then it is made to fit what is left.
         made = await readInTurn(win, file, (src) => fits(step(after(), src)), same, stop.signal);
-        became = made.src && same() ? await put(after, made.src, same, () => tell(one, READY)) : { why: made.issue };
+        if (made.src && did === since) await own?.close();
+        became = made.src && same() ? await put(after, made.src, same, () => tell(one, READY), own)
+          : { why: made.issue };
         if (became.why !== PAGE_FULL || made.issue) break;
       }
     } catch {
@@ -135,12 +138,13 @@ export function newPictures(doc, editor, say) {
     tell(one);
     // After whatever the reset or the load itself has to say.
     if (!kept) return void win.setTimeout(() => page.say(replacedWords(file.name)));
+    if (own && became.late && !await became.late) became = { why: SAID_NO };
     if (became.id === undefined) return say(became.why || FAILED);
     // One dropped or pasted after it on the same block comes below it.
     for (const next of later.slice(later.indexOf(one) + 1)) {
       if (next.at === one.at) Object.assign(next, { at: became.id, before: ids() });
     }
-    follow(became.id, chosen, since);
+    follow(became.id, own ? editor.selected[0] : chosen, since);
     const words = landedWords(made);
     if (words) say(words);
   }
