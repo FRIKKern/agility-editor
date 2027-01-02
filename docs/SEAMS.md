@@ -170,8 +170,10 @@ touched.
   breaks aren't tidied yet. A new paragraph has no block until it is finished: its `id` is `null` and `after` is the
   block it stands below. "Edit paragraph" also gives `content`, the same words with italics and links, and speaks when
   only those change. A letter that is being composed (accents, Japanese, dictation) is told once it is finished, so a
-  change can hold more than one letter. While your `accept` has a step to answer, lines below the words you were sent
-  are the next paragraph. The words are stored when `bp-agility:ops` comes, not before.
+  change can hold more than one letter. Enter, joining two paragraphs and pasting several lines into one are steps, not
+  letters: what they change comes as `bp-agility:ops`. But while your `accept` has a step to answer, lines below the
+  words you were sent are the next paragraph. `field` names the text, not where it is stored: `ops` says that, and the
+  words are stored when it comes, not before.
   A text that is closed without a change, as with Cancel, tells nothing, so show the letters as not saved yet.
 - **No reset event:** Reset, Undo reset and Redo of Reset are the standalone page's, not the element's, so a host
   never gets one. The page sends the dev server the `rev` it last saw, `POST /api/reset {rev}` as `PUT /api/draft`

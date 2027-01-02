@@ -149,6 +149,12 @@ test('the address in “Edit paragraph” is no word until Apply link, and Cance
     box.value = text;
     box.dispatchEvent(new window.InputEvent('input', { bubbles: true }));
   };
+  // The address first: the words are as they were.
+  write(form.querySelector('input'), 'https://example.org/');
+  form.querySelector('textarea').click();
+  form.querySelector('input').dispatchEvent(new window.CompositionEvent('compositionend', { bubbles: true }));
+  await later();
+  assert.deepEqual(told, []);
   write(form.querySelector('textarea'), 'First words');
   assert.equal(told.length, 1);
   write(form.querySelector('input'), 'https://example.org/there');

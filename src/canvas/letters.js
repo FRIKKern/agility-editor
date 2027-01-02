@@ -40,16 +40,20 @@ export function tellLetters(editor) {
     editor.emit?.('text', JSON.parse(words));
   };
   const target = (/** @type {Event} */ ev) => /** @type {Element} */ (ev.composedPath?.()[0] ?? ev.target);
+  // The address in "Edit paragraph" is no change of the words until Apply link.
+  const isWords = (/** @type {Element} */ at) => at.localName === 'textarea';
   editor.addEventListener('input', (ev) => {
     const at = target(ev);
-    // The address in "Edit paragraph" is no change of the words until Apply link.
-    if (!(/** @type {InputEvent} */ (ev).isComposing) && at.localName === 'textarea') tell(at);
+    if (!(/** @type {InputEvent} */ (ev).isComposing) && isWords(at)) tell(at);
   });
   // After the last `input`, which some browsers send after this.
-  editor.addEventListener('compositionend', (ev) => { const at = target(ev); setTimeout(() => tell(at)); });
+  editor.addEventListener('compositionend', (ev) => {
+    const at = target(ev);
+    if (isWords(at)) setTimeout(() => tell(at));
+  });
   // Italic and Apply link change the words' marks without a letter.
   editor.addEventListener('click', (ev) => {
     const at = target(ev), held = formIn(editor);
-    if (held?.form.contains(at) && (held.holds() || last.has(held.form))) tell(at);
+    if (held?.form.contains(at) && (held.words()[0] || last.has(held.form))) tell(at);
   });
 }
