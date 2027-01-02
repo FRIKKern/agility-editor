@@ -4,20 +4,29 @@
 
 import { unlocked } from '../canvas/kept-text.js';
 import { locked, supports } from '../chrome/save-lock.js';
+import { tellLetters } from '../canvas/letters.js';
+import { APP_UNDO } from './app-undo.js';
 import { titlesChanged } from './history-view.js';
 import { drawFailed, STALE } from './host-local.js';
 import { sayStale } from './key-note.js';
 import { tellLock } from './locked-said.js';
 import { reviewProposal } from './proposal-door.js';
+import { notesOwn, receiveEdit } from './receive-door.js';
 
+export { given } from './receive-door.js';
 export { locked };
 export { fenceReviews } from './proposal-door.js';
 
 export class ReflectedAttrs extends HTMLElement {
   static observedAttributes = ['doc-id', 'dataset', 'frame', 'skin', 'scheme', 'contract', 'readonly', 'draft-unsaved',
-    'draft-saving'];
+    'draft-saving', APP_UNDO];
   /** @type {import('../model/bound-display.js').FieldTitles} */ #fields;
   /** @type {Record<string, unknown> | undefined} */ #values;
+  constructor() {
+    super();
+    tellLetters(this);
+    notesOwn(this);
+  }
   refreshValues() {}
   get values() { return this.#values; }
   set values(doc) { this.#values = doc; this.#draw(); }
@@ -66,6 +75,12 @@ export class ReflectedAttrs extends HTMLElement {
    * @param {unknown} proposal */
   reviewProposal(proposal) {
     return reviewProposal(/** @type {import('./bp-agility.js').BpAgility} */ (/** @type {unknown} */ (this)), proposal);
+  }
+
+  /** Somebody else's saved change: taken now, or not at all, with why (receive-door.js).
+   * @param {import('./receive-door.js').Edit} edit */
+  receive(edit) {
+    return receiveEdit(/** @type {import('./bp-agility.js').BpAgility} */ (/** @type {unknown} */ (this)), edit);
   }
 
   emit = (/** @type {string} */ name, /** @type {object} */ detail) => {

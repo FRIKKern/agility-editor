@@ -15,7 +15,7 @@ import {
   stepOver,
 } from './history-view.js';
 import { sayKey, stopLooking } from './key-note.js';
-import { fenceReviews, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
+import { fenceReviews, given, locked, ReflectedAttrs, syncHostAttrs } from './host-attrs.js';
 import { proofScope, requestPublish } from './proof.js';
 /** @import { EditorOp } from './proof.js' */
 
@@ -34,8 +34,7 @@ export class BpAgility extends ReflectedAttrs {
     super();
     this.#ctrl = fenceReviews(this, createController({
       editor: this, getFrame: () => this.frame, getFields: () => this.fields, getValues: () => this.values,
-      isReadOnly: () => locked(this),
-      getContract: () => this.contract,
+      isReadOnly: () => locked(this), getContract: () => this.contract,
       requiresAccept: () => !!(this.docId || this.getAttribute('dataset')),
       hasFocus: () => hasCanvasFocus(this.#canvas),
       canFocus: () => this.#canFocus(),
@@ -70,22 +69,16 @@ export class BpAgility extends ReflectedAttrs {
       this.#canvas = createCanvas(doc, this.#ctrl);
       this.#canvas.setAttribute('style', CANVAS_WORDS);
       this.#pointer = createPointer(this.#canvas, {
-        context: this.#ctrl.pointerContext,
-        commit: this.#ctrl.drag,
-        click: (id, m) => this.#ctrl.focusBlock(id, !m),
-      });
+        context: this.#ctrl.pointerContext, commit: this.#ctrl.drag,
+        click: (id, m) => this.#ctrl.focusBlock(id, !m) });
       this.#canvas.addEventListener('pointerdown', this.#onPointerDown);
       this.#canvas.addEventListener('focusin', this.#onFocusIn);
       this.#canvas.addEventListener('focusout', this.#onFocusOut);
       bindCanvasKeys(this, this.#canvas, this.#ctrl, () => this.#pointer?.cancel());
       this.#chrome = createChromeBar(doc, {
-        frame: this.#ctrl.activeFrame(),
-        onFrame: (next) => this.#fit.pick(next),
-        onUndo: () => this.undo(),
-        onRedo: () => this.redo(),
-        onPublishRequest: () => requestPublish(this, this.emit),
-        undoKeysTarget: this,
-      });
+        frame: this.#ctrl.activeFrame(), onFrame: (next) => this.#fit.pick(next),
+        onUndo: () => this.#canvas.step('undo'), onRedo: () => this.#canvas.step('redo'),
+        onPublishRequest: () => requestPublish(this, this.emit), undoKeysTarget: this });
       this.append(this.#chrome.bar, this.#canvas);
       this.#mounted = true;
     }
@@ -121,7 +114,7 @@ export class BpAgility extends ReflectedAttrs {
   get frame() { return this.getAttribute('frame') || this.#fit.frame; }
   set frame(v) { this.setAttribute('frame', v || 'wide'); }
   get rev() { return this.#ctrl.rev; }
-  set rev(v) { this.#ctrl.rev = v; }
+  set rev(v) { this.#ctrl.rev = given(this, v); }
   get accept() { return this.#ctrl.accept; }
   set accept(fn) { this.#ctrl.accept = fn; }
   get fieldRevs() { return this.#ctrl.fieldRevs; }
@@ -145,8 +138,8 @@ export class BpAgility extends ReflectedAttrs {
     return this.#ctrl.apply(ops, label);
   }
   deleteBlock(panel = false) { return this.#canvas?.deleteBlock(panel) ?? false; }
-  undo() { return this.#canvas?.step('undo') ?? this.#ctrl.undo(); }
-  redo() { return this.#canvas?.step('redo') ?? this.#ctrl.redo(); }
+  undo() { return this.#canvas?.step('undo', true) ?? this.#ctrl.undo(); }
+  redo() { return this.#canvas?.step('redo', true) ?? this.#ctrl.redo(); }
   canRedo() { return this.#ctrl.canRedo(); }
   redoTitle() { return this.#ctrl.redoTitle(); }
   focusBlock(/** @type {string} */ id) {

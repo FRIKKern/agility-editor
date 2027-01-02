@@ -145,8 +145,8 @@ export function createCanvas(doc, ctrl) {
   }
   return Object.assign(canvas, {
     insertQuote, write, deleteBlock: (panel = false) => deleteFromCanvas(canvas, ctrl, panel),
-    step: (/** @type {'undo' | 'redo'} */ side) => pastFields(canvas.parentElement, side,
-      () => backToText(canvas, ctrl, open, side)),
+    step: (/** @type {'undo' | 'redo'} */ side, own = false) => pastFields(canvas.parentElement, side,
+      () => backToText(canvas, ctrl, open, side, own)),
     /** Around the panel's own edit. When an app has yet to answer it, nothing is said. @param {() => boolean} edit */
     sayReplaced(edit) {
       let taken = false;

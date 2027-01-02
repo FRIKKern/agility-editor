@@ -2,6 +2,7 @@ import { NEVER, NO } from '../canvas/refused-text.js';
 import { acceptBatch, copyFieldRevs, createOutbox, errorDetail } from './commit.js';
 import { lateAnswers, OWN_BOX } from './late-answer.js';
 import { refusedSaid, unansweredSaid } from './move-said.js';
+import { createSettling } from './settling.js';
 
 /** `section`: the one that advice in `text` was worked out from, when it holds for that layout only.
  * @typedef {(text: string, how?: import('../chrome/said-fit.js').Fewer & {
@@ -65,7 +66,8 @@ export function createSubmission(host, epoch, emit, settled) {
     writing?.finish(!failed);
     writing = null;
   }
-  const settle = createOutbox(emit, epoch);
+  const steps = createSettling(), tell = createOutbox(emit, epoch);
+  /** @type {typeof tell} */ const settle = (at, body) => steps.during(() => tell(at, body));
   const core = () => host.getContract?.() === '0.2';
   let fields = copyFieldRevs({});
   /** How many times the revisions have been new. */ let turns = 0;
@@ -136,7 +138,7 @@ export function createSubmission(host, epoch, emit, settled) {
       if (core()) request.clear(true);
       return true;
     },
-    core, settle,
+    core, settle, steps,
     error(err, code) {
       const detail = errorDetail(err, code, core());
       never = 'technical' in detail;
@@ -187,6 +189,7 @@ export function createSubmission(host, epoch, emit, settled) {
       clearTimeout(req?.timer);
       req?.take?.();
       req?.text?.('the document was replaced');
+      steps.end(false);
       queueMicrotask(answers.next);
       if (abort && req) {
         const more = req.abort?.() ?? '';
@@ -215,12 +218,14 @@ export function createSubmission(host, epoch, emit, settled) {
           return giveUp(req, false, failed ? refusedSaid : answers.unseen(req));
         pending = null;
         clearTimeout(req.timer);
-        // Before anything is drawn: that can send words, and they go by the new revision.
-        if (failed) req.take?.();
-        if (at !== epoch()) return;
-        settle(at, body);
-        answers.next();
-        if (at === epoch()) settled(failed);
+        steps.during(() => {
+          // Before a drawing: that can send words, and they go by the new revision.
+          if (failed) req.take?.();
+          if (at !== epoch()) return;
+          settle(at, body);
+          answers.next();
+          if (at === epoch()) settled(failed);
+        }, !failed);
       };
       const opts = { requireAccept: host.requiresAccept?.(), ifFieldRev: core() ? fields : undefined };
       const st = acceptBatch(accept, ops, rev, opts, (next, nextFields = {}) => {

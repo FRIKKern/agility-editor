@@ -7,6 +7,8 @@ import { endForm } from '../canvas/open-form.js';
 import { textField } from '../canvas/text-host.js';
 import { canFocusCanvas, deepActiveElement, selectionFocusTarget } from '../canvas/grid.js';
 import { writesOn } from '../model/article.js';
+import { askApp } from './app-undo.js';
+import { rightBelow } from './right-below.js';
 import { noText } from './say-letters.js';
 import { storedWords } from '../model/word-keys.js';
 import { endAt } from '../ops/paragraph-edit.js';
@@ -19,12 +21,6 @@ import { endAt } from '../ops/paragraph-edit.js';
  *   pageNo: number, added?: string }} Place `pageNo` changes only on page replacement */
 
 const blockOf = (/** @type {Page} */ page, /** @type {string} */ id) => page?.blocks.find((block) => block.id === id);
-/** Whether `id` stood below `above` in `page` with nothing between them but what is gone in `now` too.
- * @param {Page} page @param {Page} now @param {string} above @param {string} id */
-function rightBelow(page, now, above, id) {
-  const ids = page?.blocks.map((block) => block.id) ?? [], from = ids.indexOf(above), to = ids.indexOf(id);
-  return from >= 0 && from < to && !ids.slice(from + 1, to).some((between) => blockOf(now, between));
-}
 const textIn = (/** @type {HTMLElement} */ canvas) => /** @type {HTMLTextAreaElement | null} */ (
   deepActiveElement(canvas)?.closest('[data-slot="agility-text"]') ?? null);
 
@@ -49,8 +45,11 @@ function putCaret(box, at = box.selectionEnd) {
 export const afterBack = (canvas, run) => { afters.set(canvas, run); };
 
 /** Takes one step back or forth, and puts the caret back into a text when it was in one.
- * @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {Open} open @param {'undo' | 'redo'} side */
-export function backToText(canvas, ctrl, open, side) {
+ * @param {HTMLElement} canvas @param {ReturnType<Create>} ctrl @param {Open} open @param {'undo' | 'redo'} side
+ * @param {boolean} [own] the app's own call: it isn't asked (app-undo.js) */
+export function backToText(canvas, ctrl, open, side, own) {
+  const asked = own ? undefined : askApp(canvas, ctrl, side);
+  if (asked !== undefined) return asked;
   const box = textIn(canvas), editor = canvas.parentElement;
   const id = box?.closest('[data-slot="agility-block"]')?.getAttribute('data-block-id');
   const take = () => endForm(canvas) && ctrl[side]();
