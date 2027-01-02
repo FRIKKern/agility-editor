@@ -277,6 +277,10 @@ test('Enter with nothing left on one side', async (t) => {
   await mark(over, 'c', 6, 'a', 0);
   await over.press('Enter');
   deepEqual([over.texts(), over.caret()], [['line here.', D], ['a', 'line here.', 0, 0]]);
+  const heading = await page(t, [h('a', A), p('c', 'Third\nline\nhere.'), p('d', D)]);
+  await mark(heading, 'c', 6, 'a', 0);
+  await heading.press('Enter');
+  deepEqual(heading.editor.section.blocks[0], h('a', 'line here.'), 'in a heading a line break is a space');
 });
 
 test('words written before the drag are a step of their own, which Undo leaves', async (t) => {

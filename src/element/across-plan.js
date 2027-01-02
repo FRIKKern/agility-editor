@@ -122,7 +122,7 @@ export function acrossPlan(section, frame, open, marking, lines, isOpen) {
   // No empty paragraph is made over the words.
   if (pieces.length > 1 && !pieces[0].trim()) pieces.shift();
   if (pieces.length === 1 && !top.trim()) {
-    const words = pieces[0].trimStart();
+    const words = flat(pieces[0]).trimStart();
     place = Math.max(0, place - pieces[0].length + words.length);
     pieces = [words];
   }
