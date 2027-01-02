@@ -25,7 +25,7 @@ export const STAYS = {
   column: ['the texts don’t stand in one column', 'not in one column'],
   unsaved: ['a text that is selected has words that aren’t saved yet', 'a text isn’t saved yet'],
   changed: ['somebody else has changed what is selected. Look at it, and do it once more',
-    'others changed it. Try again'],
+    'others changed it. Retry'],
   rule: ['a text that is selected is used by a layout rule', 'a layout rule uses a text'],
   clipboard: ['the words couldn’t be copied', 'the words couldn’t be copied'],
 };
