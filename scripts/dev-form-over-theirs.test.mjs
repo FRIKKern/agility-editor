@@ -87,9 +87,12 @@ async function letter(a) {
 
 /** On a phone the surfaces are in More. @param {Author} a */
 async function emailInMore(a) {
+  // At 200 % the sticky header can leave More above the screen even after scrollIntoView.
+  await a.evaluate("scrollTo({ top: 0, behavior: 'instant' })");
   await press(a, "document.querySelector('#more ui-popover-trigger button')", () => comes(a));
   await a.react(400);
   await press(a, EMAIL);
+  assert.ok(await a.evaluate("!!document.querySelector('#mail-preview:not([hidden])')"), 'Email opens');
 }
 
 /** @type {Record<string, { go: (a: Author) => Promise<void>, x?: string, order?: number[], width?: number,
