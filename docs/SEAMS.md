@@ -165,6 +165,14 @@ touched.
   when Undo or Redo made the batch, additive), `bp-agility:proof {bundle}` (seam 3),
   `bp-agility:error {code, message}` in 0.1. Contract 0.2 adds conflict details below. In both, an app that decides
   about each step (`accept`) gets one each time it says no, also when the same words are asked for again.
+- **Each letter:** `bp-agility:text {id, field, text, after?, content?}` comes for each change in a text that is open on
+  the canvas, before any of it is in the section. `text` is all that stands there now, as it is written: spaces and line
+  breaks aren't tidied yet. A new paragraph has no block until it is finished: its `id` is `null` and `after` is the
+  block it stands below. "Edit paragraph" also gives `content`, the same words with italics and links, and speaks when
+  only those change. A letter that is being composed (accents, Japanese, dictation) is told once it is finished, so a
+  change can hold more than one letter. While your `accept` has a step to answer, lines below the words you were sent
+  are the next paragraph. The words are stored when `bp-agility:ops` comes, not before.
+  A text that is closed without a change, as with Cancel, tells nothing, so show the letters as not saved yet.
 - **No reset event:** Reset, Undo reset and Redo of Reset are the standalone page's, not the element's, so a host
   never gets one. The page sends the dev server the `rev` it last saw, `POST /api/reset {rev}` as `PUT /api/draft`
   does, and the server refuses a stale one with 409, so the page shows its save conflict.

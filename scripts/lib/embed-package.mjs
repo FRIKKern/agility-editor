@@ -52,7 +52,7 @@ async function bundleElement(blob) {
 function contractsFor(code) {
   const elements = new Map();
   const customElements = { get: elements.get.bind(elements), define: elements.set.bind(elements) };
-  runInNewContext(code, { HTMLElement: class {}, customElements, structuredClone });
+  runInNewContext(code, { HTMLElement: class { addEventListener() {} }, customElements, structuredClone });
   const Element = elements.get('bp-agility');
   if (!Element) throw new Error('Bundle did not register bp-agility');
   const el = new Element();
