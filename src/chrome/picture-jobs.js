@@ -63,6 +63,22 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     else group?.removeAttribute('data-agility-unsaved');
   }
 
+  /** A later Image can have the same id. @param {string} id */
+  function gone(id) {
+    const job = jobs.get(id);
+    if (!job || job.page !== page.mark()) return;
+    set(id);
+    last.delete(id);
+    tell(id);
+  }
+
+  // A single step can remove the block and put another with its id in its place.
+  alt.ownerDocument?.querySelector?.('bp-agility')?.addEventListener('bp-agility:ops', (event) => {
+    if (!jobs.size) return;
+    const ops = /** @type {CustomEvent} */ (event).detail?.ops ?? [];
+    for (const op of ops) if (op.op === 'remove-block') gone(op.id);
+  });
+
   /** The words the author has written for this picture since choosing it: the ones in the field, or already applied.
    * @param {Job} job @param {Block} start @param {Block} now @returns {Record<string, unknown>} */
   function written(job, start, now) {
@@ -196,7 +212,11 @@ export function createPictureJobs(win, place, alt, { tell, locked, landed, compo
     has: (/** @type {string} */ id) => jobs.has(id),
     /** Whether the page is another one than when this was last asked. What was known of its pictures goes with it. */
     replaced() {
-      if (page.mark() === mark) return false;
+      if (page.mark() === mark) {
+        // Somebody else's deletion comes through the panel without an ops event.
+        for (const id of jobs.keys()) if (!place.find(id) && place.page() !== undefined) gone(id);
+        return false;
+      }
       mark = page.mark();
       stopped.clear();
       marks.clear();
