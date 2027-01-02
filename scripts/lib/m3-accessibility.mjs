@@ -3,7 +3,7 @@
 import { deepEqual, ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { accessibility, controlNames, NEWSLETTER_LINKS } from '../../feel/checks/accessibility.mjs';
-import { axProperty } from '../../judge/browser/ax-said.mjs';
+import { axProperty, headingOutline } from '../../judge/browser/ax-said.mjs';
 import { instantiateTemplate } from '../../src/core/block-templates.js';
 import { productBlocks } from '../../test-support/heading-anchor-page.mjs';
 import { richLetterSection } from '../../test-support/rich-letter-page.mjs';
@@ -43,6 +43,13 @@ function rsvp() {
     ],
   });
   return section;
+}
+
+export function checkOutline(nodes, blocks) {
+  const outline = headingOutline(nodes);
+  ok(outline.ok, 'invalid heading outline ' + JSON.stringify(outline));
+  deepEqual(outline.headings, blocks.filter((b) => b.type === 'heading')
+    .map((b) => ({ level: b.level, text: b.heading })));
 }
 
 export async function readerOrder(tab, nodes) {
@@ -134,6 +141,11 @@ export function saveReadings(editor, news) {
     return key + ' ' + value.toFixed(2);
   }).join(', ');
 }
+
+/** What one surface of one view came to, for the test's own report. @param {any} row */
+export const tally = ({ samples, operated, text, boundary, focus, validation, inlineFocus }) => `${samples} text runs, `
+  + `${operated.length} controls operated, text ${text}, boundary ${boundary}, focus ${focus}`
+  + (inlineFocus ? `, error ${validation}, inline focus ${inlineFocus}` : '');
 
 // Fresh walks include the links back to the top of the message. The lamp has no placed width sliders.
 export function walkReadings(key, row) {
