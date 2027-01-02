@@ -35,15 +35,15 @@ export function firstAlt(doc, group, place, show) {
    * newer ones. @type {Set<{ id: string, left: Patch['set'] }>} */
   const going = new Set();
 
-  /** Until the editor hears from the app, or for a while. */
-  const wait = () => new Promise((/** @type {(value?: unknown) => void} */ done) => {
+  /** Poll for a dropped first alt. A caption alone only watches for removal in the next step. */
+  const wait = (poll) => new Promise((/** @type {(value?: unknown) => void} */ done) => {
     const editor = doc.querySelector('bp-agility'), names = ['bp-agility:ops', 'bp-agility:error'];
     const over = () => {
       for (const name of names) editor?.removeEventListener(name, over);
       done();
     };
     for (const name of names) editor?.addEventListener(name, over);
-    doc.defaultView?.setTimeout(over, ASK);
+    if (poll) doc.defaultView?.setTimeout(over, ASK);
   });
 
   return {
@@ -53,11 +53,20 @@ export function firstAlt(doc, group, place, show) {
     send(patch, run) {
       const { id, set } = patch, { alt } = set;
       const block = place.find(id), words = cleanWords(String(set.alt ?? '')), mark = page.mark();
-      if (!block || !filled(words) || filled(block.alt)) return run(patch);
+      const first = filled(words) && !filled(block?.alt);
+      if (!block || !first && !('caption' in set && ['figure', 'image'].includes(block.type))) return run(patch);
+      const key = first ? 'alt' : 'caption';
+      const job = { id, left: first ? { ...set } : { caption: set.caption } }, { left } = job;
       const mine = (/** @type {any[]} */ ops) =>
-        ops.some((op) => op.id === id && (op.patch ?? op.set)?.alt === set.alt);
-      out.delete(id);
-      const { taken, no, late } = page.sends(() => run(patch), wait, mine);
+        ops.some((op) => op.id === id && (op.patch ?? op.set)?.[key] === set[key]);
+      if (first) out.delete(id);
+      const { taken, no, late } = page.sends(() => run(patch), () => wait(first), mine, id, () => {
+        // Before wordsGone reads the fields, return these words to the old block, behind any newer ones.
+        going.delete(job);
+        if (page.mark() === mark && Object.keys(left).length) place.back(block, left);
+      });
+      if (late) going.add(job);
+      if (!first) { void late?.then(() => going.delete(job)); return taken; }
       // Somebody else's alt text can have come since the panel read the block, or another page: they stand.
       const now = place.inPage(id) ?? block;
       if (!taken && no?.technical && filled(now.src) && !elsewhere(now) && !filled(now.alt) && page.mark() === mark
@@ -65,10 +74,8 @@ export function firstAlt(doc, group, place, show) {
         return this.send({ ...patch, set: { alt } }, run) === false ? false : 'caption';
       // Without a picture it waits for one, and goes in with it.
       if (!taken) missed(id, words, no?.technical && hasPicture(block) ? ALT_NEVER : ALT_NOT_IN);
-      const job = { id, left: { ...set } }, { left } = job;
-      if (late) going.add(job);
       void late?.then((yes) => {
-        going.delete(job);
+        if (!going.delete(job)) return;
         const now = page.mark() === mark && !yes ? place.find(id) : null;
         if (!now || now.alt === set.alt || !Object.keys(left).length) return;
         if ('alt' in left) missed(id, words, ALT_NOT_IN);

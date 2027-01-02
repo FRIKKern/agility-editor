@@ -97,8 +97,9 @@ export function keptWords(place, groups, refresh) {
       return lost;
     },
     /** Takes back what was put aside for a block that is `again` what it was, unless newer words are kept for it.
-     * @param {(kept: Kept) => boolean} again */
-    giveBack(again) {
+     * @param {(kept: Kept) => boolean} again @param {(kept: Kept) => boolean} [replaced] */
+    giveBack(again, replaced = undefined) {
+      if (replaced) aside = aside.filter((kept) => !replaced(kept));
       const back = aside.filter((kept) => !drafts.has(kept.block.id) && again(kept));
       for (const kept of back) drafts.set(kept.block.id, kept);
       aside = aside.filter((kept) => !back.includes(kept));
