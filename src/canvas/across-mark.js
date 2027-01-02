@@ -110,6 +110,8 @@ export function moved(was, now, at) {
 }
 
 const INLINE = /^(a|b|code|em|i|mark|s|small|span|strong|sub|sup|u)$/;
+/** In a tab or a box that is closed: nobody sees those words. */
+const CLOSED = 'details:not([open]) > :not(summary)';
 /** The words in `range`. What stands on a line of its own, as an item of a list, gets one. @param {Range} range */
 function wordsIn(range) {
   const { startContainer: from, endContainer: to, startOffset, endOffset } = range;
@@ -119,7 +121,7 @@ function wordsIn(range) {
   let words = '';
   for (let text = /** @type {Text | null} */ (texts.nextNode()); text; text = /** @type {any} */ (texts.nextNode())) {
     const part = text.data.slice(text === from ? startOffset : 0, text === to ? endOffset : undefined);
-    if (!part) continue;
+    if (!part || text.parentElement?.closest(CLOSED)) continue;
     let on = text.parentElement;
     while (on && on !== host && INLINE.test(on.localName)) on = on.parentElement;
     words += line && on !== line ? `\n${part}` : part;
@@ -130,7 +132,7 @@ function wordsIn(range) {
 
 /** The words that are marked, as plain text: that is what a browser copies out of a text box too. A line break between
  * two texts makes a paragraph of each when they are pasted here (../element/paste-words.js). @param {Range[]} ranges */
-const wordsOver = (ranges) => ranges.map(wordsIn).filter((words) => words.trim()).join('\n');
+export const wordsOver = (ranges) => ranges.map(wordsIn).filter((words) => words.trim()).join('\n');
 
 /** @param {ClipboardEvent} ev @param {Range[]} ranges @returns {boolean} whether the clipboard has those words now */
 export function putWords({ clipboardData: data }, ranges) {

@@ -13,8 +13,8 @@ import { findChrome, freePort, startTestChrome } from './lib/chrome.mjs';
 import { readerStop, enterCanvas, finishChrome, inspectBlock, inventory, named,
   conflict, inlineHeading, widthSlider } from './lib/m3-controls.mjs';
 import { readPaint, ring } from './lib/m3-paint.mjs';
-import { compact, corpus, grade, headingEdits, keyOf, law, readerOrder, summary, saveReadings, walkReadings }
-  from './lib/m3-accessibility.mjs';
+import { checkOutline, compact, corpus, grade, headingEdits, keyOf, law, readerOrder, summary, saveReadings, tally,
+  walkReadings } from './lib/m3-accessibility.mjs';
 
 const CANVAS = 'bp-agility [data-slot=agility-canvas]';
 
@@ -34,13 +34,6 @@ async function load(tab, url, ready, width, scheme) {
   const read = nodes.filter((n) => !n.ignored);
   equal(read.filter((n) => n.role.value === 'main').length, 1, url);
   return { nodes, controls: named(read) };
-}
-
-function checkOutline(nodes, blocks) {
-  const outline = headingOutline(nodes);
-  ok(outline.ok, 'invalid heading outline ' + JSON.stringify(outline));
-  deepEqual(outline.headings, blocks.filter((b) => b.type === 'heading')
-    .map((b) => ({ level: b.level, text: b.heading })));
 }
 
 async function reader(tab, url, blocks, width, scheme) {
@@ -172,49 +165,53 @@ async function measure(t, key) {
   deepEqual(sections.map((s) => [keyOf(s.blocks), s.blocks.length]),
     [['h1', 4], ['head', 18], ['p-title', 11], ['rsvp', 5]]);
   const looks = [[390, 'light'], [390, 'dark'], [1280, 'light'], [1280, 'dark']];
-  const port = await freePort();
-  const server = await startDevServer(0, (origin, draft) => prove(origin, draft, undefined, port));
-  t.after(() => server.close());
-  ok(await startTestChrome(t, port), 'Chrome started');
-  const { origin } = new URL(server.url);
-  const failures = [];
-  let readings = 0;
   const section = sections.find(s => keyOf(s.blocks) === key);
   ok(section, 'missing A11Y-1 page ' + key);
   const fields = key === 'rsvp' ? summary : [];
-  const record = { key, page: section.blocks[0].heading, blocks: section.blocks.map((b) => b.id), views: [] };
-  for (const [width, scheme] of looks) {
-    const saved = await fetch(origin + '/api/draft', { method: 'PUT', body: JSON.stringify({ section, fields }) });
-    equal(saved.status, 200);
-    const { rev } = await saved.json();
-    const live = origin + '/live?rev=' + encodeURIComponent(rev);
-    equal((await fetch(live)).headers.get('etag'), '"' + rev + '"');
-    const view = { look: width + ' ' + scheme };
-    record.views.push(view);
-    for (const surface of ['reader', 'editor']) {
-      const at = [key, width, scheme, surface].join(' ');
-      const tab = { ...await openTab(port), port };
-      try {
-        const row = surface === 'reader' ? await reader(tab, live, section.blocks, width, scheme)
-          : await editor(tab, server.url, rev, section.blocks, width, scheme);
-        if (key === 'h1' && surface === 'editor') {
-          const news = await conflict(tab, row, origin, width, scheme, reader);
-          Object.assign(view, { news });
-          t.diagnostic(at + ' ' + saveReadings(row, news));
-        }
-        if (surface === 'editor') t.diagnostic(at + ' ' + walkReadings(key, row));
-        view[surface] = row;
-        ok(row.samples >= section.blocks.length, 'missing text samples');
-        readings++;
-        const edits = row.inlineFocus ? `, error ${row.validation}, inline focus ${row.inlineFocus}` : '';
-        t.diagnostic(`${at}: ${row.samples} text runs, ${row.operated.length} controls operated, `
-          + `text ${row.text}, boundary ${row.boundary}, focus ${row.focus}${edits}`);
-      } catch (error) {
-        console.error(at, error.stack);
-        failures.push(at + ': ' + error.message);
-      } finally { await tab.close(); }
+  const record = { key, page: section.blocks[0].heading, blocks: section.blocks.map((b) => b.id),
+    views: looks.map(([width, scheme]) => /** @type {any} */ ({ look: width + ' ' + scheme })) };
+  const failures = [];
+  let readings = 0;
+  const viewsAt = async (wide) => {
+    const port = await freePort();
+    const server = await startDevServer(0, (origin, draft) => prove(origin, draft, undefined, port));
+    t.after(() => server.close());
+    ok(await startTestChrome(t, port), 'Chrome started');
+    const { origin } = new URL(server.url);
+    for (const [i, [width, scheme]] of looks.entries()) {
+      if (width !== wide) continue;
+      const saved = await fetch(origin + '/api/draft', { method: 'PUT', body: JSON.stringify({ section, fields }) });
+      equal(saved.status, 200);
+      const { rev } = await saved.json();
+      const live = origin + '/live?rev=' + encodeURIComponent(rev);
+      equal((await fetch(live)).headers.get('etag'), '"' + rev + '"');
+      const view = record.views[i];
+      for (const surface of ['reader', 'editor']) {
+        const at = [key, width, scheme, surface].join(' ');
+        const tab = { ...await openTab(port), port };
+        try {
+          const row = surface === 'reader' ? await reader(tab, live, section.blocks, width, scheme)
+            : await editor(tab, server.url, rev, section.blocks, width, scheme);
+          if (key === 'h1' && surface === 'editor') {
+            const news = await conflict(tab, row, origin, width, scheme, reader);
+            Object.assign(view, { news });
+            t.diagnostic(at + ' ' + saveReadings(row, news));
+          }
+          if (surface === 'editor') t.diagnostic(at + ' ' + walkReadings(key, row));
+          view[surface] = row;
+          ok(row.samples >= section.blocks.length, 'missing text samples');
+          readings++;
+          t.diagnostic(at + ': ' + tally(row));
+        } catch (error) {
+          console.error(at, error.stack);
+          failures.push(at + ': ' + error.message);
+        } finally { await tab.close(); }
+      }
     }
-  }
+  };
+  // The widths go side by side, as a view mostly waits for frames. Each has a server and a Chrome of its own: a server
+  // has one draft, and a Chrome one tab with the keyboard.
+  await Promise.all([viewsAt(390), viewsAt(1280)]);
   if (record.views.every((v) => v.reader && v.editor)) {
     failures.push(...grade(record));
     if (process.env.AGILITY_A11Y_RECORD) console.log(JSON.stringify(compact(record)));

@@ -3,11 +3,11 @@
 // another text the editor owns the marking (../canvas/across-mark.js): the box goes unseen under a stand-in for its
 // words, and keeps them, the focus and the browser's own drag, which goes on if the pointer comes back.
 // A key, a cut or a paste does to what is marked as in one text (across-change.js). Where it can't, no letter changes,
-// the marking stands and the author is told why. Were it let go, the next letters would be written where the drag
-// began, which can be far from where the author looks.
+// the marking stands and the author is told why. Were it let go, the next letters would stand where the drag began,
+// which can be far from where the author looks.
 import { letterAt, letterInBox } from '../canvas/caret-at.js';
 import {
-  canMark, column, leftOut, mark, moved, nearest, putOver, putWords, rangesOver, standIn, unmark,
+  canMark, column, leftOut, mark, moved, nearest, putOver, putWords, rangesOver, standIn, unmark, wordsOver,
 } from '../canvas/across-mark.js';
 import { COMPOSING } from '../canvas/composing.js';
 import { changeAcross, pastedLines, seenIn } from './across-change.js';
@@ -16,7 +16,6 @@ import { sayMarked } from './canvas-said.js';
 import { apple } from './edit-hint.js';
 import { keySaid, sayKey } from './key-note.js';
 import { MODIFIERS } from './key-run.js';
-import { pasteWords } from './paste-words.js';
 
 /** @typedef {import('../canvas/across-mark.js').Part} Part */
 /** `at`: the letter the button went down before, in `words`, which the box had then. `copy`: the stand-in, while the
@@ -26,7 +25,7 @@ import { pasteWords } from './paste-words.js';
  * author marked it.
  * @typedef {{ box: HTMLTextAreaElement, id: number, words: string, at?: number, copy?: HTMLElement, left?: boolean,
  *   point?: [number, number], far: string[], to?: { at?: number, words: string }, down: boolean, ranges: Range[],
- *   told: number, seen: import('../canvas/text-edit-types.js').Marking['seen'] }} Press */
+ *   told: number, seen: ReturnType<typeof seenIn> }} Press */
 
 const BOX = '[data-slot="agility-text"]';
 
@@ -113,10 +112,7 @@ export function selectAcross(canvas) {
   function change(ev, lines, first) {
     ev.preventDefault();
     ev.stopImmediatePropagation();
-    const send = press && changeAcross(canvas, press, lines, first);
-    if (!send) return;
-    end();
-    send();
+    if (press) changeAcross(canvas, press, lines, end, first);
   }
 
   /** @param {KeyboardEvent} ev */
@@ -154,7 +150,7 @@ export function selectAcross(canvas) {
   function cut(ev) { if (draw()) change(ev, [''], () => putWords(ev, press?.ranges ?? [])); }
   /** @param {ClipboardEvent} ev */
   function paste(ev) {
-    const lines = draw() && pastedLines(pasteWords(ev));
+    const lines = draw() && pastedLines(ev);
     if (lines) change(ev, lines); else if (press?.copy) no(ev);
   }
 
@@ -164,14 +160,11 @@ export function selectAcross(canvas) {
     if (!press) return;
     const { box } = press, { signal } = holds = new win.AbortController(), hear = { signal, capture: true };
     win.addEventListener('pointerdown', (/** @type {PointerEvent} */ ev) => {
-      // The browser's own menu has Copy, over what is marked in the box.
-      if ((ev.button === 2 || ev.ctrlKey) && ev.composedPath()[0] === box) return;
+      // The browser's own menu has Copy, over what is marked in the box. On a Mac Control and a click opens it too.
+      if ((ev.button === 2 || (mac && ev.ctrlKey)) && ev.composedPath()[0] === box) return;
       end();
     }, hear);
-    win.addEventListener('keydown', key, hear);
-    win.addEventListener('copy', copy, hear);
-    win.addEventListener('cut', cut, hear);
-    win.addEventListener('paste', paste, hear);
+    for (const [type, run] of Object.entries({ keydown: key, copy, cut, paste })) win.addEventListener(type, run, hear);
     box.addEventListener('beforeinput', no, hear);
     // The window is left, and the marking stands.
     box.addEventListener('blur', () => { if (canvas.ownerDocument.hasFocus?.() !== false) end(); }, hear);
@@ -237,7 +230,8 @@ export function selectAcross(canvas) {
   function up(ev) {
     if (!press || ev.pointerId !== press.id) return;
     drag?.abort();
-    if (press.copy) rest(); else press = null;
+    // From the end of one text to the start of the next no word is marked, and the caret is given back.
+    if (!press.copy) press = null; else if (wordsOver(press.ranges)) rest(); else end();
   }
 
   canvas.addEventListener('pointerdown', (ev) => {

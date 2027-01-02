@@ -291,6 +291,28 @@ test('pictures are told of, a list has a line for each item, and pasted here it 
   deepEqual(me.texts().slice(6), copied.split('\n'));
 });
 
+test('what stands in a closed tab or a closed box is not copied, for nobody sees it', async (t) => {
+  const me = await page(t, [p('a', A),
+    { id: 'tabs', type: 'tabs', tabs: [{ label: 'One', blocks: [p('t1', 'In the open tab.')] },
+      { label: 'Two', blocks: [p('t2', 'In the closed tab.')] }] },
+    { id: 'shut', type: 'expandable', summary: 'More', blocks: [p('e1', 'In the closed box.')] },
+    { id: 'wide', type: 'expandable', summary: 'Most', open: true, blocks: [p('e2', 'In the open box.')] }, p('d', D)]);
+  await me.open('a');
+  await (await me.drag(0, ['d', 6]))();
+  const copied = (await me.clip('copy')).data['text/plain'];
+  deepEqual(copied.split('\n'),
+    [A, 'One', 'In the open tab.', 'Two', 'More', 'Most', 'In the open box.', 'Fourth']);
+});
+
+test('from the end of one text to the start of the next no word is marked, so the caret stays', async (t) => {
+  const me = await page(t);
+  await me.open('a');
+  await (await me.drag(A.length, ['b', 0]))();
+  deepEqual([me.marked(), me.caret(), me.heard()], [[], ['a', A, A.length, A.length], '']);
+  await me.press('!');
+  equal(me.box().value, `${A}!`, 'and letters go in');
+});
+
 test('another text that is open, with words the app refused, is left out, and that is told', async (t) => {
   const me = drawn(t, await slow(t, all()));
   await me.open('b');
@@ -313,6 +335,11 @@ test('the right button in the text leaves it, and it ends when the focus goes, o
   async (t) => {
     const me = await marked(t), stands = me.marked();
     me.hand.send(me.textBox(), 'pointerdown', me.to('c', 2), { button: 2 });
+    deepEqual(me.marked(), stands);
+    me.hand.send(me.textBox(), 'pointerdown', me.to('c', 2), { ctrlKey: true });
+    deepEqual(me.marked(), [], 'Control and a click is a plain click, but on a Mac');
+    await me.open('c');
+    await (await me.drag(6, ['a', 6]))();
     deepEqual(me.marked(), stands);
     me.editor.focusBlock('d');
     await quiet();

@@ -8,7 +8,7 @@ import { notChanged } from './across-keys.js';
 import { acrossPlan } from './across-plan.js';
 import { sayNo } from './key-note.js';
 import { BUSY } from './others-words.js';
-import { paragraphsOf } from './paste-words.js';
+import { paragraphsOf, pasteWords } from './paste-words.js';
 
 /** @typedef {import('../canvas/text-edit-types.js').Marking} Marking */
 /** @typedef {import('./across-plan.js').Across} Across */
@@ -48,34 +48,32 @@ export const across = (ctrl, text, isOpen) => (marking, ids, lines) => {
 /** What is marked goes, and `lines` stand in its place. If that can't be, nothing is changed, and it is said.
  * @param {HTMLElement} canvas @param {{ box: HTMLTextAreaElement, at?: number, far: string[], down: boolean,
  *   to?: Marking['to'], seen: Marking['seen'] }} press @param {string[]} lines
- * @param {() => boolean} [first] comes before it, and must go well
- * @returns {(() => void) | null} sends it, once the box is the author's again */
-export function changeAcross(canvas, press, lines, first = () => true) {
+ * @param {() => void} end lets go of the marking, so that the box is the author's again
+ * @param {() => boolean} [first] comes before it, and must go well */
+export function changeAcross(canvas, press, lines, end, first = () => true) {
   const { box, at = 0, far, down, to, seen } = press, edit = editOf(box), raw = box.value;
   const ids = idsOf(box, far, down), marking = { raw, at, far: [...far], down, to, seen };
   const plan = () => edit?.across?.(marking, ids, lines) ?? (edit?.field === 'caption' ? 'picture' : 'button');
   const how = 'asks' in box.dataset ? BUSY : edit?.lines?.on ? 'unsaved' : plan();
   const why = typeof how === 'string' ? how : first() ? '' : 'clipboard';
-  if (why || typeof how === 'string') {
+  if (why || typeof how === 'string' || !edit) {
     // It is marked as it is now, and the author is told to look. A no for another reason tells nothing of that.
     if (why === 'changed') press.seen = seenIn(box, far, down);
     sayNo(canvas, ...notChanged(why, lines.join(' ')), true);
-    return null;
+    return;
   }
-  return () => {
-    if (!edit) return;
-    const { pieces, place, rest } = how;
-    edit.replaces = { raw, at, plan, lost: (words, caret) => added(rest, words, caret) };
-    box.value = pieces.join('\n');
-    const caret = box.value.length - pieces[pieces.length - 1].length + place;
-    box.setSelectionRange(caret, caret);
-    edit.send?.(true, 'across', pieces, place);
-  };
+  end();
+  const { pieces, place, rest } = how;
+  edit.replaces = { raw, at, plan, lost: (words, caret) => added(rest, words, caret) };
+  box.value = pieces.join('\n');
+  const caret = box.value.length - pieces[pieces.length - 1].length + place;
+  box.setSelectionRange(caret, caret);
+  edit.send?.(true, 'across', pieces, place);
 }
 
-/** What is pasted, as lines for `changeAcross`; null when there are no words in it. @param {string} words */
-export function pastedLines(words) {
-  const lines = paragraphsOf(words), last = lines.length - 1;
+/** What is pasted, as lines for `changeAcross`; null when there are no words in it. @param {ClipboardEvent} ev */
+export function pastedLines(ev) {
+  const words = pasteWords(ev), lines = paragraphsOf(words), last = lines.length - 1;
   // Only spaces: they are what was copied.
   if (!lines.length) return words && !/[\r\n]/.test(words) ? [words] : null;
   return lines.map((line, i) => i && i === last ? line.trimStart() : line);
