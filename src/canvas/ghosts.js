@@ -3,7 +3,6 @@
 // (landing-line.js).
 export { edgeScroll } from './edge-scroll.js';
 export { holdBlocks } from './held-blocks.js';
-export { landingLine } from './landing-line.js';
 export { pulledBy, pullSize } from './size-in-hand.js';
 
 /** @typedef {import('../core/gesture/drop.js').Box} Box */

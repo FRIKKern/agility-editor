@@ -6,8 +6,8 @@ import { letForm } from '../canvas/open-form.js';
 import { WAITS } from '../chrome/bar.js';
 import { isStepVerb } from '../history/step-said.js';
 export { settleFieldSteps } from './field-step.js';
-export { keptText, stepOver } from '../canvas/kept-text.js';
-import { keepRoom as keepText } from '../canvas/kept-text.js';
+import { keepRoom as keepText, keptText as textKept, stepOver as textOver } from '../canvas/kept-text.js';
+import { endFlight, rememberPage, showMoved } from '../canvas/soft-undo.js';
 import { titleFirst } from '../model/new-page.js';
 import { clearPageNote, endReplaced, keySaid, sayKey, sayNo, sayStale } from './key-note.js';
 import { pageLetters } from './say-letters.js';
@@ -92,6 +92,20 @@ export function chromeState(host, ctrl) {
   };
 }
 
+/** A step is about to be drawn, or isn't coming (../canvas/kept-text.js). @param {HTMLElement | null} canvas
+ * @param {boolean} done */
+export function stepOver(canvas, done) {
+  if (done) rememberPage(canvas);
+  textOver(canvas, done);
+}
+
+/** The page is about to be drawn. Nothing glides any more, so an open text is measured where it stands.
+ * @param {HTMLElement} canvas @param {string} frame */
+export function keptText(canvas, frame) {
+  endFlight(canvas);
+  return textKept(canvas, frame);
+}
+
 const LONGEST = 80;
 
 /** What Undo or Redo just did, in the step's own label and one short line: "Undid: moved Heading “Welcome”.",
@@ -109,14 +123,16 @@ export function stepSaid(side, title) {
 /** After a step went through that was an Undo or Redo: brings the block with focus whole into view (on a phone it can
  * be far above the window, or under the header or sheet), then says what was done in the canvas's polite note. A press
  * from outside the canvas (the bar's Undo or Redo) keeps the page still, so it doesn't scroll the button away.
- * @param {HTMLElement | null} canvas @param {Controller} ctrl @param {{ history?: 'undo' | 'redo' }} step
+ * @param {HTMLElement | null} canvas @param {Controller} ctrl
+ * @param {{ history?: 'undo' | 'redo', ops?: { op: string }[] }} step
  * @param {() => void} reveal */
-export function afterStep(canvas, ctrl, { history: side }, reveal) {
+export function afterStep(canvas, ctrl, { history: side, ops }, reveal) {
   if (canvas && !side) endReplaced(canvas);
   // A step has gone in. The same block can still be chosen, and then nothing else ends what was said of a no.
   if (canvas && !side && saysRefused(keySaid(canvas))) sayKey(canvas, '');
   if (!canvas || !side) return;
   if (hasCanvasFocus(canvas)) reveal();
+  showMoved(canvas, ctrl.selected, ops);
   sayKey(canvas, stepSaid(side, side === 'undo' ? ctrl.redoTitle() : ctrl.undoTitle()));
 }
 

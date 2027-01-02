@@ -26,6 +26,11 @@ import { dropRows } from './row-flow.js';
 // Its frame has no height, so it makes no page longer, whatever it stands in. The page inside has its own.
 const FRAME = { position: 'fixed', top: '0', left: '0', height: '0', overflow: 'hidden', visibility: 'hidden' };
 
+/** The words don't change in a drop, and copying them for each new place is most of the work.
+ * @param {Section} section @returns {Section} */
+const bareOf = (section) => /** @type {any} */ ({ ...section,
+  blocks: section.blocks.map(({ id, type }) => ({ id, type })) });
+
 /** The steps of a drop, and the page once they are made: worked out by the editor's own steps, once. The box is drawn
  * from that page, and those steps are the ones that are stored.
  * @param {any[]} ops @param {Section} bare @param {Map<string, Section>} copied the page with the same copies in it,
@@ -132,8 +137,7 @@ export function rehearsal(canvas, changed) {
   /** @param {Context} context @param {Drag} state @param {ReturnType<typeof dropRows>} past @returns {Proposal} */
   function propose(context, state, past) {
     const { section, frame, fields } = context;
-    // The words don't change in a drop, and copying them for each new place is most of the work.
-    bare ??= /** @type {any} */ ({ ...section, blocks: section.blocks.map(({ id, type }) => ({ id, type })) });
+    bare ??= bareOf(section);
     const steps = past?.ops ?? dropDragOps(section, state);
     let plan;
     // Steps the editor refuses are stored as they are: that says why.
@@ -150,6 +154,16 @@ export function rehearsal(canvas, changed) {
   }
 
   return {
+    /** Where every block stands once `ops` are made (soft-room.js), on the canvas; null when that can't be told.
+     * @param {Context} context @param {any[]} ops @returns {Map<string, Box> | null} */
+    after(context, ops) {
+      const { section } = context, ids = section.blocks.map(({ id }) => id);
+      bare ??= bareOf(section);
+      try {
+        const boxes = read(ops.length ? runSteps(bare, ops) : bare, context, ids);
+        return boxes && new Map(ids.map((id, i) => [id, boxes[i]]));
+      } catch { return null; }
+    },
     /** What letting go now would do, and where it would show. Worked out once for each place.
      * @param {Context} context @param {Drag} state @returns {Proposal} */
     propose(context, state) {
