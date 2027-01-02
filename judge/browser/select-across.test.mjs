@@ -104,7 +104,7 @@ test('copy gives the words, and nothing that is composed or spoken gets in', OPT
   await send('Input.insertText', { text: 'spoken' });
   await send('Input.imeSetComposition', { text: 'ñ', selectionStart: 1, selectionEnd: 1 }).catch(() => {});
   deepEqual([await marked(), await box()], [stands, [WORDS.two, true, '0']]);
-  match(await evaluate(`${editor}.querySelector('[data-slot=agility-key-note]').textContent`), /^Nothing was changed/);
+  match(await evaluate(`document.querySelector('[data-slot=agility-key-note]').textContent`), /^Nothing was changed/);
   await key('Escape');
   const at = WORDS.two.indexOf('harbour'), now = await state();
   deepEqual([await marked(), now.id, now.from, now.to], [[], 'two', at, at]);
