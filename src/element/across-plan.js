@@ -8,10 +8,10 @@ import { cleanText } from '../canvas/clean-text.js';
 import { NO } from '../canvas/refused-text.js';
 import { textField } from '../canvas/text-host.js';
 import { patchSet, replacesUnseen } from '../core/block-content.js';
-import { paragraphWords } from '../model/block-words.js';
 import { mayBeEmpty, sampleOf, titleOf } from '../model/new-page.js';
 import { after, nextTo, onlyWords, takeRows, wordsOf, written } from './join-plan.js';
 import { insertParagraphs } from './new-paragraphs.js';
+import { allShown, bare, noMore } from './no-more-than-words.js';
 
 /** @import { Block, Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
@@ -23,26 +23,6 @@ import { insertParagraphs } from './new-paragraphs.js';
 /** The texts that can go, or take other words, and where they keep them. In a list nothing else is written. */
 const FIELD = /** @type {Record<string, string>} */ ({ __proto__: null, heading: 'heading', paragraph: 'text',
   quote: 'quote', list: '' });
-/** What a block can have that is no words, and goes with it when all its words do. */
-const LOOKS = /^(id|type|align|level|anchor|tone|ordered|start|task|items|heading|text|content)$/;
-const oneLine = (/** @type {string} */ words) => words.replace(/\s+/g, ' ').trim();
-
-/** Whether all the words a block holds are those that are drawn. @param {Block} block */
-function allShown({ type, items, heading, text, content }) {
-  const held = [heading, text, content].filter((value) => value != null)
-    .map((value) => oneLine(paragraphWords({ type: 'paragraph', text: value }) ?? `${value}`));
-  const words = new Set(held.filter(Boolean)).size;
-  // A list with a heading is drawn as the heading alone.
-  if (type === 'list') return heading == null && !words;
-  return words < 2 && ![items ?? []].flat().length;
-}
-/** Whether a block has no more than its words, and how they look. @param {Block} block @returns {boolean} */
-function noMore(block) {
-  return Object.entries(block).every(([key, value]) => value == null || LOOKS.test(key))
-    && [block.items ?? []].flat().every((/** @type {any} */ item) => typeof item !== 'object' || Array.isArray(item)
-      || (item && (item.text == null || item.content == null) && [item.children ?? []].flat().every(
-        (/** @type {any} */ list) => list?.type === 'list' && noMore(list) && allShown(list))));
-}
 /** Whether other words can be written in the block. @param {Block} block */
 const takes = (block) => !!FIELD[block.type] && (block.type === 'heading' || block.heading == null);
 
@@ -112,6 +92,7 @@ export function acrossPlan(section, frame, open, marking, lines, isOpen) {
   for (const block of all) {
     const stays = (block === first && !!top.trim()) || (block === last && !!low.trim());
     if (!stays && !allShown(block)) return 'hidden';
+    if (!stays && !bare(block)) return 'more';
     if (block === keep) continue;
     if (titleOf(page)?.id === block.id) return 'title';
     if (stays ? !onlyWords(block) : !noMore(block)) return 'more';

@@ -179,6 +179,38 @@ test('a list that it begins in goes, and the rest stands in its own block', asyn
   deepEqual(me.caret(), ['c', 'xline here.', 1, 1]);
 });
 
+/** Words with a picture among them, which the page doesn’t draw. */
+const PICTURED = [{ type: 'text', text: 'Seen ' }, { type: 'image', src: 'https://example.org/b.png' },
+  { type: 'text', text: 'here' }];
+/** The points of a list with `levels` lists below it, one in another. @param {number} levels @returns {Any[]} */
+const deep = (levels) => [{ text: `Level ${levels}`, checked: true,
+  ...(levels && { children: [{ type: 'list', items: deep(levels - 1) }] }) }];
+
+test('a list goes with its ticks and all the lists in it that are drawn, and one Undo brings it back', async (t) => {
+  const list = { id: 'l', type: 'list', task: true, items: [...deep(6), { id: 'i', content: RUNS }, 'Socks'] };
+  const me = await page(t, [p('a', A), list, p('c', C)]), before = me.editor.section;
+  await mark(me, 'a', 6, 'c', 6);
+  await me.press('Backspace');
+  deepEqual(me.texts(), ['First line here.']);
+  await me.press('z', UNDO);
+  deepEqual(me.editor.section, before);
+});
+
+test('what the first or the last text has among its words doesn’t go unseen', async (t) => {
+  const noted = structuredClone(SLANTED);
+  Object.assign(noted.blocks[0].content[1], { note: 'blue' });
+  for (const [text, why] of /** @type {[Any, RegExp][]} */ ([[{ text: noted }, /more than its words/],
+    [{ content: PICTURED }, /Nothing was changed: /]])) {
+    const rich = { id: 'r', type: 'paragraph', ...text };
+    const first = await page(t, [rich, p('b', B), p('c', C)]);
+    await mark(first, 'c', 6, 'r', 0);
+    await stays(first, why, () => first.press('Backspace'));
+    const last = await page(t, [p('a', A), p('b', B), rich]);
+    await mark(last, 'a', 6, 'r', 8);
+    await stays(last, why, () => last.press('Backspace'));
+  }
+});
+
 /** What stands between two paragraphs, and what is said of it. @type {[string, Any, RegExp][]} */
 const SHUT = [
   ['a picture', picture, /there is a picture in what is selected/],
@@ -193,6 +225,13 @@ const SHUT = [
     /words or formatting that the page doesn’t show/],
   ['a list with a text that isn’t drawn', { id: 'l', type: 'list', text: 'Bring', items: ['Towel', 'Socks'] },
     /words or formatting that the page doesn’t show/],
+  ['a list with a note in one of its points', { id: 'l', type: 'list', items: [{ text: 'Towel', note: 'blue' },
+    'Socks'] }, /more than its words/],
+  ['a list that goes deeper than is drawn', { id: 'l', type: 'list', items: deep(7) },
+    /words or formatting that the page doesn’t show/],
+  ['a text with a picture among its words', { id: 'o', type: 'paragraph', content: PICTURED }, /more than its words/],
+  ['a list with a picture among the words of a point', { id: 'l', type: 'list', items: [{ content: PICTURED }] },
+    /more than its words/],
 ];
 for (const [name, block, why] of SHUT) {
   test(`over ${name} nothing is changed, whatever the key, and it is said`, async (t) => {
