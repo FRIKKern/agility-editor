@@ -17,7 +17,7 @@ import { applyEditorOp } from './proof.js';
 /** @import { Area, Block, Section } from '../model/types.js' */
 /** @import { EditorOp } from './proof.js' */
 /** @typedef {import('../canvas/text-edit-types.js').Change} Change */
-/** @typedef {Exclude<Change, 'pasted'>} Side */
+/** @typedef {Exclude<Change, 'pasted' | 'across'>} Side */
 /** The open text: `words` is what it opened on, and a `continuation` is a new paragraph below block `id`.
  * @typedef {{ id: string, field: string, words: string, multiline: boolean, continuation: boolean }} Open */
 /** `front` and `rest`: the words of the other text, before and after those of this one. `at`: where they meet in block
@@ -40,13 +40,17 @@ export const WHY = {
   rule: () => ['the lower text is used by a layout rule', 'a layout rule uses it'],
 };
 /** So many pasted letters are named. They can be a whole page. */ const MOST = 300;
+/** @param {string} words */
+export function named(words) {
+  const name = words.trim().replace(/\s+/g, ' ').replace(/“/g, '‘').replace(/”/g, '’');
+  return name.length > MOST ? `${name.slice(0, startAt(name, MOST))}…` : name;
+}
 /** @param {string} why a key of `WHY`, or the reason itself @param {Change} side
  * @param {string} [words] what was pasted @returns {[string, string]} */
 export function notDone(why, side, words = '') {
   const [reason, short] = WHY[why]?.(side) ?? [why, why.split(',')[0]];
   if (side !== 'pasted') return [`Not joined: ${reason}.`, `Not joined: ${short}.`];
-  const name = words.trim().replace(/\s+/g, ' ').replace(/“/g, '‘').replace(/”/g, '’');
-  const what = `Not pasted: “${name.length > MOST ? `${name.slice(0, startAt(name, MOST))}…` : name}”.`;
+  const what = `Not pasted: “${named(words)}”.`;
   return [`${what} ${reason[0].toUpperCase()}${reason.slice(1)}.`, what];
 }
 
@@ -57,7 +61,7 @@ const sameRows = (a, b) => a[0] < b[2] && b[0] < a[2];
 
 /** What stands right above or below block `id` in `frame`. `near`: the two make one column, with nothing beside either
  * of them in it. @param {Section} section @param {string} frame @param {string} id @param {Side} side */
-function nextTo(section, frame, id, side) {
+export function nextTo(section, frame, id, side) {
   const { rows } = canvasRows(section, frame, frameAt(section, frame)?.cols ?? 1);
   const boxes = section.blocks.map((block, i) => ({ id: block.id, area: rows[i].area }));
   const me = boxes.find((box) => box.id === id)?.area, up = side === 'above';
@@ -73,9 +77,9 @@ function nextTo(section, frame, id, side) {
 }
 
 /** @param {Block} block */
-const wordsOf = (block) => storedWords(block, textField(block) ?? '').words ?? '';
+export const wordsOf = (block) => storedWords(block, textField(block) ?? '').words ?? '';
 /** Whether the block is no more than its words. @param {Block} block */
-function onlyWords(block) {
+export function onlyWords(block) {
   const words = wordsOf(block);
   const same = Array.isArray(block.content) && !replacesUnseen(block, { content: '' }, words);
   return canJoinRight(same ? { ...block, content: null } : block, words);
@@ -84,7 +88,7 @@ function onlyWords(block) {
 /** The rows of the lower text that something beside it still covers are the upper one's now, so that no hole is left
  * below its words, and no other block moves. `next`: the page without the lower text.
  * @param {Section} section @param {Section} next @param {string} upper @param {string} lower @returns {EditorOp[]} */
-function takeRows(section, next, upper, lower) {
+export function takeRows(section, next, upper, lower) {
   return Object.entries(section.layout?.frames ?? {}).flatMap(([frame, { places = {} }]) => {
     const areas = (/** @type {Section} */ page) => new Map(Object.entries(page.layout.frames[frame].places ?? {})
       .map(([id, { area }]) => [id, area]));

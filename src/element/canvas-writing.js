@@ -110,8 +110,8 @@ export function canvasWriter(canvas, ctrl, say, wait) {
       }
       if (ctrl.isReadOnly()) return LOCKED;
       if (ctrl.busy()) return BUSY;
-      if (side) return joins.join(side, value, edit, { goesOn: (to) => goesOn(to, 'end'), current, notDrawn,
-        open: (node) => open(node, '', 'end', true) }, tail);
+      if (side) return joins.join(side, value, edit, { goesOn, current, notDrawn,
+        open: (node, how) => open(node, '', how, true) }, tail);
       if (remove) {
         // Letters written meanwhile have no text to go on in, and are named. So is each one after them.
         edit.goOn = () => {

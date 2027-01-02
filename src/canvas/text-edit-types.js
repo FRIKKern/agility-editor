@@ -1,8 +1,22 @@
 // What an open text is told by who opened it (text-edit.js).
 /** @typedef {import('./late-letters.js').Late} Late */
 /** Whether Enter goes on, 'under' from the end of the words; or the text it is joined with, the one 'above' or 'below';
- * or several lines were 'pasted' in it. @typedef {'above' | 'below' | 'pasted'} Change
+ * or several lines were 'pasted' in it; or what is marked 'across' several texts goes.
+ * @typedef {'above' | 'below' | 'pasted' | 'across'} Change
  * @typedef {boolean | 'under' | Change} Advance */
+/** What is marked over several texts. `raw`: the words of the open text, which the drag began in, before letter `at`.
+ * `far`: the other texts, the nearest first, and `down` if they stand below. `to`: the letter it ends before in the
+ * last of them, in the `words` that are drawn there. Without `at` all of that text is marked. `seen`: how the page was,
+ * and which blocks were marked, as the author saw it last.
+ * @typedef {{ raw: string, at: number, far: string[], down: boolean, to?: { at?: number, words: string },
+ *   seen: { page?: object | null, ids: string } }} Marking */
+/** What is left of it. `pieces`: the paragraphs, as the open text shows them until the app has answered, and the caret
+ * before letter `place` in the last. `rest`: the same without what was written.
+ * @typedef {{ pieces: string[], place: number, rest: string }} Left */
+/** A change of it on its way. `plan`: what it does to the page as it is now, or why it can't. `lost`: what the author
+ * wrote, in the words that weren't taken. `heard`: whether an input event has told of letters since.
+ * @typedef {{ raw: string, at: number, plan: () => Left | string, lost: (words: string, caret: number) => string,
+ *   heard: boolean }} Replaces */
 /**
  * @typedef {{ multiline: boolean, paragraph?: boolean, continuation?: boolean,
  *   empty?: 'commit' | 'backspace', resume?: () => void,
@@ -21,6 +35,7 @@
  *   undoes?: () => boolean, type?: string, joins?: (side: 'above' | 'below', words: string) => boolean,
  *   notDone?: (what: Change, why: string, words?: string) => void, front?: string,
  *   pasted?: { words: string, raw: string, from: number, to: number, at: number }
+ *   across?: (marking: Marking, ids: string, lines: string[]) => Left | string, replaces?: Replaces
  * } & import('./kept-text.js').Follows} TextEdit
  * `words` are the stored words the box opens on, all selected when `starter` (its template's words, which the first
  * keystroke replaces); `commit` returns '' once saved (or nothing changed), else why
@@ -38,6 +53,7 @@
  * said no to that, or to what was pasted. `front`: what stands before the words in the text they were joined to.
  * `pasted`: the lines that were put in (`words`), the text as it was then (`raw`), from letter `from` to `to` in it,
  * and at which letter of the last paragraph they end (`at`).
+ * `across`: what a key does to words marked over several texts, and `replaces`: what is on its way of that.
  * `undoes`: it is still the same page, so if the text was deleted, Undo brings back the `words` it had.
  */
 export {};

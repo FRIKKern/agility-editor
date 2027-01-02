@@ -84,7 +84,7 @@ export function editText(node, edit, draft, more) {
       if (!open) return;
     }
     // The exact input first: the host can replace the canvas even before returning.
-    const join = advance === 'above' || advance === 'below';
+    const join = /^(above|below|across)$/.test(`${advance}`);
     const pieces = sent ?? paragraphsIn(box.value, edit.lines, !!advance);
     // Letters that come before the answer go in where the caret is.
     if (!sent && pieces.length > 1) caret = box.selectionStart - pieces.slice(0, -1).join('\n').length - 1;

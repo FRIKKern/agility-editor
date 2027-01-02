@@ -17,7 +17,7 @@ import { fold, trimSpace } from './short-label.js';
 /** @typedef {{ node: unknown, leave: boolean, blocks: boolean }} Frame */
 
 // Lists nest at most this many levels below the block; deeper lists are left out, never drawn off the page.
-const MAX_LEVELS = 6;
+export const MAX_LEVELS = 6;
 // Unordered markers by nesting level, as browsers draw disc, circle and square.
 const BULLETS = Object.freeze(['•', '◦', '▪']);
 const TASK = Object.freeze({ done: '☑', open: '☐' });
